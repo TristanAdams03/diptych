@@ -2,6 +2,7 @@
 #include <fstream>
 #include <sstream>
 #include "fake_game.h"
+#include "test_paths.h"
 #include "proto/dispatcher.h"
 #include "proto/messages.h"
 
@@ -13,13 +14,13 @@ using nlohmann::json;
 #endif
 
 static json fixture(const char* name) {
-    std::ifstream f(std::string(FIXTURES_DIR) + "/" + name);
+    std::ifstream f(ttwds_test::resolve_path(std::string(FIXTURES_DIR) + "/" + name));
     REQUIRE_MESSAGE(f.good(), "missing fixture ", name);
     std::stringstream ss; ss << f.rdbuf();
     return json::parse(ss.str());
 }
 static std::string fixtureText(const char* name) {
-    std::ifstream f(std::string(FIXTURES_DIR) + "/" + name);
+    std::ifstream f(ttwds_test::resolve_path(std::string(FIXTURES_DIR) + "/" + name));
     std::stringstream ss; ss << f.rdbuf();
     return ss.str();
 }

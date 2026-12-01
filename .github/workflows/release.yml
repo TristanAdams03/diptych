@@ -131,7 +131,10 @@ jobs:
           cat > notes.md <<'NOTES'
           Pre-release. Not for general use.
 
+          - Launcher checklist: https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/docs/spike/SHELL-CHECKLIST.md
           - KH1 map checklist: https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/docs/spike/MAP-CHECKLIST.md
+          - TTW checklist: https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/docs/spike/TTW-CHECKLIST.md
+          - TTW guide: https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/docs/guide/ttw-on-ayn-thor.md
           - PC checklist: https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/docs/spike/PC-CHECKLIST.md
           - Thor checklist: https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/docs/spike/THOR-CHECKLIST.md
 

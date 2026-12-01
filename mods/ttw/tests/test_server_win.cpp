@@ -10,6 +10,7 @@
 #endif
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include "test_paths.h"
 
 #include <chrono>
 #include <fstream>
@@ -30,7 +31,7 @@ namespace {
 proto::ServerInfo testInfo() { return {"0.0.0-test", "FalloutNV 1.4.0.525", "6.3.0", true}; }
 
 std::string fixture(const char* name) {
-    std::ifstream f(std::string(FIXTURES_DIR) + "/" + name, std::ios::binary);
+    std::ifstream f(ttwds_test::resolve_path(std::string(FIXTURES_DIR) + "/" + name), std::ios::binary);
     std::stringstream ss;
     ss << f.rdbuf();
     std::string s = ss.str();
