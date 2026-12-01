@@ -5,6 +5,7 @@
 #include <string>
 #include "game/config.h"
 #include "game/log.h"
+#include "test_paths.h"
 
 using namespace ttwds::game;
 
@@ -54,7 +55,7 @@ TEST_CASE("config rejects bad values with warnings") {
 }
 
 TEST_CASE("shipped ini parses cleanly") {
-    std::ifstream f(INI_PATH);
+    std::ifstream f(ttwds_test::resolve_path(INI_PATH));
     REQUIRE(f.good());
     std::stringstream ss;
     ss << f.rdbuf();
@@ -72,7 +73,7 @@ TEST_CASE("log level names") {
 }
 
 TEST_CASE("logger filters by level and writes lines") {
-    const std::string path = "ttwds_log_test.log";
+    const std::string path = ttwds_test::temp_file("ttwds_log_test.log");
     std::remove(path.c_str());
     {
         Logger lg;
@@ -96,7 +97,7 @@ TEST_CASE("logger filters by level and writes lines") {
 }
 
 TEST_CASE("logger with level off creates no file") {
-    const std::string path = "ttwds_log_off.log";
+    const std::string path = ttwds_test::temp_file("ttwds_log_off.log");
     std::remove(path.c_str());
     {
         Logger lg;
@@ -115,7 +116,7 @@ static std::string slurp(const std::string& path) {
 }
 
 TEST_CASE("logger rotates the previous log to .1") {
-    const std::string path = "ttwds_rot.log";
+    const std::string path = ttwds_test::temp_file("ttwds_rot.log");
     std::remove(path.c_str());
     std::remove((path + ".1").c_str());
     {
@@ -142,7 +143,7 @@ TEST_CASE("logger rotates the previous log to .1") {
 }
 
 TEST_CASE("logger stops at the size cap with one final line") {
-    const std::string path = "ttwds_cap.log";
+    const std::string path = ttwds_test::temp_file("ttwds_cap.log");
     std::remove(path.c_str());
     {
         Logger lg;
@@ -162,7 +163,7 @@ TEST_CASE("logger stops at the size cap with one final line") {
 }
 
 TEST_CASE("logger force writes even with level off") {
-    const std::string path = "ttwds_force.log";
+    const std::string path = ttwds_test::temp_file("ttwds_force.log");
     std::remove(path.c_str());
     {
         Logger lg;
