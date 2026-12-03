@@ -103,4 +103,4 @@ The probe sends one press at a time, so the shortest gap between presses is chec
 | Where the picker cursor starts; does the top-level cursor wrap? | Picker starts at `0` (Sora); top-level cursor **wraps** (`0` Up -> `3` Summon, `3` Down -> `0` Attack) |
 | Top-level cursor after using an item | After Magic -> Cura cast, returns to `0` (`Attack`); Magic submenu remembers last magic slot |
 | Shortest press that worked 5 out of 5 | **`33 ms`** (`100 ms` 5/5, `50 ms` 5/5, `33 ms` 5/5, `16 ms` 4/5) |
-| Live cast: picker opened, Cure landed, MP dropped, refused in the menu | Menu Cura cast confirmed live (`MP 7 -> 6`, cursor returned to `Attack`); 2-step `LB -> LB+face` shortcut cast via `0.2.0` pending `dinput8.dll` rebuild |
+| Live cast: picker opened, Cure landed, MP dropped, refused in the menu | Verified live on Thor (`dd56d2c` + `keepHeld` + `also`): **Fira**, **Cura → Sora/Donald/Goofy**, and **Aerora → Sora/Donald/Goofy** all cast (`0 skipped`); Command Menu stayed on `Attack` (`412–413 ms` Donald, `545–546 ms` Goofy) |
