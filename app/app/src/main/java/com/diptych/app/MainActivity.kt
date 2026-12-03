@@ -41,7 +41,9 @@ import com.diptych.app.shell.SeenRecord
 import com.diptych.app.shell.SHELL_PREFS
 import com.diptych.app.shell.SeenStore
 import com.diptych.app.shell.artworkEnabled
+import com.diptych.app.shell.kh1SpoilersEnabled
 import com.diptych.app.shell.setArtworkEnabled
+import com.diptych.app.shell.setKh1SpoilersEnabled
 import com.diptych.app.shell.ShellActions
 import com.diptych.app.shell.ShellEnv
 import com.diptych.app.shell.ShellRoot
@@ -64,6 +66,7 @@ class MainActivity : ComponentActivity() {
     private val gameNative = mutableStateOf<String?>(null)
     private val batteryExempt = mutableStateOf<Boolean?>(null)
     private val artwork = mutableStateOf(true)
+    private val kh1Spoilers = mutableStateOf(true)
     // Held here: SharedPreferences keeps only a weak reference to its listeners.
     private val seenListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> readSeen() }
 
@@ -112,6 +115,7 @@ class MainActivity : ComponentActivity() {
 
         val shellPrefs = getSharedPreferences(SHELL_PREFS, Context.MODE_PRIVATE)
         artwork.value = shellPrefs.artworkEnabled()
+        kh1Spoilers.value = shellPrefs.kh1SpoilersEnabled()
         @Suppress("DEPRECATION")
         val ownVersion = packageManager.getPackageInfo(packageName, 0).versionName ?: ""
         val actions = ShellActions(
@@ -189,6 +193,12 @@ class MainActivity : ComponentActivity() {
                             pendingSpellBit = snap.pendingSpellBit,
                             actionNote = snap.actionNote,
                             onCastShortcut = { spellBit, targetIdx -> b?.castShortcut(spellBit, targetIdx) },
+                            showSpoilers = kh1Spoilers.value,
+                            onToggleSpoilers = {
+                                val next = !kh1Spoilers.value
+                                shellPrefs.setKh1SpoilersEnabled(next)
+                                kh1Spoilers.value = next
+                            },
                         )
                     }
                 },

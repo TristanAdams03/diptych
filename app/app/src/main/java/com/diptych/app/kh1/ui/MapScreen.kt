@@ -71,6 +71,8 @@ fun MapScreen(
     actionNote: String? = null,
     onCastShortcut: ((spellBit: Int, targetIdx: Int?) -> Unit)? = null,
     initialTargetPickerSpell: LearnedSpell? = null,
+    showSpoilers: Boolean? = null,
+    onToggleSpoilers: (() -> Unit)? = null,
 ) {
     Box(Modifier.fillMaxSize().background(Kh1Colors.Ground)) {
         when {
@@ -84,6 +86,8 @@ fun MapScreen(
                 actionNote = actionNote,
                 onCastShortcut = onCastShortcut,
                 initialTargetPickerSpell = initialTargetPickerSpell,
+                controlledSpoilers = showSpoilers,
+                onControlledToggleSpoilers = onToggleSpoilers,
             )
         }
     }
@@ -98,9 +102,13 @@ private fun MapLayout(
     actionNote: String?,
     onCastShortcut: ((spellBit: Int, targetIdx: Int?) -> Unit)?,
     initialTargetPickerSpell: LearnedSpell?,
+    controlledSpoilers: Boolean?,
+    onControlledToggleSpoilers: (() -> Unit)?,
 ) {
     var activeTab by remember { mutableStateOf(initialTab) }
-    var showSpoilers by remember { mutableStateOf(true) }
+    var localSpoilers by remember { mutableStateOf(true) }
+    val showSpoilers = controlledSpoilers ?: localSpoilers
+    val toggleSpoilers = onControlledToggleSpoilers ?: { localSpoilers = !localSpoilers }
     var pickingSpell by remember { mutableStateOf(initialTargetPickerSpell) }
 
     LaunchedEffect(view.canAct, pendingSpellBit) {
@@ -119,7 +127,7 @@ private fun MapLayout(
                 view = view,
                 activeTab = activeTab,
                 showSpoilers = showSpoilers,
-                onToggleSpoilers = { showSpoilers = !showSpoilers },
+                onToggleSpoilers = toggleSpoilers,
             )
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (activeTab) {
@@ -798,10 +806,11 @@ private fun JournalTabContent(view: MapView) {
                             fontFamily = Nunito, fontWeight = FontWeight.W800, fontSize = 12.sp,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
+                        val chestWord = if (w.chestsTotal == 1) "chest" else "chests"
                         val chestSummary = when {
                             w.chestsTotal == 0 -> "${w.roomsTotal} rooms"
-                            isHere -> "${w.chestsOpened ?: "?"} / ${w.chestsTotal} chests"
-                            else -> "${w.roomsTotal} rooms · ${w.chestsTotal} chests"
+                            isHere -> "${w.chestsOpened ?: "?"} / ${w.chestsTotal} $chestWord"
+                            else -> "${w.roomsTotal} rooms · ${w.chestsTotal} $chestWord"
                         }
                         Text(
                             chestSummary,

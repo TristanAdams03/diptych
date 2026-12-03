@@ -107,4 +107,42 @@ class MapModelTest {
     @Test fun unknownRoomIsNamedByNumber() {
         assertEquals("Room 99", buildMapView(data, state(15, 99, null)).roomName)
     }
+
+    @Test fun allStoryWorldsDecodeHintsAndNextRooms() {
+        fun viewFor(worldId: Int, roomId: Int, storyOffset: Long, storyByte: Int): MapView {
+            val regions = listOf(com.diptych.app.net.RegionHex(storyOffset, "%02x".format(storyByte)))
+            return buildMapView(data, state(worldId, roomId, regions))
+        }
+        // Early: Dive into the Heart (< 13 -> nextRoom 3, locked 4), Destiny Islands (< 26 -> nextRoom 0, locked 8).
+        val dive = viewFor(0, 0, 0x2DEA861L, 0x05)
+        assertTrue(dive.nextHint!!.contains("Awakening"))
+        assertEquals(listOf(3), dive.rooms.filter { it.next }.map { it.id })
+        assertEquals(listOf(4), dive.rooms.filter { it.locked }.map { it.id })
+
+        // Mid: Traverse Town (< 23 -> Accessory Shop / 2nd District, room 10), Wonderland (Rabbit Hole fixed spelling + hint).
+        val tt = viewFor(3, 0, 0x2DEA864L, 0x10)
+        assertTrue(tt.nextHint!!.contains("Cid"))
+        assertEquals(listOf(10), tt.rooms.filter { it.next }.map { it.id })
+
+        val wl = viewFor(4, 0, 0x2DEA867L, 0x1E)
+        assertEquals("Rabbit Hole", wl.roomName)
+        assertTrue(wl.nextHint!!.contains("Trickmaster"))
+        assertEquals(listOf(1), wl.rooms.filter { it.next }.map { it.id })
+
+        // 100 Acre Wood (poohProgress 0x2DEB0A8) and Neverland (0x2DEA86D) and End of the World (0x2DEA86F).
+        val pooh = viewFor(6, 0, 0x2DEB0A8L, 0x02)
+        assertTrue(pooh.nextHint!!.contains("Rabbit"))
+        assertEquals(listOf(2), pooh.rooms.filter { it.next }.map { it.id })
+
+        val nl = viewFor(13, 0, 0x2DEA86DL, 0x56)
+        assertTrue(nl.nextHint!!.contains("Clock Tower"))
+        assertEquals(listOf(9), nl.rooms.filter { it.next }.map { it.id })
+
+        val eotw = viewFor(16, 0, 0x2DEA86FL, 0x33)
+        assertTrue(eotw.nextHint!!.contains("Final Rest"))
+        assertEquals(listOf(32), eotw.rooms.filter { it.next }.map { it.id })
+
+        // Cutscene-only world (Disney Castle) has no story table.
+        assertNull(buildMapView(data, state(2, 0, emptyList())).nextHint)
+    }
 }

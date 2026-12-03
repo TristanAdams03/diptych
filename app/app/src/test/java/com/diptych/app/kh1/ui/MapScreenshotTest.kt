@@ -50,6 +50,19 @@ class MapScreenshotTest {
         snap(buildMapView(TestData.data, safe(15, 5, regions)))
     }
 
+    @Test fun spoilersHidden() {
+        val b = ByteArray(45).also { it[12] = 0x03; it[20] = 0x08; it[24] = 0x05 }
+        val regions = listOf(
+            RegionHex(48143040L, hex(b)),
+            RegionHex(TestData.HB_STORY, "3c"),
+            RegionHex(48149007L, "00"),
+        ) + party()
+        val view = buildMapView(TestData.data, safe(15, 5, regions))
+        paparazzi.snapshot {
+            MapScreen(view, ConnectionLabel.Connected, onReport = {}, onCastShortcut = { _, _ -> }, showSpoilers = false)
+        }
+    }
+
     @Test fun magicAndItemsTab() {
         // Traverse Town: Sora's stats block is watched in every shipped world.
         val view = buildMapView(TestData.data, safe(3, 2, party()))

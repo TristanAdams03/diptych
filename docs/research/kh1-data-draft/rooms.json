@@ -522,8 +522,8 @@
   "rooms": [
    {
     "id": 0,
-    "name": "Rabitt Hole",
-    "source": "AmirulAndalib/MultiPresence@81cf9ac2 MultiPresence/Models/KH1/Rooms.cs (MIT) line 78",
+    "name": "Rabbit Hole",
+    "source": "AmirulAndalib/MultiPresence@81cf9ac2 MultiPresence/Models/KH1/Rooms.cs (MIT) line 78 (spelling fixed from upstream 'Rabitt Hole')",
     "confidence": "source (MultiPresence list index; index==room byte confirmed live for Deep Jungle 12/14)"
    },
    {

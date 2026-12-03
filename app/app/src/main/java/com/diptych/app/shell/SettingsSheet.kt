@@ -37,11 +37,17 @@ import androidx.compose.ui.unit.sp
 
 const val SHELL_PREFS = "shell"
 const val KEY_ARTWORK = "steamArtwork"
+const val KEY_KH1_SPOILERS = "kh1Spoilers"
 
 /** Steam artwork on or off; on until the user switches it off. */
 fun SharedPreferences.artworkEnabled(): Boolean = getBoolean(KEY_ARTWORK, true)
 
 fun SharedPreferences.setArtworkEnabled(on: Boolean) = edit().putBoolean(KEY_ARTWORK, on).apply()
+
+/** KH1 "Next" story hints and locked/next room marks; shown by default until hidden. */
+fun SharedPreferences.kh1SpoilersEnabled(): Boolean = getBoolean(KEY_KH1_SPOILERS, true)
+
+fun SharedPreferences.setKh1SpoilersEnabled(on: Boolean) = edit().putBoolean(KEY_KH1_SPOILERS, on).apply()
 
 /** The bundled OFL fonts: label and the license file under assets/licenses. */
 val LICENSES = listOf(
