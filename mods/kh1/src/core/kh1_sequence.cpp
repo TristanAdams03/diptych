@@ -48,6 +48,16 @@ Sequence parse_sequence(const json& args, size_t imageSize) {
         const std::optional<PadInject> pad = ps2_to_xinput(st.byteIndex, st.mask);
         if (!pad) throw Fail{"out of range"};  // start (byte 0, 0x08) opens the pause menu
         st.pad = *pad;
+        if (auto a = j.find("also"); a != j.end()) {
+            if (!a->is_object()) throw Fail{"bad command"};
+            const int abi = static_cast<int>(int_arg(*a, "byteIndex", 0, 1));
+            const int amask = static_cast<int>(int_arg(*a, "mask", 0, 255));
+            const std::optional<PadInject> ap = ps2_to_xinput(abi, amask);
+            if (!ap) throw Fail{"out of range"};
+            st.pad.buttons = static_cast<uint16_t>(st.pad.buttons | ap->buttons);
+            if (ap->leftTrigger > st.pad.leftTrigger) st.pad.leftTrigger = ap->leftTrigger;
+            if (ap->rightTrigger > st.pad.rightTrigger) st.pad.rightTrigger = ap->rightTrigger;
+        }
         st.holdMs = static_cast<int>(int_arg(j, "holdMs", kSeqMinMs, kSeqMaxStepMs));
         st.gapMs = static_cast<int>(int_arg(j, "gapMs", kSeqMinMs, kSeqMaxStepMs));
         if (auto k = j.find("keepHeld"); k != j.end()) {

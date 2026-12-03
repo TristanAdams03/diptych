@@ -190,6 +190,11 @@ TEST_CASE("parse_sequence rejects missing or ill-typed fields") {
     st = step(1, 0x40, 16, 16);
     st["keepHeld"] = "yes";
     CHECK(seq_error(seq_args(json::array({st}))) == "bad command");
+    st = step(0, 0x40, 16, 16);
+    st["also"] = 1;
+    CHECK(seq_error(seq_args(json::array({st}))) == "bad command");
+    st["also"] = {{"byteIndex", 0}, {"mask", 0x08}};
+    CHECK(seq_error(seq_args(json::array({st}))) == "out of range");
     CHECK(seq_error({{"require", 1}, {"steps", json::array({step(1, 0x40, 16, 16)})}}) == "bad command");
     CHECK(seq_error({{"require", json::array({1})}, {"steps", json::array({step(1, 0x40, 16, 16)})}}) == "bad command");
 }
@@ -459,6 +464,17 @@ TEST_CASE("keepHeld holds buttons across until and gap into the next step, and c
     for (int t = 57; t <= 92; ++t) r.s.tick(r.m, t);
     CHECK_FALSE(r.s.active());
     CHECK_FALSE(r.inject.active());
+
+    SUBCASE("also combines byte 0 and byte 1 in one step") {
+        Rig r2;
+        json s = step(0, 0x40, 20, 16);
+        s["also"] = {{"byteIndex", 1}, {"mask", 0x04}};
+        REQUIRE(r2.run("kh1.pressSequence", seq_args(json::array({s}))) == "");
+        r2.s.tick(r2.m, 0);
+        CHECK(seen(r2.inject) == PadInject{static_cast<uint16_t>(kXiDpadDown | kXiLeftShoulder), 0, 0});
+        for (int t = 1; t <= 36; ++t) r2.s.tick(r2.m, t);
+        CHECK_FALSE(r2.s.active());
+    }
 
     SUBCASE("keepHeld on timeout still releases everything") {
         Rig r2;

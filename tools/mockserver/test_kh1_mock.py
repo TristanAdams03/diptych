@@ -606,12 +606,14 @@ async def test_sequence_default_cure_on_lb_a_and_onlyif_skip():
     server, url = await start()
     async with server, connect(url) as ws:
         picker = {"offset": MENU, "value": 4}
-        # Shortcut 3 (LB+A) holds Cure: LB opens shortcuts (menu -> 5) and stays held, then LB+A opens picker -> A confirms.
+        # Shortcut 3 (LB+A) holds Cure: LB opens shortcuts (menu -> 5) and stays held, LB+A opens picker -> LB+Down+LB -> LB+A confirms.
         lb = {**step(1, 0x04, hold=33, gap=16, until={"offset": MENU, "value": 5, "timeoutMs": 300}), "keepHeld": True}
-        await ws.send(json.dumps(seq(lb, step(1, 0x44, until={**picker, "timeoutMs": 300}), step(1, 0x40, onlyIf=picker))))
-        assert (await result_for(ws, "s1"))["data"] == {"steps": 3, "skipped": 0}
+        open_p = {**step(1, 0x44, hold=80, gap=16, until={**picker, "timeoutMs": 300}), "keepHeld": True}
+        mv = {**step(0, 0x40, hold=50, gap=16), "keepHeld": True, "also": {"byteIndex": 1, "mask": 0x04}, "onlyIf": picker}
+        await ws.send(json.dumps(seq(lb, open_p, mv, step(1, 0x44, onlyIf=picker))))
+        assert (await result_for(ws, "s1"))["data"] == {"steps": 4, "skipped": 0}
         # Shortcut 2 (LB+X, 0x84) holds Blizzard -> no picker, confirm step is skipped.
-        await ws.send(json.dumps(seq(lb, step(1, 0x84), step(1, 0x40, onlyIf=picker), id="s2")))
+        await ws.send(json.dumps(seq(lb, step(1, 0x84), step(1, 0x44, onlyIf=picker), id="s2")))
         assert await result_for(ws, "s2") == {"type": "result", "id": "s2", "ok": True, "error": None,
                                                "data": {"steps": 2, "skipped": 1}}
 
@@ -691,6 +693,8 @@ async def test_sequence_press_shows_in_input_bytes():
     ({"steps": [step(1, 0x40, onlyIf={"offset": 0, "value": 0, "mask": 0})]}, "out of range"),
     ({"steps": [step(1, 0x40, hold=16, gap=16)]}, None),
     ({"steps": [{**step(1, 0x40), "keepHeld": "yes"}]}, "bad command"),
+    ({"steps": [{**step(0, 0x40), "also": 1}]}, "bad command"),
+    ({"steps": [{**step(0, 0x40), "also": {"byteIndex": 0, "mask": 0x08}}]}, "out of range"),
     ({"require": 1, "steps": [step(1, 0x40)]}, "bad command"),
     ({"require": [1], "steps": [step(1, 0x40)]}, "bad command"),
     ({"require": [{"offset": i, "value": 0} for i in range(17)], "steps": [step(1, 0x40)]}, "out of range"),

@@ -180,8 +180,17 @@ def parse_sequence(args):
         if bi == 0 and mask & 0x08:  # start opens the pause menu
             raise Fail("out of range")
         st = {"byteIndex": bi, "mask": mask, "holdMs": int_arg(s, "holdMs", 16, 1000),
-              "gapMs": int_arg(s, "gapMs", 16, 1000), "keepHeld": False,
+              "gapMs": int_arg(s, "gapMs", 16, 1000), "keepHeld": False, "also": None,
               "until": None, "timeoutMs": 0, "onlyIf": None}
+        if "also" in s:
+            a = s["also"]
+            if not isinstance(a, dict):
+                raise Fail("bad command")
+            abi = int_arg(a, "byteIndex", 0, 1)
+            amask = int_arg(a, "mask", 0, 255)
+            if abi == 0 and amask & 0x08:
+                raise Fail("out of range")
+            st["also"] = (abi, amask)
         if "keepHeld" in s:
             if not isinstance(s["keepHeld"], bool):
                 raise Fail("bad command")
@@ -300,8 +309,9 @@ class Mock:
                 if self.unsafe:
                     failed = ("not safe now", f"aborted: not safe now at step {i}")
                     break
-                self.seq_pad = (st["byteIndex"], st["mask"])
-                self.react(st["byteIndex"], st["mask"])
+                self.seq_pad = [(st["byteIndex"], st["mask"])] + ([st["also"]] if st["also"] else [])
+                for pbi, pmask in self.seq_pad:
+                    self.react(pbi, pmask)
                 held = await self.hold_safe(st["holdMs"] / 1000)
                 if not st["keepHeld"]:
                     self.release_pad()
@@ -347,9 +357,11 @@ class Mock:
                                     "inCutscene", "inGummi", "inputBytes")))
         else:
             inp = bytearray(4)
-            for p in (self.press_active(), self.seq_pad):
-                if p:
-                    inp[p[0]] |= p[1]
+            if self.press_active():
+                inp[self.press[0]] |= self.press[1]
+            if self.seq_pad:
+                for pbi, pmask in self.seq_pad:
+                    inp[pbi] |= pmask
             d.update(world=self.world, room=self.room, worldAlt=self.world, soraHp=self.byte(BATTLE_BLOCK),
                      soraHpMax=self.byte(BATTLE_BLOCK + 4), inMenu=self.unsafe,
                      inCutscene=False, inGummi=False, inputBytes=inp.hex())

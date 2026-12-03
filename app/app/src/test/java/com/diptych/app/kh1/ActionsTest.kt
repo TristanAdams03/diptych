@@ -4,6 +4,7 @@ import com.diptych.app.kh1.TestData.data
 import com.diptych.app.net.MemCondition
 import com.diptych.app.net.PressSequenceArgs
 import com.diptych.app.net.RegionHex
+import com.diptych.app.net.SeqPad
 import com.diptych.app.net.SeqStep
 import com.diptych.app.net.SeqUntil
 import com.diptych.app.net.SpikeData
@@ -73,9 +74,10 @@ class ActionsTest {
         assertEquals(
             listOf(
                 openShortcuts,
-                SeqStep(1, 0x84, 100, 50, until = SeqUntil(TestData.COMMAND_MENU, PICKER, timeoutMs = 500)), // LB + X
-                SeqStep(0, 0x40, 66, 50, onlyIf = open), // D-pad down
-                SeqStep(1, 0x40, 66, 50, onlyIf = open), // A confirms (swap 0)
+                SeqStep(1, 0x84, 100, 16, keepHeld = true, until = SeqUntil(TestData.COMMAND_MENU, PICKER, timeoutMs = 500)), // LB + X
+                SeqStep(0, 0x40, 66, 16, keepHeld = true, also = SeqPad(1, 0x04), onlyIf = open), // D-pad down + LB
+                SeqStep(1, 0x04, 33, 16, keepHeld = true, onlyIf = open), // release D-pad while holding LB
+                SeqStep(1, 0x44, 66, 50, onlyIf = open), // LB + A confirms (swap 0)
             ),
             args.steps,
         )
@@ -83,13 +85,13 @@ class ActionsTest {
 
     @Test fun cureOnSoraNeedsNoMove() {
         val steps = ready(plan(CURE, target = 0)).steps
-        assertEquals(listOf(0x04, 0x84, 0x40), steps.map { it.mask })
+        assertEquals(listOf(0x04, 0x84, 0x44), steps.map { it.mask })
     }
 
     @Test fun swappedButtonsConfirmWithB() {
         val args = ready(plan(CURE, target = 2, v = view(frame(swap = "01"))))
         assertEquals(MemCondition(TestData.SWAP, 1), args.require[0])
-        assertEquals(0x20, args.steps.last().mask)
+        assertEquals(0x24, args.steps.last().mask) // LB + B
         assertEquals(1, args.steps.last().byteIndex)
     }
 

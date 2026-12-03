@@ -54,7 +54,7 @@ class Kh1SessionSmokeTest {
 
                 val cure = session.castShortcut(spellBit = 3, targetIdx = 1)
                 assertTrue("cure cast=$cure", cure is CastOutcome.Sent && cure.result.ok)
-                assertEquals(SequenceData(steps = 4, skipped = 0), (cure as CastOutcome.Sent).result.sequenceData())
+                assertEquals(SequenceData(steps = 5, skipped = 0), (cure as CastOutcome.Sent).result.sequenceData())
             }
             c.fetchModLog()
             val logStart = System.currentTimeMillis()

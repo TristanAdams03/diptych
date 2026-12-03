@@ -91,9 +91,10 @@ faulting region never turns off a state reader.
   checks between them. No game memory is written.
   - `cond` = `{offset:int, value:0..255, mask?:1..255}`: met when `(u8 at module base + offset) & mask == value`.
     `mask` defaults to 255; `value` may not have bits outside `mask`; `offset` must be inside the module image.
-  - `step` = `{byteIndex:0..1, mask:0..255, holdMs:16..1000, gapMs:16..1000, keepHeld?:bool, until?:{offset, value, mask?,
-    timeoutMs:16..5000}, onlyIf?:cond}`. `byteIndex`/`mask` are mapped as in the `kh1.pressInput` table (Start is
-    refused); `mask:0` presses nothing, which makes the step a plain wait.
+  - `step` = `{byteIndex:0..1, mask:0..255, holdMs:16..1000, gapMs:16..1000, keepHeld?:bool, also?:{byteIndex:0..1,
+    mask:0..255}, until?:{offset, value, mask?, timeoutMs:16..5000}, onlyIf?:cond}`. `byteIndex`/`mask` (and optional
+    `also`, for pressing e.g. `LB` on byte 1 together with `D-pad` on byte 0) are mapped as in `kh1.pressInput` (Start
+    is refused); `mask:0` presses nothing, which makes the step a plain wait.
   - Each step, in order: if it has `onlyIf` and that is false, the step is **skipped** (no press, no gap). Otherwise the
     buttons are held for `holdMs` and released (unless `keepHeld` is `true`, keeping them held until the next step replaces
     them or the sequence ends); with `until`, the mod then waits for that condition, ending the

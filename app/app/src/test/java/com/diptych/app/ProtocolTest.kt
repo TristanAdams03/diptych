@@ -3,6 +3,7 @@ package com.diptych.app
 import com.diptych.app.net.ClientMsg
 import com.diptych.app.net.MemCondition
 import com.diptych.app.net.PressSequenceArgs
+import com.diptych.app.net.SeqPad
 import com.diptych.app.net.SeqStep
 import com.diptych.app.net.SeqUntil
 import com.diptych.app.net.SequenceData
@@ -51,8 +52,10 @@ class ProtocolTest {
         val sent = encodeClient(ClientMsg.Command("c5", "kh1.pressSequence", args.toJson()))
         assertEquals(json(fx("command_sequence.json")), json(sent))
         assertFalse(sent, sent.contains("null"))
-        val kept = PressSequenceArgs(steps = listOf(SeqStep(1, 0x04, 33, 16, keepHeld = true)))
-        assertTrue(kept.toJson().toString().contains("\"keepHeld\":true"))
+        val kept = PressSequenceArgs(steps = listOf(SeqStep(0, 0x40, 66, 16, keepHeld = true, also = SeqPad(1, 0x04))))
+        val keptJson = kept.toJson().toString()
+        assertTrue(keptJson.contains("\"keepHeld\":true"))
+        assertTrue(keptJson.contains("\"also\":{\"byteIndex\":1,\"mask\":4}"))
     }
 
     @Test fun resultSequenceFixtureParses() {

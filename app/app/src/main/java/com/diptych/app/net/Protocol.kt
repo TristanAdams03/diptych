@@ -116,6 +116,10 @@ data class MemCondition(val offset: Long, val value: Int, val mask: Int? = null)
 @Serializable
 data class SeqUntil(val offset: Long, val value: Int, val mask: Int? = null, val timeoutMs: Int)
 
+/** Extra simultaneous button mask for a step (e.g. holding `LB` on byte 1 while pressing D-pad on byte 0). */
+@Serializable
+data class SeqPad(val byteIndex: Int, val mask: Int)
+
 /** One `kh1.pressSequence` step. [mask] 0 presses nothing (a plain wait). Skipped (no press, no gap) unless [onlyIf] holds. */
 @Serializable
 data class SeqStep(
@@ -124,6 +128,7 @@ data class SeqStep(
     val holdMs: Int,
     val gapMs: Int,
     val keepHeld: Boolean? = null,
+    val also: SeqPad? = null,
     val until: SeqUntil? = null,
     val onlyIf: MemCondition? = null,
 )

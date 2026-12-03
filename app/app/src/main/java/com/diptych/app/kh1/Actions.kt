@@ -2,6 +2,7 @@ package com.diptych.app.kh1
 
 import com.diptych.app.net.MemCondition
 import com.diptych.app.net.PressSequenceArgs
+import com.diptych.app.net.SeqPad
 import com.diptych.app.net.SeqStep
 import com.diptych.app.net.SeqUntil
 import com.diptych.app.net.ServerMsg
@@ -116,13 +117,37 @@ fun planShortcutCast(
     if (target !in 0 until partyCount) return no(ACT_NO_TARGET)
     val picker = menuDef.targetPickerType
     val pickerOpen = picker?.let { MemCondition(menuDef.typeOffset, it) }
+    val holdLb = menuDef.shortcutMenuType != null
     val first = if (picker != null) {
-        cast.copy(until = SeqUntil(menuDef.typeOffset, picker, timeoutMs = PICKER_TIMEOUT_MS))
+        cast.copy(
+            gapMs = if (holdLb) SHORTCUT_OPEN_GAP_MS else STEP_GAP_MS,
+            keepHeld = if (holdLb) true else null,
+            until = SeqUntil(menuDef.typeOffset, picker, timeoutMs = PICKER_TIMEOUT_MS),
+        )
     } else {
-        cast.copy(gapMs = PICKER_BLIND_GAP_MS)
+        cast.copy(gapMs = PICKER_BLIND_GAP_MS, keepHeld = if (holdLb) true else null)
     }
-    val moves = List(target) { SeqStep(buttons.dpadByte, buttons.dpadDown, TAP_HOLD_MS, STEP_GAP_MS, onlyIf = pickerOpen) }
-    val confirm = SeqStep(buttons.faceByte, confirmMask, TAP_HOLD_MS, STEP_GAP_MS, onlyIf = pickerOpen)
+    // Live KH1 closes the shortcut target picker as soon as LB is released, so keep LB held across D-pad moves and Confirm.
+    val moves = if (holdLb) {
+        val lbPad = SeqPad(buttons.shortcutByte, buttons.shortcutOpenMask)
+        List(target) {
+            listOf(
+                SeqStep(buttons.dpadByte, buttons.dpadDown, TAP_HOLD_MS, SHORTCUT_OPEN_GAP_MS, keepHeld = true, also = lbPad, onlyIf = pickerOpen),
+                SeqStep(buttons.shortcutByte, buttons.shortcutOpenMask, SHORTCUT_OPEN_HOLD_MS, SHORTCUT_OPEN_GAP_MS, keepHeld = true, onlyIf = pickerOpen),
+            )
+        }.flatten()
+    } else {
+        List(target) { SeqStep(buttons.dpadByte, buttons.dpadDown, TAP_HOLD_MS, STEP_GAP_MS, onlyIf = pickerOpen) }
+    }
+    val confirm = if (holdLb) {
+        if (buttons.faceByte == buttons.shortcutByte) {
+            SeqStep(buttons.faceByte, confirmMask or buttons.shortcutOpenMask, TAP_HOLD_MS, STEP_GAP_MS, onlyIf = pickerOpen)
+        } else {
+            SeqStep(buttons.faceByte, confirmMask, TAP_HOLD_MS, STEP_GAP_MS, also = SeqPad(buttons.shortcutByte, buttons.shortcutOpenMask), onlyIf = pickerOpen)
+        }
+    } else {
+        SeqStep(buttons.faceByte, confirmMask, TAP_HOLD_MS, STEP_GAP_MS, onlyIf = pickerOpen)
+    }
     return CastPlan.Ready(PressSequenceArgs(require, listOfNotNull(openShortcut, first) + moves + confirm), slot)
 }
 
