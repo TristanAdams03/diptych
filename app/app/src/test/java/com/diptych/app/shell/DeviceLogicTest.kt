@@ -32,6 +32,8 @@ class DeviceLogicTest {
         assertEquals(CheckState.Ok, good[0].state)
         assertEquals(CheckState.Check, good[2].state)
         assertTrue(good[2].fix!!.startsWith("Not needed on your Thor so far"))
+        assertEquals("Container suspend policy", good[3].title)
+        assertEquals(CheckState.Check, good[3].state)
     }
 
     @Test fun guideLinks() {
@@ -39,12 +41,26 @@ class DeviceLogicTest {
         assertEquals(TTW_GUIDE_URL, GUIDES[1].url)
     }
 
-    @Test fun artworkPreferenceRoundTrip() {
+    @Test fun artworkAndShellPreferencesRoundTrip() {
         val prefs = FakePrefs()
         assertTrue(prefs.artworkEnabled())
         prefs.setArtworkEnabled(false)
         assertFalse(prefs.artworkEnabled())
         prefs.setArtworkEnabled(true)
         assertTrue(prefs.artworkEnabled())
+
+        assertTrue(prefs.releaseChecksEnabled())
+        prefs.setReleaseChecksEnabled(false)
+        assertFalse(prefs.releaseChecksEnabled())
+
+        assertTrue(prefs.kh1SpoilersEnabled())
+        prefs.setKh1SpoilersEnabled(false)
+        assertFalse(prefs.kh1SpoilersEnabled())
+
+        assertEquals(null, prefs.companionDisplayOverride())
+        prefs.setCompanionDisplayOverride(4)
+        assertEquals(4, prefs.companionDisplayOverride())
+        prefs.setCompanionDisplayOverride(null)
+        assertEquals(null, prefs.companionDisplayOverride())
     }
 }

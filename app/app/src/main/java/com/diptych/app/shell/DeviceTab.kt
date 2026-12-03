@@ -1,6 +1,7 @@
 package com.diptych.app.shell
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -83,11 +85,21 @@ fun deviceChecks(env: ShellEnv): List<DeviceCheck> = listOf(
         "Focus Lock", CheckState.Check, "Check this",
         "Not needed on your Thor so far: touches didn't steal the controller in the TTW test",
     ),
+    DeviceCheck(
+        "Container suspend policy", CheckState.Check, "Keep suspend off",
+        "In GameNative container settings, leave background pause / suspend off so the game keeps talking while Diptych runs on the bottom screen.",
+    ),
 )
 
 /** Device: one row per thing that can go wrong, each with a plain way to fix it, and the screens. */
 @Composable
-fun DeviceTab(env: ShellEnv, modifier: Modifier = Modifier, initiallyIdentifying: Boolean = false) {
+fun DeviceTab(
+    env: ShellEnv,
+    modifier: Modifier = Modifier,
+    initiallyIdentifying: Boolean = false,
+    onOpenGameNativeSettings: (() -> Unit)? = null,
+    onSelectDisplayOverride: ((Int?) -> Unit)? = null,
+) {
     var identifying by remember { mutableStateOf(initiallyIdentifying) }
     LaunchedEffect(identifying) {
         if (identifying && !initiallyIdentifying) {
@@ -98,8 +110,15 @@ fun DeviceTab(env: ShellEnv, modifier: Modifier = Modifier, initiallyIdentifying
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("This Thor", color = ShellColors.Ink, style = displayText(20.sp))
-            deviceChecks(env).forEach { CheckRow(it) }
-            ScreensRow(env, onIdentify = { identifying = true })
+            deviceChecks(env).forEach { c ->
+                val canOpenBattery = c.title == "Battery for GameNative" && c.state == CheckState.Fix && env.gameNativeVersion != null && onOpenGameNativeSettings != null
+                CheckRow(c, onClick = if (canOpenBattery) onOpenGameNativeSettings else null)
+            }
+            ScreensRow(
+                env = env,
+                onIdentify = { identifying = true },
+                onSelectDisplayOverride = onSelectDisplayOverride,
+            )
         }
         if (identifying) {
             Box(Modifier.fillMaxSize().background(ShellColors.Ground.copy(alpha = 0.94f)), contentAlignment = Alignment.Center) {
@@ -113,9 +132,10 @@ fun DeviceTab(env: ShellEnv, modifier: Modifier = Modifier, initiallyIdentifying
 }
 
 @Composable
-private fun CheckRow(c: DeviceCheck) {
+private fun CheckRow(c: DeviceCheck, onClick: (() -> Unit)? = null) {
+    val clickableMod = if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(ShellColors.Surface).padding(14.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(ShellColors.Surface).then(clickableMod).padding(14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Top,
     ) {
@@ -125,25 +145,42 @@ private fun CheckRow(c: DeviceCheck) {
             Text(c.title, color = ShellColors.Ink, style = bodyText(15.sp).copy(fontWeight = FontWeight.Bold))
             Text(c.found, color = color, style = bodyText(13.sp))
             if (c.fix != null) Text(c.fix, color = ShellColors.Muted, style = bodyText(13.sp))
+            if (onClick != null) Text("Tap to open GameNative app settings", color = ShellColors.Brass, style = bodyText(12.sp).copy(fontWeight = FontWeight.Bold))
         }
     }
 }
 
 @Composable
-private fun ScreensRow(env: ShellEnv, onIdentify: () -> Unit) {
-    Row(
+private fun ScreensRow(env: ShellEnv, onIdentify: () -> Unit, onSelectDisplayOverride: ((Int?) -> Unit)? = null) {
+    Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(ShellColors.Surface).padding(14.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text("Screens", color = ShellColors.Ink, style = bodyText(15.sp).copy(fontWeight = FontWeight.Bold))
-            Text(
-                "Diptych is on display ${env.companionDisplayId}" + (if (env.companionSize.isNotEmpty()) ", ${env.companionSize}" else ""),
-                color = ShellColors.Muted, style = bodyText(13.sp),
-            )
-            Text("The game runs on display 0, the top screen.", color = ShellColors.Muted, style = bodyText(13.sp))
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("Screens", color = ShellColors.Ink, style = bodyText(15.sp).copy(fontWeight = FontWeight.Bold))
+                val modeText = if (env.displayOverride != null) "Pinned to display ${env.displayOverride}" else "Auto companion display"
+                Text(
+                    "$modeText · now on display ${env.companionDisplayId}" + (if (env.companionSize.isNotEmpty()) ", ${env.companionSize}" else ""),
+                    color = ShellColors.Muted, style = bodyText(13.sp),
+                )
+                Text("The game runs on display 0, the top screen.", color = ShellColors.Muted, style = bodyText(13.sp))
+            }
+            ShellButton("Identify screens", primary = false, onClick = onIdentify)
         }
-        ShellButton("Identify screens", primary = false, onClick = onIdentify)
+        val targets = env.availableDisplays.filter { it > 0 }
+        if (onSelectDisplayOverride != null && targets.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Bottom display:", color = ShellColors.Muted, style = bodyText(12.sp))
+                ShellButton("Auto", primary = env.displayOverride == null) { onSelectDisplayOverride(null) }
+                targets.forEach { id ->
+                    ShellButton("Display $id", primary = env.displayOverride == id) { onSelectDisplayOverride(id) }
+                }
+            }
+        }
     }
 }

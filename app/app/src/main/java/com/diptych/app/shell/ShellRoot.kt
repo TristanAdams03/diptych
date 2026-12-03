@@ -121,6 +121,13 @@ data class ShellEnv(
     /** E.g. "1240 x 1080"; empty when unknown. */
     val companionSize: String = "",
     val appVersion: String = "",
+    val releaseChecksEnabled: Boolean = true,
+    val release: ReleaseSnapshot? = null,
+    val downloadedMods: Map<String, String> = emptyMap(),
+    val downloadedModTags: Map<String, String> = emptyMap(),
+    val downloadingModId: String? = null,
+    val displayOverride: Int? = null,
+    val availableDisplays: List<Int> = emptyList(),
 )
 
 /** What the shell asks the activity to do. */
@@ -129,6 +136,11 @@ class ShellActions(
     val openUrl: (String) -> Unit = {},
     val toggleDiagnostics: () -> Unit = {},
     val setArtwork: (Boolean) -> Unit = {},
+    val setReleaseChecks: (Boolean) -> Unit = {},
+    val checkUpdates: () -> Unit = {},
+    val downloadMod: (GameEntry) -> Unit = {},
+    val selectDisplayOverride: (Int?) -> Unit = {},
+    val openGameNativeSettings: () -> Unit = {},
 )
 
 /**
@@ -150,6 +162,7 @@ fun ShellRoot(
     var previousShell by remember { mutableStateOf(Route.Shell()) }
     var selectedId by remember { mutableStateOf(KH1_ID) }
     var settingsOpen by remember { mutableStateOf(false) }
+    var walkthroughEntry by remember { mutableStateOf<GameEntry?>(null) }
     var everLive by remember { mutableStateOf(false) }
     var lostAt by remember { mutableStateOf<Long?>(null) }
 
@@ -177,8 +190,9 @@ fun ShellRoot(
     }
 
     val r = route
-    BackHandler(enabled = settingsOpen || (!showDiagnostics && (r is Route.Companion || (r is Route.Shell && (r.foldOut != null || r.tab != ShellTab.Shelf))))) {
+    BackHandler(enabled = settingsOpen || walkthroughEntry != null || (!showDiagnostics && (r is Route.Companion || (r is Route.Shell && (r.foldOut != null || r.tab != ShellTab.Shelf))))) {
         if (settingsOpen) { settingsOpen = false; return@BackHandler }
+        if (walkthroughEntry != null) { walkthroughEntry = null; return@BackHandler }
         when (r) {
             is Route.Companion -> go(leaveCompanion(previousShell))
             is Route.Shell -> go(if (r.foldOut != null) r.copy(foldOut = null) else Route.Shell(overGame = r.overGame))
@@ -205,15 +219,28 @@ fun ShellRoot(
                     ShellScreen(
                         route = r,
                         env = env,
-                        games = shelfGames(env.seen, snapshot.live.values),
+                        games = shelfGames(
+                            env.seen,
+                            snapshot.live.values,
+                            downloadedModTags = env.downloadedModTags,
+                            latestReleaseTag = env.release?.latestTag,
+                        ),
                         selectedId = selectedId,
                         onSelect = { selectedId = it },
                         onRoute = ::go,
                         actions = actions,
                         onSettings = { settingsOpen = true },
+                        onShowGuide = { walkthroughEntry = it },
                         backToGame = if (r.overGame && game != null) ({ go(Route.Companion(game)) }) else null,
                     )
                 }
+            }
+            if (walkthroughEntry != null && !showDiagnostics) {
+                SetupWalkthroughSheet(
+                    entry = walkthroughEntry!!,
+                    onOpenUrl = actions.openUrl,
+                    onClose = { walkthroughEntry = null },
+                )
             }
             if (settingsOpen && !showDiagnostics) {
                 SettingsSheet(
@@ -221,6 +248,11 @@ fun ShellRoot(
                     onArtwork = actions.setArtwork,
                     appVersion = env.appVersion,
                     onClose = { settingsOpen = false },
+                    releaseChecksEnabled = env.releaseChecksEnabled,
+                    onReleaseChecks = actions.setReleaseChecks,
+                    latestReleaseTag = env.release?.latestTag,
+                    onOpenLatestRelease = env.release?.let { rel -> { actions.openUrl(rel.appUrl ?: GITHUB_RELEASES_PAGE) } },
+                    onCheckNow = actions.checkUpdates,
                 )
             }
         }
@@ -239,6 +271,7 @@ fun ShellScreen(
     actions: ShellActions,
     onSettings: () -> Unit = {},
     backToGame: (() -> Unit)? = null,
+    onShowGuide: ((GameEntry) -> Unit)? = null,
 ) {
     Column(Modifier.fillMaxSize().background(ShellColors.Ground)) {
         TopBar(
@@ -249,10 +282,20 @@ fun ShellScreen(
             backToGame = backToGame,
         )
         val fold = route.foldOut?.let { id -> games.firstOrNull { it.entry.id == id } }
+        val appUpdate = env.release?.latestTag?.takeIf { isNewerRelease(it, env.appVersion) }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 route.tab == ShellTab.Shelf && fold != null -> FoldOut(
-                    fold, env.seen[fold.entry.id], env.artworkEnabled, actions.openUrl, imageLoader = env.imageLoader,
+                    game = fold,
+                    seen = env.seen[fold.entry.id],
+                    artworkEnabled = env.artworkEnabled,
+                    onOpenUrl = actions.openUrl,
+                    imageLoader = env.imageLoader,
+                    downloadedModZip = env.downloadedMods[fold.entry.id],
+                    remoteMod = env.release?.mods?.get(fold.entry.id),
+                    downloadingMod = env.downloadingModId == fold.entry.id,
+                    onDownloadMod = actions.downloadMod,
+                    onShowGuide = onShowGuide,
                 )
                 route.tab == ShellTab.Shelf -> ShelfScreen(
                     games = games,
@@ -264,9 +307,15 @@ fun ShellScreen(
                         if (action == MainAction.Play) actions.play(entry) else onRoute(route.copy(foldOut = entry.id))
                     },
                     imageLoader = env.imageLoader,
+                    appUpdateTag = appUpdate,
+                    onOpenAppUpdate = env.release?.let { rel -> { actions.openUrl(rel.appUrl ?: GITHUB_RELEASES_PAGE) } },
                 )
-                route.tab == ShellTab.Device -> DeviceTab(env)
-                else -> GuideTab(actions.openUrl)
+                route.tab == ShellTab.Device -> DeviceTab(
+                    env = env,
+                    onOpenGameNativeSettings = actions.openGameNativeSettings,
+                    onSelectDisplayOverride = actions.selectDisplayOverride,
+                )
+                else -> GuideTab(actions.openUrl, onShowWalkthrough = onShowGuide)
             }
         }
     }

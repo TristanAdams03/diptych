@@ -60,13 +60,18 @@ import java.time.format.DateTimeFormatter
 data class CheckItem(val text: String, val done: Boolean, val linkLabel: String? = null, val linkUrl: String? = null)
 
 /**
- * "Before you play", ticked only from what Diptych knows. A [seen] handshake proves the game's own setup steps were
- * done (KH1: the mod was imported and dinput8 loaded, which it can't without the override; TTW: xNVSE loaded the
- * plugin), so it ticks everything after the first. The zip step stays open in M1: Diptych doesn't download the zip
- * itself yet, so it can't know.
+ * "Before you play", ticked only from what Diptych knows. Downloading the mod zip ticks step 1; a [seen] handshake
+ * proves the game's own setup steps were done (KH1: dinput8 override active; TTW: xNVSE loaded the plugin).
  */
-fun beforeYouPlay(entry: GameEntry, seen: SeenRecord?): List<CheckItem> =
-    listOf(CheckItem("Mod zip downloaded", done = false, linkLabel = "Get it from the release page", linkUrl = entry.modAsset)) +
+fun beforeYouPlay(entry: GameEntry, seen: SeenRecord?, downloadedModZip: String? = null): List<CheckItem> =
+    listOf(
+        CheckItem(
+            "Mod zip downloaded",
+            done = downloadedModZip != null,
+            linkLabel = downloadedModZip?.let { "Saved in Download/Diptych/$it" } ?: "Get it from the release page",
+            linkUrl = entry.modAsset,
+        ),
+    ) +
         entry.setupSteps.map { CheckItem(it, done = seen != null) } +
         CheckItem("Start ${entry.ribbonName} once; Diptych ticks this off", done = seen != null)
 
@@ -105,12 +110,27 @@ fun FoldOut(
     onOpenUrl: (String) -> Unit,
     modifier: Modifier = Modifier,
     imageLoader: ImageLoader? = null,
+    downloadedModZip: String? = null,
+    remoteMod: ReleaseAsset? = null,
+    downloadingMod: Boolean = false,
+    onDownloadMod: ((GameEntry) -> Unit)? = null,
+    onShowGuide: ((GameEntry) -> Unit)? = null,
 ) {
     val loader = imageLoader ?: ArtLoader.get(LocalContext.current)
     Row(modifier.fillMaxSize().background(ShellColors.Ground)) {
         LeftLeaf(game, artworkEnabled, loader, Modifier.fillMaxWidth(0.44f).fillMaxHeight())
         Box(Modifier.width(2.dp).fillMaxHeight().background(ShellColors.Brass))
-        RightLeaf(game, seen, onOpenUrl, Modifier.weight(1f).fillMaxHeight())
+        RightLeaf(
+            game = game,
+            seen = seen,
+            downloadedModZip = downloadedModZip,
+            remoteMod = remoteMod,
+            downloadingMod = downloadingMod,
+            onDownloadMod = onDownloadMod,
+            onShowGuide = onShowGuide,
+            onOpenUrl = onOpenUrl,
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+        )
     }
 }
 
@@ -203,7 +223,17 @@ private fun FallbackImage(
 }
 
 @Composable
-private fun RightLeaf(game: ShelfGame, seen: SeenRecord?, onOpenUrl: (String) -> Unit, modifier: Modifier) {
+private fun RightLeaf(
+    game: ShelfGame,
+    seen: SeenRecord?,
+    downloadedModZip: String?,
+    remoteMod: ReleaseAsset?,
+    downloadingMod: Boolean,
+    onDownloadMod: ((GameEntry) -> Unit)?,
+    onShowGuide: ((GameEntry) -> Unit)?,
+    onOpenUrl: (String) -> Unit,
+    modifier: Modifier,
+) {
     val e = game.entry
     Column(modifier.padding(10.dp)) {
         Column(
@@ -211,7 +241,7 @@ private fun RightLeaf(game: ShelfGame, seen: SeenRecord?, onOpenUrl: (String) ->
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Block("Before you play") {
-                beforeYouPlay(e, seen).forEachIndexed { i, item -> CheckRow(i + 1, item, onOpenUrl) }
+                beforeYouPlay(e, seen, downloadedModZip).forEachIndexed { i, item -> CheckRow(i + 1, item, onOpenUrl) }
             }
             Block("What goes where") {
                 Row(
@@ -221,18 +251,35 @@ private fun RightLeaf(game: ShelfGame, seen: SeenRecord?, onOpenUrl: (String) ->
                 ) {
                     Screen("Top · the game")
                     Box(Modifier.width(2.dp).fillMaxHeight().background(ShellColors.Brass))
-                    Screen("Bottom · map, hints, party", Modifier.weight(1f, fill = false))
+                    Screen(e.companionSummary, Modifier.weight(1f, fill = false))
                 }
             }
             Block("Mod check") {
                 modCheckLines(seen).forEach { Text(it, color = ShellColors.Muted, style = bodyText(12.sp)) }
+                if (remoteMod != null) {
+                    Text("Latest release: ${remoteMod.name}", color = ShellColors.Ink, style = bodyText(12.sp))
+                }
                 if (game.status.status == GameStatus.Update) {
                     Text(game.status.reason, color = ShellColors.Amber, style = bodyText(12.sp))
                 }
             }
         }
         Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            e.guideUrl?.let { url -> ShellButton("Show me how", primary = true) { onOpenUrl(url) } }
+            if (remoteMod != null && onDownloadMod != null) {
+                val label = when {
+                    downloadingMod -> "Downloading…"
+                    downloadedModZip != null -> "Update zip"
+                    else -> "Download zip"
+                }
+                ShellButton(label, primary = downloadedModZip == null || game.status.status == GameStatus.Update) {
+                    if (!downloadingMod) onDownloadMod(e)
+                }
+            }
+            if (e.port != null && onShowGuide != null) {
+                ShellButton("Show me how", primary = remoteMod == null) { onShowGuide(e) }
+            } else {
+                e.guideUrl?.let { url -> ShellButton("Show me how", primary = true) { onOpenUrl(url) } }
+            }
             e.changelogUrl?.let { url -> ShellButton("Changelog", primary = false) { onOpenUrl(url) } }
         }
     }

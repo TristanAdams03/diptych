@@ -18,6 +18,7 @@ import android.os.Bundle
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.Display
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -26,6 +27,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.lifecycleScope
 import com.diptych.app.display.FocusMode
 import com.diptych.app.display.pickCompanionDisplay
 import com.diptych.app.display.relocationTarget
@@ -36,14 +38,27 @@ import com.diptych.app.service.ConnectionSnapshot
 import com.diptych.app.service.shouldAskNotifications
 import com.diptych.app.service.shouldStartService
 import com.diptych.app.shell.CATALOG
+import com.diptych.app.shell.DownloadResult
+import com.diptych.app.shell.GameEntry
+import com.diptych.app.shell.GITHUB_RELEASES_PAGE
+import com.diptych.app.shell.ReleaseSnapshot
 import com.diptych.app.shell.SEEN_PREFS
 import com.diptych.app.shell.SeenRecord
 import com.diptych.app.shell.SHELL_PREFS
 import com.diptych.app.shell.SeenStore
 import com.diptych.app.shell.artworkEnabled
+import com.diptych.app.shell.companionDisplayOverride
+import com.diptych.app.shell.downloadModZipToDownloads
+import com.diptych.app.shell.downloadedModName
+import com.diptych.app.shell.downloadedModTag
+import com.diptych.app.shell.fetchLatestReleases
 import com.diptych.app.shell.kh1SpoilersEnabled
+import com.diptych.app.shell.releaseChecksEnabled
 import com.diptych.app.shell.setArtworkEnabled
+import com.diptych.app.shell.setCompanionDisplayOverride
+import com.diptych.app.shell.setDownloadedMod
 import com.diptych.app.shell.setKh1SpoilersEnabled
+import com.diptych.app.shell.setReleaseChecksEnabled
 import com.diptych.app.shell.ShellActions
 import com.diptych.app.shell.ShellEnv
 import com.diptych.app.shell.ShellRoot
@@ -56,6 +71,7 @@ import com.diptych.app.ttw.diagnosticsGame
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private var focusMode: FocusMode? = null
@@ -66,7 +82,14 @@ class MainActivity : ComponentActivity() {
     private val gameNative = mutableStateOf<String?>(null)
     private val batteryExempt = mutableStateOf<Boolean?>(null)
     private val artwork = mutableStateOf(true)
+    private val releaseChecks = mutableStateOf(true)
     private val kh1Spoilers = mutableStateOf(true)
+    private val release = mutableStateOf<ReleaseSnapshot?>(null)
+    private val downloadedMods = mutableStateOf<Map<String, String>>(emptyMap())
+    private val downloadedModTags = mutableStateOf<Map<String, String>>(emptyMap())
+    private val downloadingModId = mutableStateOf<String?>(null)
+    private val displayOverride = mutableStateOf<Int?>(null)
+    private val availableDisplays = mutableStateOf<List<Int>>(emptyList())
     // Held here: SharedPreferences keeps only a weak reference to its listeners.
     private val seenListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> readSeen() }
 
@@ -115,7 +138,12 @@ class MainActivity : ComponentActivity() {
 
         val shellPrefs = getSharedPreferences(SHELL_PREFS, Context.MODE_PRIVATE)
         artwork.value = shellPrefs.artworkEnabled()
+        releaseChecks.value = shellPrefs.releaseChecksEnabled()
         kh1Spoilers.value = shellPrefs.kh1SpoilersEnabled()
+        displayOverride.value = shellPrefs.companionDisplayOverride()
+        readDownloadedMods(shellPrefs)
+        refreshDevice()
+        if (releaseChecks.value) refreshReleases()
         @Suppress("DEPRECATION")
         val ownVersion = packageManager.getPackageInfo(packageName, 0).versionName ?: ""
         val actions = ShellActions(
@@ -123,6 +151,22 @@ class MainActivity : ComponentActivity() {
                 shellPrefs.setArtworkEnabled(on)
                 artwork.value = on
             },
+            setReleaseChecks = { on ->
+                shellPrefs.setReleaseChecksEnabled(on)
+                releaseChecks.value = on
+                if (on) refreshReleases()
+            },
+            checkUpdates = { refreshReleases(notify = true) },
+            downloadMod = { entry -> downloadMod(entry, shellPrefs) },
+            selectDisplayOverride = { id ->
+                shellPrefs.setCompanionDisplayOverride(id)
+                displayOverride.value = id
+                if (id != null && id != currentDisplayId()) {
+                    getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_LAST_RELOCATE, 0L).apply()
+                    maybeRelocate(force = true)
+                }
+            },
+            openGameNativeSettings = ::openGameNativeSettings,
             play = { playGameNative() },
             openUrl = ::openUrl,
             toggleDiagnostics = { showDiagnostics.value = !showDiagnostics.value },
@@ -147,6 +191,13 @@ class MainActivity : ComponentActivity() {
                     companionDisplayId = currentDisplayId(),
                     companionSize = displaySize(),
                     appVersion = ownVersion,
+                    releaseChecksEnabled = releaseChecks.value,
+                    release = release.value,
+                    downloadedMods = downloadedMods.value,
+                    downloadedModTags = downloadedModTags.value,
+                    downloadingModId = downloadingModId.value,
+                    displayOverride = displayOverride.value,
+                    availableDisplays = availableDisplays.value,
                 ),
                 actions = actions,
                 showDiagnostics = showDiagnostics.value,
@@ -260,13 +311,14 @@ class MainActivity : ComponentActivity() {
      * If we're not on the companion display, relaunch there once (10 s cooldown) and finish.
      * Only ever relaunches *to* the picked companion display, never to display 0.
      */
-    private fun maybeRelocate(): Boolean {
+    private fun maybeRelocate(force: Boolean = false): Boolean {
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val shellPrefs = getSharedPreferences(SHELL_PREFS, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         val target = relocationTarget(
             current = currentDisplayId(),
-            picked = pickCompanionDisplay(displayManager.snapshot()),
-            relocated = intent.getBooleanExtra(EXTRA_RELOCATED, false),
+            picked = pickCompanionDisplay(displayManager.snapshot(), overrideId = shellPrefs.companionDisplayOverride()),
+            relocated = if (force) false else intent.getBooleanExtra(EXTRA_RELOCATED, false),
             lastRelocateMs = prefs.getLong(KEY_LAST_RELOCATE, 0L),
             nowMs = now,
         ) ?: return false
@@ -293,6 +345,57 @@ class MainActivity : ComponentActivity() {
     private fun refreshDevice() {
         gameNative.value = gameNativeVersion()
         batteryExempt.value = getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(GAMENATIVE)
+        availableDisplays.value = displayManager.snapshot().filter { it.isOn && !it.isPrivate }.map { it.id }
+    }
+
+    private fun readDownloadedMods(shellPrefs: SharedPreferences) {
+        downloadedMods.value = CATALOG.mapNotNull { e -> shellPrefs.downloadedModName(e.id)?.let { e.id to it } }.toMap()
+        downloadedModTags.value = CATALOG.mapNotNull { e -> shellPrefs.downloadedModTag(e.id)?.let { e.id to it } }.toMap()
+    }
+
+    private fun refreshReleases(notify: Boolean = false) {
+        lifecycleScope.launch {
+            val snap = fetchLatestReleases()
+            if (snap != null) {
+                release.value = snap
+                if (notify) Toast.makeText(this@MainActivity, "Checked GitHub: latest ${snap.latestTag}", Toast.LENGTH_SHORT).show()
+            } else if (notify) {
+                Toast.makeText(this@MainActivity, "Couldn't reach GitHub Releases", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun downloadMod(entry: GameEntry, shellPrefs: SharedPreferences) {
+        val asset = release.value?.mods?.get(entry.id)
+        if (asset == null) {
+            openUrl(entry.modAsset ?: GITHUB_RELEASES_PAGE)
+            return
+        }
+        downloadingModId.value = entry.id
+        lifecycleScope.launch {
+            val res = downloadModZipToDownloads(this@MainActivity, asset)
+            downloadingModId.value = null
+            when (res) {
+                is DownloadResult.Ok -> {
+                    shellPrefs.setDownloadedMod(entry.id, res.fileName, res.versionTag)
+                    readDownloadedMods(shellPrefs)
+                    Toast.makeText(this@MainActivity, "Saved Download/Diptych/${res.fileName}", Toast.LENGTH_LONG).show()
+                }
+                is DownloadResult.Failed -> {
+                    Toast.makeText(this@MainActivity, res.reason, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun openGameNativeSettings() {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$GAMENATIVE"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, "Couldn't open GameNative app settings", Toast.LENGTH_SHORT).show()
+        }
     }
 
     /** "1240 x 1080" for the display this activity is on; empty when unknown. */

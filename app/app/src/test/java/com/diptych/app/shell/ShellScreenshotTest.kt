@@ -140,7 +140,15 @@ class ShellScreenshotTest {
 
     @Test fun guideTab() {
         paparazzi.snapshot {
-            ShellScreen(Route.Shell(ShellTab.Guide), ShellEnv(), shelfGames(emptyMap(), null), "kh1", {}, {}, ShellActions())
+            ShellScreen(Route.Shell(ShellTab.Guide), ShellEnv(), shelfGames(emptyMap(), null), "kh1", {}, {}, ShellActions(), onShowGuide = {})
+        }
+    }
+
+    @Test fun walkthroughSheet() {
+        paparazzi.snapshot {
+            Box(Modifier.fillMaxSize().background(ShellColors.Ground)) {
+                SetupWalkthroughSheet(entry("kh1"), onOpenUrl = {}, onClose = {})
+            }
         }
     }
 
@@ -149,9 +157,10 @@ class ShellScreenshotTest {
             Box(Modifier.fillMaxSize()) {
                 ShellScreen(Route.Shell(ShellTab.Shelf), ShellEnv(gameNativeVersion = "1.3.0", imageLoader = offlineImageLoader(LocalContext.current)), shelfGames(emptyMap(), null), "kh1", {}, {}, ShellActions())
                 SettingsSheet(
-                    artworkEnabled = true, onArtwork = {}, appVersion = "0.2.1", onClose = {},
+                    artworkEnabled = true, onArtwork = {}, appVersion = "0.4.0", onClose = {},
                     readLicense = { "Copyright 2020 The Manrope Project Authors\n\nThis Font Software is licensed under the SIL Open Font License, Version 1.1." },
                     initiallyOpenLicense = "OFL-Manrope.txt",
+                    releaseChecksEnabled = true, onReleaseChecks = {}, latestReleaseTag = "v0.5.0", onOpenLatestRelease = {},
                 )
             }
         }

@@ -10,10 +10,16 @@ const val RELOCATE_COOLDOWN_MS = 10_000L
 /** Display 0 is the game display on the Thor. */
 const val GAME_DISPLAY = Display.DEFAULT_DISPLAY
 
-/** The smallest-area display that is on and not private, only when at least two qualify; else null. */
-fun pickCompanionDisplay(displays: List<DisplayInfo>): Int? {
+/**
+ * The companion display id, or null when only one usable display is active. Uses [overrideId] when set to an active,
+ * non-private non-game display; otherwise picks the smallest-area usable display. Never returns [GAME_DISPLAY].
+ */
+fun pickCompanionDisplay(displays: List<DisplayInfo>, overrideId: Int? = null): Int? {
     val usable = displays.filter { it.isOn && !it.isPrivate }
     if (usable.size < 2) return null
+    if (overrideId != null && overrideId != GAME_DISPLAY && usable.any { it.id == overrideId }) {
+        return overrideId
+    }
     return usable.minWith(compareBy<DisplayInfo> { it.w.toLong() * it.h }.thenBy { it.id }).id
 }
 

@@ -42,8 +42,23 @@ fun shelfGames(seen: Map<String, SeenRecord>, live: ServerMsg.Welcome?): List<Sh
     shelfGames(seen, listOfNotNull(live))
 
 /** Each live welcome counts for the game it names; a game no link reports goes by its stored handshake. */
-fun shelfGames(seen: Map<String, SeenRecord>, live: Collection<ServerMsg.Welcome>): List<ShelfGame> =
-    CATALOG.map { e -> ShelfGame(e, statusOf(e, seen[e.id], live.firstOrNull { it.gameId == e.id })) }
+fun shelfGames(
+    seen: Map<String, SeenRecord>,
+    live: Collection<ServerMsg.Welcome>,
+    downloadedModTags: Map<String, String> = emptyMap(),
+    latestReleaseTag: String? = null,
+): List<ShelfGame> = CATALOG.map { e ->
+    ShelfGame(
+        e,
+        statusOf(
+            e,
+            seen[e.id],
+            live.firstOrNull { it.gameId == e.id },
+            downloadedModTag = downloadedModTags[e.id],
+            latestRemoteTag = latestReleaseTag,
+        ),
+    )
+}
 
 /** The info row's main button. SOON has none. */
 enum class MainAction(val label: String) { Play("Play"), SetUp("Set up"), Update("Update"), Details("Details") }
@@ -78,10 +93,12 @@ fun ShelfScreen(
     onMain: (GameEntry, MainAction) -> Unit,
     modifier: Modifier = Modifier,
     imageLoader: ImageLoader? = null,
+    appUpdateTag: String? = null,
+    onOpenAppUpdate: (() -> Unit)? = null,
 ) {
     val selected = games.firstOrNull { it.entry.id == selectedId } ?: games.first()
     Column(modifier.fillMaxSize().background(ShellColors.Ground)) {
-        StatusLine(games, gameNativeVersion)
+        StatusLine(games, gameNativeVersion, appUpdateTag, onOpenAppUpdate)
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -104,23 +121,46 @@ fun ShelfScreen(
 }
 
 @Composable
-private fun StatusLine(games: List<ShelfGame>, gameNativeVersion: String?) {
+private fun StatusLine(
+    games: List<ShelfGame>,
+    gameNativeVersion: String?,
+    appUpdateTag: String? = null,
+    onOpenAppUpdate: (() -> Unit)? = null,
+) {
     val dot = SpanStyle(color = ShellColors.Muted)
-    Text(
-        buildAnnotatedString {
-            append(readyLine(games))
-            withStyle(dot) { append("  ·  ") }
-            withStyle(SpanStyle(color = if (gameNativeVersion != null) ShellColors.Ok else ShellColors.Amber)) {
-                append(gameNativeLine(gameNativeVersion))
-            }
-            withStyle(dot) { append("  ·  ") }
-            withStyle(SpanStyle(color = ShellColors.Amber)) { append(FOCUS_LOCK_LINE) }
-        },
-        Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-        color = ShellColors.Muted,
-        style = bodyText(12.sp),
-        maxLines = 1,
-    )
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            buildAnnotatedString {
+                append(readyLine(games))
+                withStyle(dot) { append("  ·  ") }
+                withStyle(SpanStyle(color = if (gameNativeVersion != null) ShellColors.Ok else ShellColors.Amber)) {
+                    append(gameNativeLine(gameNativeVersion))
+                }
+                withStyle(dot) { append("  ·  ") }
+                withStyle(SpanStyle(color = ShellColors.Amber)) { append(FOCUS_LOCK_LINE) }
+            },
+            Modifier.weight(1f),
+            color = ShellColors.Muted,
+            style = bodyText(12.sp),
+            maxLines = 1,
+        )
+        if (appUpdateTag != null && onOpenAppUpdate != null) {
+            Text(
+                "Update $appUpdateTag",
+                Modifier.clip(RoundedCornerShape(6.dp))
+                    .background(ShellColors.Brass.copy(alpha = 0.2f), RoundedCornerShape(6.dp))
+                    .border(1.dp, ShellColors.Brass, RoundedCornerShape(6.dp))
+                    .clickable(role = Role.Button, onClick = onOpenAppUpdate)
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                color = ShellColors.Brass,
+                style = bodyText(11.sp).copy(fontWeight = FontWeight.Bold),
+            )
+        }
+    }
 }
 
 @Composable

@@ -91,6 +91,12 @@ class ShellLogicTest {
         assertTrue(items.drop(1).all { it.done })
     }
 
+    @Test fun aDownloadedZipTicksStepOne() {
+        val items = beforeYouPlay(KH1, SEEN, downloadedModZip = "Diptych-KH1-mod-v0.4.0.zip")
+        assertTrue(items.all { it.done })
+        assertTrue(items[0].linkLabel!!.contains("Download/Diptych/Diptych-KH1-mod-v0.4.0.zip"))
+    }
+
     @Test fun modCheckShowsTheSeenPluginAndBuild() {
         assertEquals(listOf("Plugin 0.1.0 · build steam-1.0.0.2", "Last seen 2026-11-08"), modCheckLines(SEEN))
         assertTrue(modCheckLines(null).single().contains("not seen yet"))

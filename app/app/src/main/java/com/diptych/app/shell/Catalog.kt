@@ -30,6 +30,8 @@ data class GameEntry(
     val unsupportedReason: String = "",
     /** "Before you play", between downloading the zip and the first start. Text between backticks is code. */
     val setupSteps: List<String> = emptyList(),
+    /** Summary shown inside the Fold-out's "What goes where" right screen box. */
+    val companionSummary: String = "Bottom · map, magic, party",
 )
 
 val CATALOG: List<GameEntry> = listOf(
@@ -52,6 +54,7 @@ val CATALOG: List<GameEntry> = listOf(
             "Copy `ttw_dualscreen.dll` and `ttw_dualscreen.ini` into `Data\\NVSE\\Plugins`",
             "Start New Vegas through xNVSE with `TaleOfTwoWastelands.esm` enabled",
         ),
+        companionSummary = "Bottom · Pip-Boy, map, items, radio",
     ),
     GameEntry(
         id = "kh1",
@@ -71,6 +74,7 @@ val CATALOG: List<GameEntry> = listOf(
             "In GameNative: KH 1.5+2.5 → Mods → Import",
             "Add `WINEDLLOVERRIDES` = `dinput8=n,b` in Environment",
         ),
+        companionSummary = "Bottom · map, hints, party",
     ),
     GameEntry(
         id = "kh2",
@@ -85,5 +89,6 @@ val CATALOG: List<GameEntry> = listOf(
         modAsset = null,
         guideUrl = null,
         changelogUrl = null,
+        companionSummary = "Bottom · minimap, party, drive",
     ),
 )

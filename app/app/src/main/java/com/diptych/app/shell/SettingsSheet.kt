@@ -37,17 +37,31 @@ import androidx.compose.ui.unit.sp
 
 const val SHELL_PREFS = "shell"
 const val KEY_ARTWORK = "steamArtwork"
+const val KEY_RELEASE_CHECKS = "releaseChecks"
 const val KEY_KH1_SPOILERS = "kh1Spoilers"
+const val KEY_DISPLAY_OVERRIDE = "displayOverride"
 
 /** Steam artwork on or off; on until the user switches it off. */
 fun SharedPreferences.artworkEnabled(): Boolean = getBoolean(KEY_ARTWORK, true)
 
 fun SharedPreferences.setArtworkEnabled(on: Boolean) = edit().putBoolean(KEY_ARTWORK, on).apply()
 
+/** GitHub release/update checks on or off; on until the user switches it off. */
+fun SharedPreferences.releaseChecksEnabled(): Boolean = getBoolean(KEY_RELEASE_CHECKS, true)
+
+fun SharedPreferences.setReleaseChecksEnabled(on: Boolean) = edit().putBoolean(KEY_RELEASE_CHECKS, on).apply()
+
 /** KH1 "Next" story hints and locked/next room marks; shown by default until hidden. */
 fun SharedPreferences.kh1SpoilersEnabled(): Boolean = getBoolean(KEY_KH1_SPOILERS, true)
 
 fun SharedPreferences.setKh1SpoilersEnabled(on: Boolean) = edit().putBoolean(KEY_KH1_SPOILERS, on).apply()
+
+/** Manual companion display ID override, or null for automatic smallest-usable display selection. */
+fun SharedPreferences.companionDisplayOverride(): Int? =
+    getInt(KEY_DISPLAY_OVERRIDE, -1).takeIf { it > 0 }
+
+fun SharedPreferences.setCompanionDisplayOverride(displayId: Int?) =
+    edit().putInt(KEY_DISPLAY_OVERRIDE, displayId ?: -1).apply()
 
 /** The bundled OFL fonts: label and the license file under assets/licenses. */
 val LICENSES = listOf(
@@ -66,8 +80,14 @@ fun SettingsSheet(
     onClose: () -> Unit,
     readLicense: (String) -> String = rememberLicenseReader(),
     initiallyOpenLicense: String? = null,
+    releaseChecksEnabled: Boolean = true,
+    onReleaseChecks: ((Boolean) -> Unit)? = null,
+    latestReleaseTag: String? = null,
+    onOpenLatestRelease: (() -> Unit)? = null,
+    onCheckNow: (() -> Unit)? = null,
 ) {
     var openLicense by remember { mutableStateOf(initiallyOpenLicense) }
+    val appUpdate = latestReleaseTag?.takeIf { isNewerRelease(it, appVersion) }
     Box(
         Modifier.fillMaxSize().background(ShellColors.Ground.copy(alpha = 0.8f)).clickable(role = Role.Button, onClick = onClose),
         contentAlignment = Alignment.BottomCenter,
@@ -107,9 +127,43 @@ fun SettingsSheet(
                     ),
                 )
             }
+            if (onReleaseChecks != null) {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .toggleable(value = releaseChecksEnabled, role = Role.Switch, onValueChange = onReleaseChecks),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Update checks", color = ShellColors.Ink, style = bodyText(15.sp).copy(fontWeight = FontWeight.Bold))
+                        Text(
+                            if (releaseChecksEnabled) "Checks GitHub Releases for newer app & mod zips on launch."
+                            else "Off: release checks paused.",
+                            color = ShellColors.Muted, style = bodyText(13.sp),
+                        )
+                    }
+                    Switch(
+                        checked = releaseChecksEnabled, onCheckedChange = null,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = ShellColors.OnBrass, checkedTrackColor = ShellColors.Brass,
+                            uncheckedThumbColor = ShellColors.Muted, uncheckedTrackColor = ShellColors.Surface,
+                            uncheckedBorderColor = ShellColors.Line,
+                        ),
+                    )
+                }
+            }
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Diptych", Modifier.weight(1f), color = ShellColors.Ink, style = bodyText(15.sp).copy(fontWeight = FontWeight.Bold))
+                Column(Modifier.weight(1f)) {
+                    Text("Diptych", color = ShellColors.Ink, style = bodyText(15.sp).copy(fontWeight = FontWeight.Bold))
+                    if (appUpdate != null) {
+                        Text("Update available: $appUpdate", color = ShellColors.Brass, style = bodyText(12.sp))
+                    }
+                }
                 Text("Version $appVersion", color = ShellColors.Muted, style = bodyText(13.sp))
+            }
+            if (appUpdate != null && onOpenLatestRelease != null) {
+                ShellButton("Download app $appUpdate", primary = true, onClick = onOpenLatestRelease)
+            } else if (releaseChecksEnabled && onCheckNow != null) {
+                ShellButton("Check for updates", primary = false, onClick = onCheckNow)
             }
             Text("Licenses", color = ShellColors.Ink, style = bodyText(15.sp).copy(fontWeight = FontWeight.Bold))
             Text("Fonts bundled with Diptych, all under the SIL Open Font License.", color = ShellColors.Muted, style = bodyText(13.sp))

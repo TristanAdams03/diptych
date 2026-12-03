@@ -26,17 +26,28 @@ private fun isOlderThanMin(plugin: String, minPlugin: String): Boolean {
     return have.first < min.first || (have.first == min.first && have.second < min.second)
 }
 
-fun statusOf(entry: GameEntry, seen: SeenRecord?, live: ServerMsg.Welcome?): StatusInfo {
+fun statusOf(
+    entry: GameEntry,
+    seen: SeenRecord?,
+    live: ServerMsg.Welcome?,
+    downloadedModTag: String? = null,
+    latestRemoteTag: String? = null,
+): StatusInfo {
     if (entry.port == null) return StatusInfo(GameStatus.Soon, "Coming later")
     // A live report outranks any stored one; an unsupported build is never Ready.
     if (live != null && !live.supported) return unsupported(entry)
+    val remoteNewer = downloadedModTag != null && latestRemoteTag != null && isNewerRelease(latestRemoteTag, downloadedModTag)
     if (live != null) {
-        return if (isOlderThanMin(live.plugin, entry.minPlugin)) StatusInfo(GameStatus.Update, "Mod update available")
-        else StatusInfo(GameStatus.Ready, "Mod connected")
+        return when {
+            isOlderThanMin(live.plugin, entry.minPlugin) -> StatusInfo(GameStatus.Update, "Mod update available")
+            remoteNewer -> StatusInfo(GameStatus.Update, "Newer mod $latestRemoteTag on GitHub")
+            else -> StatusInfo(GameStatus.Ready, "Mod connected")
+        }
     }
     if (seen != null) {
         if (!seen.supported) return unsupported(entry)
         if (isOlderThanMin(seen.plugin, entry.minPlugin)) return StatusInfo(GameStatus.Update, "Mod update available")
+        if (remoteNewer) return StatusInfo(GameStatus.Update, "Newer mod $latestRemoteTag on GitHub")
         return StatusInfo(GameStatus.Ready, "Mod seen ${DATE_FMT.format(Instant.ofEpochMilli(seen.atMs))}")
     }
     return StatusInfo(GameStatus.SetUp, "Mod never seen")

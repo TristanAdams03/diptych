@@ -30,13 +30,32 @@ val GUIDES = listOf(
     GuideCard("TTW on the AYN Thor", "Fallout 3 and New Vegas across both screens.", TTW_GUIDE_URL),
 )
 
-/** Guide: cards that open in the browser. */
+/** Guide: offline setup walkthroughs and browser guide cards. */
 @Composable
-fun GuideTab(openUrl: (String) -> Unit, modifier: Modifier = Modifier) {
+fun GuideTab(
+    openUrl: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    onShowWalkthrough: ((GameEntry) -> Unit)? = null,
+) {
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        if (onShowWalkthrough != null) {
+            Text("Show me how", color = ShellColors.Ink, style = displayText(20.sp))
+            CATALOG.filter { it.port != null }.forEach { entry ->
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(ShellColors.Surface)
+                        .clickable(role = Role.Button) { onShowWalkthrough(entry) }
+                        .heightIn(min = 48.dp).padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text("${entry.title} setup", color = ShellColors.Ink, style = bodyText(15.sp).copy(fontWeight = FontWeight.Bold))
+                    Text("Step-by-step setup pictures · works offline", color = ShellColors.Muted, style = bodyText(13.sp))
+                    Text("Open walkthrough", color = ShellColors.Brass, style = bodyText(12.sp))
+                }
+            }
+        }
         Text("What goes where", color = ShellColors.Ink, style = displayText(20.sp))
         GUIDES.forEach { g ->
             Column(

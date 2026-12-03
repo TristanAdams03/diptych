@@ -22,6 +22,13 @@ class DisplayPickerTest {
 
     @Test fun bottomOffIsNull() = assertNull(pickCompanionDisplay(listOf(main, bottom.copy(isOn = false))))
 
+    @Test fun manualOverrideUsesValidCompanionAndRejectsGameDisplay() {
+        val extra = DisplayInfo(9, 1920, 1080, isOn = true, isPrivate = false)
+        assertEquals(9, pickCompanionDisplay(thor + extra, overrideId = 9))
+        assertEquals(4, pickCompanionDisplay(thor + extra, overrideId = 0)) // never display 0
+        assertEquals(4, pickCompanionDisplay(thor + extra, overrideId = 77)) // missing falls back
+    }
+
     // Relocation: only to the companion display, never to display 0, once, with a cooldown.
     @Test fun relocatesFromGameDisplayToCompanion() =
         assertEquals(4, relocationTarget(current = 0, picked = 4, relocated = false, lastRelocateMs = 0, nowMs = 60_000))

@@ -4,6 +4,7 @@ import android.content.SharedPreferences
 import com.diptych.app.net.ServerMsg
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StatusTest {
@@ -96,6 +97,14 @@ class StatusTest {
         val p = FakePrefs()
         p.edit().putString("seen.kh1", "{nope").apply()
         assertNull(SeenStore(p).get("kh1"))
+    }
+
+    @Test fun newerRemoteReleaseFlagsUpdateWhenDownloadedTagIsOlder() {
+        val older = statusOf(kh1, seen(), null, downloadedModTag = "v0.4.0", latestRemoteTag = "v0.5.0")
+        assertEquals(GameStatus.Update, older.status)
+        assertTrue(older.reason.contains("v0.5.0"))
+        val current = statusOf(kh1, seen(), null, downloadedModTag = "v0.4.0", latestRemoteTag = "v0.4.0")
+        assertEquals(GameStatus.Ready, current.status)
     }
 }
 
