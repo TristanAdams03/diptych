@@ -187,6 +187,8 @@ TEST_CASE("parse_sequence rejects missing or ill-typed fields") {
     st["onlyIf"] = {{"offset", 0}};  // no value
     CHECK(seq_error(seq_args(json::array({st}))) == "bad command");
     st["onlyIf"] = {{"offset", 0}, {"value", 1}, {"mask", "ff"}};
+    st = step(1, 0x40, 16, 16);
+    st["keepHeld"] = "yes";
     CHECK(seq_error(seq_args(json::array({st}))) == "bad command");
     CHECK(seq_error({{"require", 1}, {"steps", json::array({step(1, 0x40, 16, 16)})}}) == "bad command");
     CHECK(seq_error({{"require", json::array({1})}, {"steps", json::array({step(1, 0x40, 16, 16)})}}) == "bad command");
@@ -433,6 +435,41 @@ TEST_CASE("the fixture sequence ends with the fixture results") {
         REQUIRE(res.has_value());
         CHECK(t - 1 == 600);  // held 0..99, released at 100, timed out 500 ms later
         CHECK(json::parse(*res) == fixture("result_sequence_timeout.json"));
+    }
+}
+
+TEST_CASE("keepHeld holds buttons across until and gap into the next step, and clears on end") {
+    Rig r;
+    json lb = step(1, 0x04, 20, 16);
+    lb["keepHeld"] = true;
+    lb["until"] = {{"offset", kMenuType}, {"value", 5}, {"timeoutMs", 200}};
+    REQUIRE(r.run("kh1.pressSequence", seq_args(json::array({lb, step(1, 0x14, 20, 16)}))) == "");
+    for (int t = 0; t < 40; ++t) {
+        r.s.tick(r.m, t);
+        CHECK(seen(r.inject) == PadInject{kXiLeftShoulder, 0, 0});  // held through hold and until
+    }
+    r.m.set(kMenuType, 5);
+    for (int t = 40; t < 56; ++t) {
+        r.s.tick(r.m, t);
+        CHECK(seen(r.inject) == PadInject{kXiLeftShoulder, 0, 0});  // still held through the 16 ms gap
+    }
+    r.s.tick(r.m, 56);
+    CHECK(seen(r.inject) == PadInject{static_cast<uint16_t>(kXiLeftShoulder | kXiY), 0, 0});
+    CHECK(r.inject.generation() == 2);  // LB set, LB+Y set: zero release packet between them
+    for (int t = 57; t <= 92; ++t) r.s.tick(r.m, t);
+    CHECK_FALSE(r.s.active());
+    CHECK_FALSE(r.inject.active());
+
+    SUBCASE("keepHeld on timeout still releases everything") {
+        Rig r2;
+        json s = step(1, 0x04, 20, 16);
+        s["keepHeld"] = true;
+        s["until"] = {{"offset", kMenuType}, {"value", 5}, {"timeoutMs", 40}};
+        REQUIRE(r2.run("kh1.pressSequence", seq_args(json::array({s}))) == "");
+        for (int t = 0; t <= 60; ++t) r2.s.tick(r2.m, t);
+        CHECK_FALSE(r2.s.active());
+        CHECK_FALSE(r2.inject.active());
+        check_err(*r2.s.take_result(), "timeout");
     }
 }
 

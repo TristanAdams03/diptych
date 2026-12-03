@@ -123,6 +123,7 @@ data class SeqStep(
     val mask: Int,
     val holdMs: Int,
     val gapMs: Int,
+    val keepHeld: Boolean? = null,
     val until: SeqUntil? = null,
     val onlyIf: MemCondition? = null,
 )

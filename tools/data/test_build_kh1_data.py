@@ -295,28 +295,30 @@ def test_party_regions():
 
 
 def test_m3_shortcuts_and_swap():
-    assert PARTY["shortcuts"] == {"offset": 0x2DE9BA4, "length": 3, "empty": 0xFF, "confidence": "source"}
-    assert PARTY["swap"] == {"offset": 0x4D8632, "length": 1, "confidence": "source"}
+    assert PARTY["shortcuts"] == {"offset": 0x2DE9BA4, "length": 3, "empty": 0xFF, "confidence": "live"}
+    assert PARTY["swap"] == {"offset": 0x4D8632, "length": 1, "confidence": "live"}
 
 
-def test_m3_command_menu_is_inferred_and_covers_its_offsets():
+def test_m3_command_menu_covers_its_offsets():
     m = PARTY["commandMenu"]
     assert (m["typeOffset"], m["cursorOffset"], m["partyHoverOffset"], m["itemHoverOffset"], m["length"]) == (
         0x2852790, 0x2852794, 0x28527A4, 0x28527B4, 0x28)
-    assert m["confidence"] == "inferred"
+    assert m["confidence"] == "live"
     for k in ("typeOffset", "cursorOffset", "partyHoverOffset", "itemHoverOffset"):
         assert m["typeOffset"] <= m[k] < m["typeOffset"] + m["length"], k
-    assert 0 < m["targetPickerType"] <= 255
+    assert m["targetPickerType"] == 4
+    assert m["shortcutMenuType"] == 5
 
 
 def test_m3_buttons():
     btn = PARTY["buttons"]
-    assert btn["shortcutMasks"] == [0x14, 0x24, 0x44]
+    assert btn["shortcutOpenMask"] == 0x04
+    assert btn["shortcutMasks"] == [0x14, 0x84, 0x44]
     assert btn["shortcutByte"] == 1 and btn["faceByte"] == 1 and btn["dpadByte"] == 0
     assert btn["confirm"] == {"0": 0x40, "1": 0x20}
     assert btn["cancel"] == {"0": 0x20, "1": 0x40}
     assert btn["dpadDown"] == 0x40
-    assert btn["shortcutConfidence"] == "source" and btn["confidence"] == "inferred"
+    assert btn["shortcutConfidence"] == "live" and btn["confidence"] == "live"
     # One shortcut per slot, and the confirm button is the other face button from cancel under either swap.
     assert len(btn["shortcutMasks"]) == PARTY["shortcuts"]["length"]
     assert all(btn["confirm"][k] != btn["cancel"][k] for k in ("0", "1"))

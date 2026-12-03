@@ -50,11 +50,11 @@ class Kh1SessionSmokeTest {
             runBlocking {
                 val fire = session.castShortcut(spellBit = 0, targetIdx = null)
                 assertTrue("fire cast=$fire", fire is CastOutcome.Sent && fire.result.ok)
-                assertEquals(SequenceData(steps = 1, skipped = 0), (fire as CastOutcome.Sent).result.sequenceData())
+                assertEquals(SequenceData(steps = 2, skipped = 0), (fire as CastOutcome.Sent).result.sequenceData())
 
                 val cure = session.castShortcut(spellBit = 3, targetIdx = 1)
                 assertTrue("cure cast=$cure", cure is CastOutcome.Sent && cure.result.ok)
-                assertEquals(SequenceData(steps = 3, skipped = 0), (cure as CastOutcome.Sent).result.sequenceData())
+                assertEquals(SequenceData(steps = 4, skipped = 0), (cure as CastOutcome.Sent).result.sequenceData())
             }
             c.fetchModLog()
             val logStart = System.currentTimeMillis()

@@ -606,13 +606,14 @@ async def test_sequence_default_cure_on_lb_a_and_onlyif_skip():
     server, url = await start()
     async with server, connect(url) as ws:
         picker = {"offset": MENU, "value": 4}
-        # Shortcut 3 (LB+A) holds Cure: the picker opens, the until holds, A confirms.
-        await ws.send(json.dumps(seq(step(1, 0x44, until={**picker, "timeoutMs": 300}), step(1, 0x40, onlyIf=picker))))
-        assert (await result_for(ws, "s1"))["data"] == {"steps": 2, "skipped": 0}
-        # Shortcut 1 (LB+Y) holds Fire: no picker, so the confirm step is skipped.
-        await ws.send(json.dumps(seq(step(1, 0x14), step(1, 0x40, onlyIf=picker), id="s2")))
+        # Shortcut 3 (LB+A) holds Cure: LB opens shortcuts (menu -> 5) and stays held, then LB+A opens picker -> A confirms.
+        lb = {**step(1, 0x04, hold=33, gap=16, until={"offset": MENU, "value": 5, "timeoutMs": 300}), "keepHeld": True}
+        await ws.send(json.dumps(seq(lb, step(1, 0x44, until={**picker, "timeoutMs": 300}), step(1, 0x40, onlyIf=picker))))
+        assert (await result_for(ws, "s1"))["data"] == {"steps": 3, "skipped": 0}
+        # Shortcut 2 (LB+X, 0x84) holds Blizzard -> no picker, confirm step is skipped.
+        await ws.send(json.dumps(seq(lb, step(1, 0x84), step(1, 0x40, onlyIf=picker), id="s2")))
         assert await result_for(ws, "s2") == {"type": "result", "id": "s2", "ok": True, "error": None,
-                                               "data": {"steps": 1, "skipped": 1}}
+                                               "data": {"steps": 2, "skipped": 1}}
 
 
 async def test_sequence_busy_both_ways():
@@ -688,6 +689,8 @@ async def test_sequence_press_shows_in_input_bytes():
     ({"steps": [step(1, 0x40, onlyIf={"offset": 0, "value": 256})]}, "out of range"),
     ({"steps": [step(1, 0x40, onlyIf={"offset": 0, "value": 3, "mask": 1})]}, "out of range"),
     ({"steps": [step(1, 0x40, onlyIf={"offset": 0, "value": 0, "mask": 0})]}, "out of range"),
+    ({"steps": [step(1, 0x40, hold=16, gap=16)]}, None),
+    ({"steps": [{**step(1, 0x40), "keepHeld": "yes"}]}, "bad command"),
     ({"require": 1, "steps": [step(1, 0x40)]}, "bad command"),
     ({"require": [1], "steps": [step(1, 0x40)]}, "bad command"),
     ({"require": [{"offset": i, "value": 0} for i in range(17)], "steps": [step(1, 0x40)]}, "out of range"),

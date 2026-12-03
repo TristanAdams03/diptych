@@ -50,6 +50,10 @@ Sequence parse_sequence(const json& args, size_t imageSize) {
         st.pad = *pad;
         st.holdMs = static_cast<int>(int_arg(j, "holdMs", kSeqMinMs, kSeqMaxStepMs));
         st.gapMs = static_cast<int>(int_arg(j, "gapMs", kSeqMinMs, kSeqMaxStepMs));
+        if (auto k = j.find("keepHeld"); k != j.end()) {
+            if (!k->is_boolean()) throw Fail{"bad command"};
+            st.keepHeld = k->get<bool>();
+        }
         totalMs += st.holdMs + st.gapMs;
         if (auto u = j.find("until"); u != j.end()) {
             st.until = parse_condition(*u, imageSize);
@@ -176,7 +180,7 @@ void SequenceScheduler::tick(IMemory& gate, int64_t nowMs, IMemory* conditions) 
                 continue;
             case Phase::Hold:
                 if (nowMs - phaseMs_ >= s.holdMs) {
-                    inject_->clear();
+                    if (!s.keepHeld) inject_->clear();
                     phase_ = s.until ? Phase::Until : Phase::Gap;
                     phaseMs_ = nowMs;
                     continue;

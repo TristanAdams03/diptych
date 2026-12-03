@@ -47,10 +47,12 @@ class ProtocolTest {
         val (cast, confirm) = args.steps
         assertEquals(SeqStep(1, 0x14, 100, 50, until = SeqUntil(0x2852790, 4, 255, 500)), cast)
         assertEquals(SeqStep(1, 0x40, 66, 50, onlyIf = MemCondition(0x2852790, 4)), confirm)
-        // Encoded as the client sends it: the same frame, and no null for an absent mask/until/onlyIf.
+        // Encoded as the client sends it: the same frame, and no null for an absent keepHeld/mask/until/onlyIf.
         val sent = encodeClient(ClientMsg.Command("c5", "kh1.pressSequence", args.toJson()))
         assertEquals(json(fx("command_sequence.json")), json(sent))
         assertFalse(sent, sent.contains("null"))
+        val kept = PressSequenceArgs(steps = listOf(SeqStep(1, 0x04, 33, 16, keepHeld = true)))
+        assertTrue(kept.toJson().toString().contains("\"keepHeld\":true"))
     }
 
     @Test fun resultSequenceFixtureParses() {

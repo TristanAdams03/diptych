@@ -37,7 +37,8 @@ struct SeqStep {
     PadInject pad;
     int holdMs = 0;
     int gapMs = 0;
-    std::optional<MemCondition> until;  // after the release, wait for it (up to untilTimeoutMs)
+    bool keepHeld = false;              // true: leave pad injected through `until` and `gapMs` into the next step
+    std::optional<MemCondition> until;  // wait for it after `holdMs` (after release unless `keepHeld`)
     int untilTimeoutMs = 0;
     std::optional<MemCondition> onlyIf;  // checked when the step begins; false skips the step
 };
@@ -59,8 +60,9 @@ Sequence parse_sequence(const nlohmann::json& args, size_t imageSize);
 std::optional<bool> condition_met(IMemory& mem, const MemCondition& c);
 
 // Runs one press or one sequence at a time. The first tick after a start begins step 1. A step
-// whose onlyIf is false is skipped; otherwise its pad is injected for holdMs, released, then (with
-// `until`) the scheduler waits for the condition, then stays released for gapMs. Every tick that
+// whose onlyIf is false is skipped; otherwise its pad is injected for holdMs, released (unless
+// `keepHeld` is true, keeping it held until the next step replaces it or the sequence ends), then
+// (with `until`) the scheduler waits for the condition, then waits gapMs. Every tick that
 // would inject or wait first checks safe_now on the gate memory; an unsafe tick ends the sequence
 // ("not safe now"), as does a condition byte that cannot be read. An until that is not met within
 // its timeoutMs ends it with "timeout". Every end clears the injection. Without an attached

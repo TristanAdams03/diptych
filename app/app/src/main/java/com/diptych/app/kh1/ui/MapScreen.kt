@@ -352,8 +352,8 @@ private fun QuickMagicPanel(
     val soraMp = view.party.firstOrNull()?.mp
     val shortcuts = shortcutSpells(view)
     Column(
-        modifier.kh1Panel().padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+        modifier.kh1Panel().padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
             "QUICK MAGIC",
@@ -363,7 +363,7 @@ private fun QuickMagicPanel(
         when {
             shortcuts == null -> DashedPanelNote("Can't read shortcuts", Modifier.weight(1f))
             shortcuts.all { it.second == null } -> DashedPanelNote("No shortcut spells set", Modifier.weight(1f))
-            else -> Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            else -> Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 for ((slot, spell) in shortcuts) {
                     if (spell == null) {
                         val shape = RoundedCornerShape(9.dp)
@@ -412,7 +412,7 @@ private fun QuickMagicPanel(
                             Text(
                                 spell.name,
                                 color = if (enabled || isPicking || isPending) Color.White else Kh1Colors.Dim,
-                                fontFamily = Fredoka, fontWeight = FontWeight.W600, fontSize = 13.sp,
+                                fontFamily = Fredoka, fontWeight = FontWeight.W600, fontSize = 12.sp, lineHeight = 14.sp,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )

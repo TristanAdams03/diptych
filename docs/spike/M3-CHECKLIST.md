@@ -90,17 +90,17 @@ The probe sends one press at a time, so the shortest gap between presses is chec
   mock's game model (`tools/mockserver/kh1_mock.py`) are updated to match.
 - On the Thor later, repeat section 5 with the app's Diagnostics screen. Long-press the header to open it.
 
-## Results (Claude fills in)
+## Results (checked live on AYN Thor GameNative, Steam 1.0.0.2, 2026-12-03)
 
 | What | Answer |
 |---|---|
-| Swap byte value, and which XInput button confirms | |
-| Physical attack button vs. XInput (Steam Input remap?) | |
-| Shortcut byte 0 / 1 / 2 → LB + which button | |
-| Does the swap change the shortcut buttons? | |
-| Menu byte or value: top level / Magic open / Items open / picker open | |
-| Cursor bytes: top level / Magic / Items / target | |
-| Where the picker cursor starts; does the top-level cursor wrap? | |
-| Top-level cursor after using an item | |
-| Shortest press that worked 5 out of 5 | |
-| Live cast: picker opened, Cure landed, MP dropped, refused in the menu | |
+| Swap byte value, and which XInput button confirms | `0x4D8632` = `0x00`; XInput `A` (`0x40`) confirms, `B` (`0x20`) cancels (`0x01` swap untested) |
+| Physical attack button vs. XInput (Steam Input remap?) | Top-level Attack is confirmed with XInput `A` (`0x40`) |
+| Shortcut byte 0 / 1 / 2 → LB + which button | `0x2DE9BA4` = `03 06 00` (`Cura` / `Aerora` / `Fira`); Steam shows `Y` (`0x14`), **`X` (`0x84`, not `B`)**, `A` (`0x44`). Needs `LB` (`0x04`) held until `0x2852790 == 5` before `LB+face` (`keepHeld: true`) |
+| Does the swap change the shortcut buttons? | Untested (`swap == 0x00` only) |
+| Menu byte or value: top level / Magic open / Items open / picker open | `0x2852790`: `0` top level, `1` Magic, `2` Items, **`4` Target Picker** (`targetPickerType = 4` confirmed), **`5` Shortcut bar (`LB` held)** |
+| Cursor bytes: top level / Magic / Items / target | `+0x04` (`0x2852794`) top level (`0..3`); `+0x08` (`0x2852798`) Magic; `+0x0C` & `+0x24` (`0x285279C`/`0x28527B4`) Items; `+0x14` (`0x28527A4`) target picker party index (`0` Sora, `1` Donald, `2` Goofy; gate on `menu == 4` because it also reads `0` on enemy lock-on) |
+| Where the picker cursor starts; does the top-level cursor wrap? | Picker starts at `0` (Sora); top-level cursor **wraps** (`0` Up -> `3` Summon, `3` Down -> `0` Attack) |
+| Top-level cursor after using an item | After Magic -> Cura cast, returns to `0` (`Attack`); Magic submenu remembers last magic slot |
+| Shortest press that worked 5 out of 5 | **`33 ms`** (`100 ms` 5/5, `50 ms` 5/5, `33 ms` 5/5, `16 ms` 4/5) |
+| Live cast: picker opened, Cure landed, MP dropped, refused in the menu | Menu Cura cast confirmed live (`MP 7 -> 6`, cursor returned to `Attack`); 2-step `LB -> LB+face` shortcut cast via `0.2.0` pending `dinput8.dll` rebuild |

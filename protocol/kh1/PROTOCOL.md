@@ -91,13 +91,14 @@ faulting region never turns off a state reader.
   checks between them. No game memory is written.
   - `cond` = `{offset:int, value:0..255, mask?:1..255}`: met when `(u8 at module base + offset) & mask == value`.
     `mask` defaults to 255; `value` may not have bits outside `mask`; `offset` must be inside the module image.
-  - `step` = `{byteIndex:0..1, mask:0..255, holdMs:16..1000, gapMs:16..1000, until?:{offset, value, mask?,
+  - `step` = `{byteIndex:0..1, mask:0..255, holdMs:16..1000, gapMs:16..1000, keepHeld?:bool, until?:{offset, value, mask?,
     timeoutMs:16..5000}, onlyIf?:cond}`. `byteIndex`/`mask` are mapped as in the `kh1.pressInput` table (Start is
     refused); `mask:0` presses nothing, which makes the step a plain wait.
   - Each step, in order: if it has `onlyIf` and that is false, the step is **skipped** (no press, no gap). Otherwise the
-    buttons are held for `holdMs` and released; with `until`, the mod then waits for that condition, ending the
-    sequence with `timeout` if it does not hold within `timeoutMs` of the release; then it stays released for
-    `gapMs`. Times are measured on the mod's ~1 kHz tick from the first tick after the previous phase.
+    buttons are held for `holdMs` and released (unless `keepHeld` is `true`, keeping them held until the next step replaces
+    them or the sequence ends); with `until`, the mod then waits for that condition, ending the
+    sequence with `timeout` if it does not hold within `timeoutMs` after `holdMs`; then it waits `gapMs`. Times are
+    measured on the mod's ~1 kHz tick from the first tick after the previous phase.
   - `require` conditions are checked once, when the command arrives; one that does not hold (or cannot be read) is
     `not safe now`. The app uses them to say what its plan relied on (A/B swap, a shortcut slot, the command menu at
     its top level), so a plan made from a state frame up to 200 ms old is refused if the game has changed since.
@@ -117,8 +118,9 @@ faulting region never turns off a state reader.
     goes to every connected client; match it by `id`.
   - Example (`command_sequence.json`): cast the spell on shortcut 1 (LB+Y), wait for the target picker, confirm with A.
     `require` checks the A/B swap byte `0x4D8632` == 0 and shortcut slot 1 `0x2DE9BA4` == 3 (Cure); `until`/`onlyIf`
-    use the command-menu byte `0x2852790` == 4. Those offsets are from community scripts (KH1-LUA-LIBRARY, KH-1FM-AP-LUA,
-    Critical Mix) and **not yet checked on the PC**; the value 4 for "target picker open" is a placeholder until then.
+    use the command-menu byte `0x2852790` == 4 (`0` field, `1` Magic, `2` Items, `4` target picker, `5` shortcut bar;
+    verified live on AYN Thor Steam 1.0.0.2 on 2026-12-03, along with `0x4D8632` and `0x2DE9BA4`). Note: live KH1
+    requires `LB` held (`0x2852790` → `5`) before `LB+Y/X/A` (`[0x14, 0x84, 0x44]`) fires a shortcut.
     `result_sequence.json` is the result when the picker opens, `result_sequence_timeout.json` when it never does.
 - `kh1.log` `args:{}` -> ok `data:{lines:[string]}`. Recent mod log lines. Works on any build.
 - `kh1.watch` `args:{regions:[{offset:int, length:int}]}` -> ok `data:{count:int}` (the number of regions). Read-only.

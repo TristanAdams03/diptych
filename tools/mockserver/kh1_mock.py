@@ -62,11 +62,12 @@ MENU = 0x2852790       # command-menu bytes 0x2852790..+0x28; byte 0 in this moc
 MENU_SPAN = 0x28
 FAKE_BYTES.update({SHORTCUTS: 0, SHORTCUTS + 1: 1, SHORTCUTS + 2: 3, AB_SWAP: 0})  # Fire, Blizzard, Cure; not swapped
 FAKE_BYTES.update({MENU + i: 0 for i in range(MENU_SPAN)})
-# The mock's model of the game's reaction to presses (assumptions until the PC check):
+# The mock's model of the game's reaction to presses (verified live on AYN Thor Steam 1.0.0.2):
 LB = 0x04                                    # byte 1
-SHORTCUT_FACE = {0x10: 0, 0x20: 1, 0x40: 2}  # LB+Y / LB+B / LB+A -> shortcut slot 1 / 2 / 3
+SHORTCUT_FACE = {0x10: 0, 0x80: 1, 0x40: 2}  # LB+Y / LB+X / LB+A -> shortcut slot 1 / 2 / 3
 NEEDS_TARGET = {3, 6}                        # Cure, Aero (app party.json needsTarget)
-PICKER_OPEN = 4                              # placeholder value, as in command_sequence.json
+PICKER_OPEN = 4                              # command-menu type byte while the target picker is open
+SHORTCUT_OPEN = 5                            # command-menu type byte while LB holds the shortcut bar open
 SEQ_TICK = 0.002                             # seconds between the mock's sequence checks
 
 WATCH_MAX_REGIONS, WATCH_MAX_LENGTH, WATCH_MAX_TOTAL = 16, 256, 2048
@@ -179,7 +180,12 @@ def parse_sequence(args):
         if bi == 0 and mask & 0x08:  # start opens the pause menu
             raise Fail("out of range")
         st = {"byteIndex": bi, "mask": mask, "holdMs": int_arg(s, "holdMs", 16, 1000),
-              "gapMs": int_arg(s, "gapMs", 16, 1000), "until": None, "timeoutMs": 0, "onlyIf": None}
+              "gapMs": int_arg(s, "gapMs", 16, 1000), "keepHeld": False,
+              "until": None, "timeoutMs": 0, "onlyIf": None}
+        if "keepHeld" in s:
+            if not isinstance(s["keepHeld"], bool):
+                raise Fail("bad command")
+            st["keepHeld"] = s["keepHeld"]
         total += st["holdMs"] + st["gapMs"]
         if "until" in s:
             st["until"] = parse_condition(s["until"])
@@ -245,8 +251,8 @@ class Mock:
         return self.byte(off) & mask == value
 
     def react(self, bi, mask):
-        """The mock's model of the game: LB + a face button whose shortcut holds Cure or Aero opens the target
-        picker (menu byte 0 -> 4); confirm or cancel (A/B, swapped by AB_SWAP) closes it again."""
+        """The mock's model of the game: LB opens shortcuts (menu byte 0 -> 5); LB + a face button whose shortcut
+        holds Cure or Aero opens the target picker (menu byte -> 4); confirm or cancel (A/B) closes it again."""
         if bi != 1:
             return
         confirm = 0x20 if self.byte(AB_SWAP) == 1 else 0x40
@@ -256,9 +262,20 @@ class Mock:
                 self.extra_log.append("mock game: target picker " + ("confirmed" if mask & confirm else "cancelled"))
             return
         slot = SHORTCUT_FACE.get(mask & ~LB) if mask & LB else None
-        if slot is not None and self.byte(MENU) == 0 and self.byte(SHORTCUTS + slot) in NEEDS_TARGET:
-            self.mem[MENU] = PICKER_OPEN
-            self.extra_log.append(f"mock game: shortcut {slot + 1} opened the target picker")
+        if slot is not None and self.byte(MENU) in (0, SHORTCUT_OPEN):
+            if self.byte(SHORTCUTS + slot) in NEEDS_TARGET:
+                self.mem[MENU] = PICKER_OPEN
+                self.extra_log.append(f"mock game: shortcut {slot + 1} opened the target picker")
+            else:
+                self.mem[MENU] = 0
+            return
+        if mask == LB and self.byte(MENU) == 0:
+            self.mem[MENU] = SHORTCUT_OPEN
+
+    def release_pad(self):
+        self.seq_pad = None
+        if self.byte(MENU) == SHORTCUT_OPEN:
+            self.mem[MENU] = 0
 
     async def hold_safe(self, seconds):
         """Waits; False as soon as the game is unsafe (the mod checks every tick)."""
@@ -286,7 +303,8 @@ class Mock:
                 self.seq_pad = (st["byteIndex"], st["mask"])
                 self.react(st["byteIndex"], st["mask"])
                 held = await self.hold_safe(st["holdMs"] / 1000)
-                self.seq_pad = None
+                if not st["keepHeld"]:
+                    self.release_pad()
                 if not held:
                     failed = ("not safe now", f"aborted: not safe now at step {i}")
                     break
@@ -306,7 +324,7 @@ class Mock:
                     break
                 pressed += 1
         finally:
-            self.seq_pad = None
+            self.release_pad()
             self.seq_task = None
         took = int((time.monotonic() - t0) * 1000)
         if failed is None:

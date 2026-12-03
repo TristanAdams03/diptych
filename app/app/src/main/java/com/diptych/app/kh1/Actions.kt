@@ -35,8 +35,10 @@ const val ACT_PICK_TARGET = "Pick a target"
 const val ACT_NO_TARGET = "No such party member"
 fun actNeedsMp(cost: Int) = "Needs $cost MP"
 
-/** Press timings (ms). A press must last a few game frames; the gap lets the game act on it. */
+/** Press timings (ms). Live Thor test: 33 ms worked 5/5; hold >=66 ms leaves generous margin. */
 internal const val PRESS_HOLD_MS = 100
+internal const val SHORTCUT_OPEN_HOLD_MS = 33
+internal const val SHORTCUT_OPEN_GAP_MS = 16
 internal const val TAP_HOLD_MS = 66
 internal const val STEP_GAP_MS = 50
 /** How long the target picker may take to open after the shortcut press. */
@@ -94,8 +96,21 @@ fun planShortcutCast(
         MemCondition(shortcutsDef.offset + slot, spellBit),
         MemCondition(menuDef.typeOffset, 0),
     )
+    // Live KH1 needs LB held until the shortcut bar opens (`shortcutMenuType` == 5) before LB+face fires.
+    val openShortcut = menuDef.shortcutMenuType?.let { openType ->
+        SeqStep(
+            buttons.shortcutByte,
+            buttons.shortcutOpenMask,
+            SHORTCUT_OPEN_HOLD_MS,
+            SHORTCUT_OPEN_GAP_MS,
+            keepHeld = true,
+            until = SeqUntil(menuDef.typeOffset, openType, timeoutMs = PICKER_TIMEOUT_MS),
+        )
+    }
     val cast = SeqStep(buttons.shortcutByte, shortcutMask, PRESS_HOLD_MS, STEP_GAP_MS)
-    if (!spellDef.needsTarget) return CastPlan.Ready(PressSequenceArgs(require, listOf(cast)), slot)
+    if (!spellDef.needsTarget) {
+        return CastPlan.Ready(PressSequenceArgs(require, listOfNotNull(openShortcut, cast)), slot)
+    }
 
     val target = targetIdx ?: return no(ACT_PICK_TARGET)
     if (target !in 0 until partyCount) return no(ACT_NO_TARGET)
@@ -108,7 +123,7 @@ fun planShortcutCast(
     }
     val moves = List(target) { SeqStep(buttons.dpadByte, buttons.dpadDown, TAP_HOLD_MS, STEP_GAP_MS, onlyIf = pickerOpen) }
     val confirm = SeqStep(buttons.faceByte, confirmMask, TAP_HOLD_MS, STEP_GAP_MS, onlyIf = pickerOpen)
-    return CastPlan.Ready(PressSequenceArgs(require, listOf(first) + moves + confirm), slot)
+    return CastPlan.Ready(PressSequenceArgs(require, listOfNotNull(openShortcut, first) + moves + confirm), slot)
 }
 
 /**

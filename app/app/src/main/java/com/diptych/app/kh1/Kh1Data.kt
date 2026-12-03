@@ -116,8 +116,8 @@ data class ShortcutsDef(val offset: Long, val length: Int, val empty: Int = 0xFF
 data class SwapDef(val offset: Long, val length: Int = 1)
 
 /**
- * The battle command menu (inferred, pending a live PC check). [typeOffset]'s byte is 0 at the top level;
- * [targetPickerType], when known, is its value while the shortcut target picker is open.
+ * The battle command menu (`0x2852790`..`+0x28`). [typeOffset]'s byte is `0` at the top level, `1` in Magic,
+ * `2` in Items, [targetPickerType] (`4`) in the target picker, and [shortcutMenuType] (`5`) while LB holds shortcuts.
  */
 @Serializable
 data class CommandMenuDef(
@@ -127,12 +127,14 @@ data class CommandMenuDef(
     val itemHoverOffset: Long,
     val length: Int,
     val targetPickerType: Int? = null,
+    val shortcutMenuType: Int? = null,
 )
 
 /** PS2-style masks (protocol/kh1/PROTOCOL.md pressInput table). [confirm]/[cancel] are keyed by the swap byte. */
 @Serializable
 data class ButtonsDef(
     val shortcutByte: Int = 1,
+    val shortcutOpenMask: Int = 0x04,
     val shortcutMasks: List<Int>,
     val faceByte: Int = 1,
     val confirm: Map<String, Int>,

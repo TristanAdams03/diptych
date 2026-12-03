@@ -17,7 +17,8 @@ private const val FIRE = 0
 private const val THUNDER = 2
 private const val CURE = 3
 private const val AERO = 6
-private const val PICKER = 4 // party.json targetPickerType (a placeholder until the live PC check)
+private const val PICKER = 4 // party.json targetPickerType (verified live on Thor)
+private const val SHORTCUT_OPEN = 5 // party.json shortcutMenuType (verified live on Thor)
 
 class ActionsTest {
     private val members = TestData.partyRegions().filter { it.offset != TestData.SLOTS }
@@ -52,11 +53,15 @@ class ActionsTest {
 
     private val requireSwapA = MemCondition(TestData.SWAP, 0)
     private val menuTop = MemCondition(TestData.COMMAND_MENU, 0)
+    private val openShortcuts = SeqStep(
+        1, 0x04, 33, 16, keepHeld = true,
+        until = SeqUntil(TestData.COMMAND_MENU, SHORTCUT_OPEN, timeoutMs = 500),
+    )
 
-    @Test fun fireFromShortcutOneIsOnePress() {
+    @Test fun fireFromShortcutOneOpensShortcutsThenPressesY() {
         val args = ready(plan(FIRE))
         assertEquals(listOf(requireSwapA, MemCondition(TestData.SHORTCUTS, FIRE), menuTop), args.require)
-        assertEquals(listOf(SeqStep(1, 0x14, 100, 50)), args.steps) // L1 + Y
+        assertEquals(listOf(openShortcuts, SeqStep(1, 0x14, 100, 50)), args.steps) // LB -> LB+Y
     }
 
     @Test fun cureOnDonaldWaitsForThePickerMovesDownOnceAndConfirms() {
@@ -67,7 +72,8 @@ class ActionsTest {
         val open = MemCondition(TestData.COMMAND_MENU, PICKER)
         assertEquals(
             listOf(
-                SeqStep(1, 0x24, 100, 50, until = SeqUntil(TestData.COMMAND_MENU, PICKER, timeoutMs = 500)), // L1 + B
+                openShortcuts,
+                SeqStep(1, 0x84, 100, 50, until = SeqUntil(TestData.COMMAND_MENU, PICKER, timeoutMs = 500)), // LB + X
                 SeqStep(0, 0x40, 66, 50, onlyIf = open), // D-pad down
                 SeqStep(1, 0x40, 66, 50, onlyIf = open), // A confirms (swap 0)
             ),
@@ -77,7 +83,7 @@ class ActionsTest {
 
     @Test fun cureOnSoraNeedsNoMove() {
         val steps = ready(plan(CURE, target = 0)).steps
-        assertEquals(listOf(0x24, 0x40), steps.map { it.mask })
+        assertEquals(listOf(0x04, 0x84, 0x40), steps.map { it.mask })
     }
 
     @Test fun swappedButtonsConfirmWithB() {
@@ -103,7 +109,9 @@ class ActionsTest {
     }
 
     @Test fun withoutAKnownPickerByteItWaitsBlind() {
-        val blind = data.party.copy(commandMenu = data.party.commandMenu!!.copy(targetPickerType = null))
+        val blind = data.party.copy(
+            commandMenu = data.party.commandMenu!!.copy(targetPickerType = null, shortcutMenuType = null),
+        )
         val steps = ready(plan(CURE, target = 1, config = blind)).steps
         assertEquals(300, steps[0].gapMs)
         assertTrue(steps.all { it.until == null && it.onlyIf == null })
