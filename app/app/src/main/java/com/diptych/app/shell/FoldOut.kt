@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -222,6 +224,7 @@ private fun FallbackImage(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RightLeaf(
     game: ShelfGame,
@@ -264,7 +267,11 @@ private fun RightLeaf(
                 }
             }
         }
-        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            Modifier.padding(top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             if (remoteMod != null && onDownloadMod != null) {
                 val label = when {
                     downloadingMod -> "Downloading…"

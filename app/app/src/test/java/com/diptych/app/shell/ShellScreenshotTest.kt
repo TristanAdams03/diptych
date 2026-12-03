@@ -105,6 +105,31 @@ class ShellScreenshotTest {
         paparazzi.snapshot { ShellAt(Route.Shell(ShellTab.Shelf, foldOut = "kh1"), mapOf("kh1" to seenKh1)) }
     }
 
+    @Test fun foldOutTtwWithDownload() {
+        paparazzi.snapshot {
+            val env = ShellEnv(
+                gameNativeVersion = "1.4.1",
+                imageLoader = offlineImageLoader(LocalContext.current),
+                release = ReleaseSnapshot(
+                    latestTag = "v0.4.0",
+                    appUrl = null,
+                    mods = mapOf("ttw" to ReleaseAsset("Diptych-TTW-mod-v0.4.0.zip", "https://example.com/ttw.zip", "v0.4.0")),
+                    checkedAtMs = 0L,
+                ),
+            )
+            ShellScreen(
+                Route.Shell(ShellTab.Shelf, foldOut = "ttw"),
+                env,
+                shelfGames(emptyMap(), null),
+                "ttw",
+                {},
+                {},
+                ShellActions(),
+                onShowGuide = {},
+            )
+        }
+    }
+
     @Test fun hingePullDown() {
         val state = TestData.state(3, 2, TestData.partyRegions()).copy(inMenu = false, inCutscene = false, inGummi = false)
         val view = buildMapView(TestData.data, state)
