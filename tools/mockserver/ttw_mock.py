@@ -23,10 +23,11 @@ ALLOWED_HOSTS = {"127.0.0.1", "localhost"}
 
 
 class Mock:
-    def __init__(self, stall_after, world, no_save):
+    def __init__(self, stall_after, world, no_save, hardcore=False):
         self.stall_after = stall_after
         self.world = WORLDS[world]
         self.no_save = no_save
+        self.hardcore = hardcore
         self.t0 = time.monotonic()
 
     def elapsed(self):
@@ -46,13 +47,16 @@ class Mock:
         data = {"frame": int(e * FRAME_HZ), "ms": int(e * 1000) + 205750,
                 "saveLoaded": not self.no_save}
         if self.no_save:
-            data.update(hp=None, hpMax=None, hardcore=None, bInDCWasteland=None,
-                        bInNVWasteland=None, worldspace=None, cell=None,
+            data.update(hp=None, hpMax=None, ap=None, apMax=None, rads=None, weight=None,
+                        carryMax=None, level=None, hardcore=None, h2o=None, fod=None, slp=None,
+                        bInDCWasteland=None, bInNVWasteland=None, worldspace=None, cell=None,
                         interior=None, colors=None)
         else:
-            data.update(hp=245.0, hpMax=280.0, hardcore=False, bInDCWasteland=w["dc"],
-                        bInNVWasteland=w["nv"], worldspace=w["worldspace"], cell=w["cell"],
-                        interior=False, colors=COLORS)
+            needs = dict(h2o=120.0, fod=80.0, slp=45.0) if self.hardcore else dict(h2o=None, fod=None, slp=None)
+            data.update(hp=245.0, hpMax=280.0, ap=85.0, apMax=85.0, rads=12.0, weight=142.0,
+                        carryMax=230.0, level=14, hardcore=self.hardcore, **needs,
+                        bInDCWasteland=w["dc"], bInNVWasteland=w["nv"], worldspace=w["worldspace"],
+                        cell=w["cell"], interior=False, colors=COLORS)
         return {"type": "state", "topic": "spike", "data": data}
 
     def command(self, msg):
@@ -123,8 +127,8 @@ def process_request(connection, request):
     return None
 
 
-async def serve(port=7960, stall_after=None, world="dc", no_save=False):
-    mock = Mock(stall_after, world, no_save)
+async def serve(port=7960, stall_after=None, world="dc", no_save=False, hardcore=False):
+    mock = Mock(stall_after, world, no_save, hardcore)
     return await ws_serve(mock.handler, "127.0.0.1", port, process_request=process_request)
 
 
@@ -134,8 +138,9 @@ async def main():
     p.add_argument("--stall-after", type=float, default=None)
     p.add_argument("--world", choices=list(WORLDS), default="dc")
     p.add_argument("--no-save", action="store_true")
+    p.add_argument("--hardcore", action="store_true")
     a = p.parse_args()
-    server = await serve(a.port, a.stall_after, a.world, a.no_save)
+    server = await serve(a.port, a.stall_after, a.world, a.no_save, a.hardcore)
     print(f"mock listening on ws://127.0.0.1:{a.port}")
     await server.serve_forever()
 

@@ -51,6 +51,11 @@ async def test_subscribe_streams_increasing_frames():
         frames = [s["frame"] for s in states]
         assert all(b > a for a, b in zip(frames, frames[1:]))
         assert states[0]["bInDCWasteland"] == 1 and states[0]["cell"] == "Megaton"
+        s0 = states[0]
+        assert s0["ap"] == 85.0 and s0["apMax"] == 85.0
+        assert s0["rads"] == 12.0 and s0["weight"] == 142.0 and s0["carryMax"] == 230.0
+        assert s0["level"] == 14 and s0["hardcore"] is False
+        assert s0["h2o"] is None and s0["fod"] is None and s0["slp"] is None
 
 
 async def test_rate_clamped():
@@ -82,6 +87,8 @@ async def test_no_save_command_and_state():
         await ws.send(json.dumps({"type": "subscribe", "topics": ["spike"], "rateHz": 5}))
         s = (await collect_states(ws, 0.5))[0]
         assert s["saveLoaded"] is False
+        for k in ("ap", "apMax", "rads", "weight", "carryMax", "level", "h2o", "fod", "slp"):
+            assert s[k] is None
 
 
 async def test_commands_ok_and_unknown():
@@ -134,3 +141,12 @@ async def test_rejects_origin_and_bad_host():
                 pass
         async with connect(url.replace("127.0.0.1", "localhost")) as ws:
             assert await rpc(ws, {"type": "ping", "t": 1}) == {"type": "pong", "t": 1}
+
+
+async def test_hardcore_needs():
+    server, url = await start(hardcore=True)
+    async with server, connect(url) as ws:
+        await ws.send(json.dumps({"type": "subscribe", "topics": ["spike"], "rateHz": 5}))
+        s = (await collect_states(ws, 0.5))[0]
+        assert s["hardcore"] is True
+        assert s["h2o"] == 120.0 and s["fod"] == 80.0 and s["slp"] == 45.0

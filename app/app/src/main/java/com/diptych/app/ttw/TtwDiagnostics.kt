@@ -56,7 +56,8 @@ fun TtwDiagnostics(
         val w = ui.welcome
         Line(if (w == null) "plugin: -" else "plugin ${w.plugin} p${w.protocol} | ${w.game} | xNVSE ${w.xnvse} | ttw=${w.ttw}")
         val s = ui.state
-        Line("HP ${hpText(s)}   hardcore=${s?.hardcore ?: "-"}   save=${s?.saveLoaded ?: "-"}")
+        Line("lvl=${s?.level ?: "-"}   HP ${hpText(s)}   AP ${apText(s)}   WG ${weightText(s)}   rads=${radsText(s)}")
+        Line("hardcore=${s?.hardcore ?: "-"}${needsLine(s)?.let { " ($it)" } ?: ""}   save=${s?.saveLoaded ?: "-"}")
         Line("bInDCWasteland=${s?.bInDCWasteland ?: "-"}  bInNVWasteland=${s?.bInNVWasteland ?: "-"}")
         Line("${s?.worldspace ?: "-"} / ${s?.cell ?: "-"}${if (s?.interior == true) " (interior)" else ""}")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

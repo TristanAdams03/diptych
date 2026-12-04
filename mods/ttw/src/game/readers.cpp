@@ -37,19 +37,61 @@ PlayerCharacter* player() { return g_thePlayer ? *g_thePlayer : nullptr; }
 bool is_type(const TESForm* f, UInt8 type) { return f && f->typeID == type; }
 
 // ---- actor values ---------------------------------------------------------------------------
-struct HealthRead {
+struct AvPairRead {
+    UInt32 curCode = 0, maxCode = 0;
+    bool usePermMax = true;
     bool ok = false;
     float cur = 0, max = 0;
 };
 // X GameForms.h:1325 Fn_03 = GetActorValue (current), :1330 Fn_08 = GetPermanentActorValue
-// (base + permanent modifiers = the Pip-Boy max); X GameAPI.h:311 eActorVal_Health = 16;
-// same calls as NVWM main.cpp:670-672 (verified on device by its author).
-void read_health(void* ctx) {
-    auto* r = static_cast<HealthRead*>(ctx);
+// (base + permanent modifiers = Pip-Boy max for HP/AP); carry max uses Fn_03 so temp buffs count.
+void read_av_pair(void* ctx) {
+    auto* r = static_cast<AvPairRead*>(ctx);
     PlayerCharacter* p = player();
     if (!p) return;
-    r->cur = p->avOwner.Fn_03(eActorVal_Health);
-    r->max = p->avOwner.Fn_08(eActorVal_Health);
+    r->cur = p->avOwner.Fn_03(r->curCode);
+    r->max = r->usePermMax ? p->avOwner.Fn_08(r->maxCode) : p->avOwner.Fn_03(r->maxCode);
+    r->ok = true;
+}
+
+struct AvSingleRead {
+    UInt32 code = 0;
+    bool ok = false;
+    float value = 0;
+};
+void read_av_single(void* ctx) {
+    auto* r = static_cast<AvSingleRead*>(ctx);
+    PlayerCharacter* p = player();
+    if (!p) return;
+    r->value = p->avOwner.Fn_03(r->code);
+    r->ok = true;
+}
+
+struct NeedsRead {
+    bool ok = false;
+    float h2o = 0, fod = 0, slp = 0;
+};
+// X GameAPI.h:378-380 eActorVal_Dehydration (73), Hunger (74), Sleepdeprevation (75).
+void read_needs(void* ctx) {
+    auto* r = static_cast<NeedsRead*>(ctx);
+    PlayerCharacter* p = player();
+    if (!p) return;
+    r->h2o = p->avOwner.Fn_03(eActorVal_Dehydration);
+    r->fod = p->avOwner.Fn_03(eActorVal_Hunger);
+    r->slp = p->avOwner.Fn_03(eActorVal_Sleepdeprevation);
+    r->ok = true;
+}
+
+struct LevelRead {
+    bool ok = false;
+    UInt16 level = 0;
+};
+// X GameForms.h:1332 Fn_0A = GetLevel (from ActorBase).
+void read_level(void* ctx) {
+    auto* r = static_cast<LevelRead*>(ctx);
+    PlayerCharacter* p = player();
+    if (!p) return;
+    r->level = p->avOwner.Fn_0A();
     r->ok = true;
 }
 
@@ -295,17 +337,40 @@ proto::SpikeSnapshot NvseGame::snapshot(int64_t frame, int64_t ms) {
     s.saveLoaded = loaded_;
     if (!loaded_ || !onMainThread()) return s;
 
-    HealthRead h;
-    if (guarded(kHealth, "health", read_health, &h) && h.ok && std::isfinite(h.cur) && std::isfinite(h.max) &&
-        h.max > 0) {
-        s.hp = h.cur;
-        s.hpMax = h.max;
+    auto readPair = [&](uint32_t bit, const char* what, UInt32 curCode, UInt32 maxCode, bool usePermMax,
+                        std::optional<float>& outCur, std::optional<float>& outMax) {
+        AvPairRead r{curCode, maxCode, usePermMax};
+        if (guarded(bit, what, read_av_pair, &r) && r.ok && std::isfinite(r.cur) && std::isfinite(r.max) && r.max > 0) {
+            outCur = r.cur;
+            outMax = r.max;
+        }
+    };
+    readPair(kHealth, "health", eActorVal_Health, eActorVal_Health, true, s.hp, s.hpMax);
+    readPair(kAp, "ap", eActorVal_ActionPoints, eActorVal_ActionPoints, true, s.ap, s.apMax);
+    readPair(kWeight, "weight", eActorVal_InventoryWeight, eActorVal_CarryWeight, false, s.weight, s.carryMax);
+
+    AvSingleRead rads{eActorVal_RadLevel};
+    if (guarded(kRads, "rads", read_av_single, &rads) && rads.ok && std::isfinite(rads.value) && rads.value >= 0) {
+        s.rads = rads.value;
+    }
+
+    LevelRead lvl;
+    if (guarded(kLevel, "level", read_level, &lvl) && lvl.ok && lvl.level > 0) {
+        s.level = static_cast<int>(lvl.level);
     }
 
     HardcoreRead hc;
     if (guarded(kHardcore, "hardcore", read_hardcore, &hc) && hc.ok) {
         s.hardcore = hc.flag != 0;
         if (!firstSnapshotLogged_) log_.debug("hardcore byte=%u dword@7BC=0x%08X", hc.flag, hc.raw);
+    }
+    if (s.hardcore == true) {
+        NeedsRead needs;
+        if (guarded(kNeeds, "hardcore needs", read_needs, &needs) && needs.ok) {
+            if (std::isfinite(needs.h2o) && needs.h2o >= 0) s.h2o = needs.h2o;
+            if (std::isfinite(needs.fod) && needs.fod >= 0) s.fod = needs.fod;
+            if (std::isfinite(needs.slp) && needs.slp >= 0) s.slp = needs.slp;
+        }
     }
 
     auto global = [&](uint32_t id, const char* name) -> std::optional<int> {
@@ -350,8 +415,12 @@ proto::SpikeSnapshot NvseGame::snapshot(int64_t frame, int64_t ms) {
 
     if (!firstSnapshotLogged_) {
         firstSnapshotLogged_ = true;
-        log_.info("first snapshot: hp=%s/%s hardcore=%s inDC=%s inNV=%s ws=%s%s cell=%s interior=%s",
+        log_.info("first snapshot: lvl=%s hp=%s/%s ap=%s/%s wg=%s/%s rads=%s hardcore=%s inDC=%s inNV=%s ws=%s%s cell=%s interior=%s",
+                  s.level ? std::to_string(*s.level).c_str() : "null",
                   s.hp ? std::to_string(*s.hp).c_str() : "null", s.hpMax ? std::to_string(*s.hpMax).c_str() : "null",
+                  s.ap ? std::to_string(*s.ap).c_str() : "null", s.apMax ? std::to_string(*s.apMax).c_str() : "null",
+                  s.weight ? std::to_string(*s.weight).c_str() : "null", s.carryMax ? std::to_string(*s.carryMax).c_str() : "null",
+                  s.rads ? std::to_string(*s.rads).c_str() : "null",
                   s.hardcore ? (*s.hardcore ? "1" : "0") : "null", s.inDC ? std::to_string(*s.inDC).c_str() : "null",
                   s.inNV ? std::to_string(*s.inNV).c_str() : "null", s.worldspace ? s.worldspace->c_str() : "null",
                   w.wsFromDoor ? " (via last exterior door)" : "", s.cell ? s.cell->c_str() : "null",

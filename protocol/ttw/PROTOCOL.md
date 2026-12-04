@@ -17,9 +17,11 @@ Example frames for each message are in `fixtures/`.
 
 ## state `spike` data
 
-`frame:int`, `ms:int`, `saveLoaded:bool`, `hp:float|null`, `hpMax:float|null`, `hardcore:bool|null`,
-`bInDCWasteland:int|null`, `bInNVWasteland:int|null`, `worldspace:string|null`, `cell:string|null`,
-`interior:bool|null`, `colors:{hudMain,hudAlt,terminal,pipboy,menu}|null` where each color is `[r,g,b]`.
+`frame:int`, `ms:int`, `saveLoaded:bool`, `hp:float|null`, `hpMax:float|null`, `ap:float|null`, `apMax:float|null`,
+`rads:float|null`, `weight:float|null`, `carryMax:float|null`, `level:int|null`, `hardcore:bool|null`,
+`h2o:float|null`, `fod:float|null`, `slp:float|null`, `bInDCWasteland:int|null`, `bInNVWasteland:int|null`,
+`worldspace:string|null`, `cell:string|null`, `interior:bool|null`, `colors:{hudMain,hudAlt,terminal,pipboy,menu}|null`
+where each color is `[r,g,b]`. (`h2o`, `fod`, `slp` are non-null only when `hardcore` is `true`.)
 
 ## command results
 

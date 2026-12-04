@@ -45,7 +45,8 @@ class TtwScreenshotTest {
         live.copy(
             state = state.copy(
                 colors = null, bInDCWasteland = 0, bInNVWasteland = 1, worldspace = null, cell = "Lucky 38 Presidential Suite",
-                interior = true, hardcore = true, hp = 61.0,
+                interior = true, hardcore = true, hp = 61.0, ap = 42.0, weight = 242.0, rads = 185.0,
+                h2o = 180.0, fod = 120.0, slp = 65.0,
             ),
             loop = LoopStatus.Stalled,
             lastResult = null,

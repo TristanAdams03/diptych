@@ -46,7 +46,9 @@ public:
     static constexpr uint32_t kHealth = 1u << 0, kHardcore = 1u << 1, kGlobals = 1u << 2,
                               kWorld = 1u << 3, kColors = 1u << 4, kInventory = 1u << 5,
                               kScan = 1u << 6, kModIndex = 1u << 7,
-                              kDoorWs = 1u << 8, kConsole = 1u << 9, kMenu = 1u << 10;
+                              kDoorWs = 1u << 8, kConsole = 1u << 9, kMenu = 1u << 10,
+                              kAp = 1u << 11, kRads = 1u << 12, kWeight = 1u << 13,
+                              kLevel = 1u << 14, kNeeds = 1u << 15;
 
 private:
     bool onMainThread() const;

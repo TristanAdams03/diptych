@@ -12,7 +12,10 @@ struct SpikeSnapshot {
     int64_t ms = 0;
     bool saveLoaded = false;
     std::optional<float> hp, hpMax;
+    std::optional<float> ap, apMax, rads, weight, carryMax;
+    std::optional<int> level;
     std::optional<bool> hardcore, interior;
+    std::optional<float> h2o, fod, slp;
     std::optional<int> inDC, inNV;
     std::optional<std::string> worldspace, cell;
     std::optional<std::array<std::array<int, 3>, 5>> colors;  // hudMain,hudAlt,terminal,pipboy,menu

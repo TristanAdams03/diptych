@@ -119,10 +119,29 @@ TEST_CASE("globals_absent_reports_null") {
 TEST_CASE("state_json matches fixture") {
     SpikeSnapshot s;
     s.frame = 12345; s.ms = 205750; s.saveLoaded = true;
-    s.hp = 245.0f; s.hpMax = 280.0f; s.hardcore = false;
+    s.hp = 245.0f; s.hpMax = 280.0f;
+    s.ap = 85.0f; s.apMax = 85.0f;
+    s.rads = 12.0f; s.weight = 142.0f; s.carryMax = 230.0f; s.level = 14;
+    s.hardcore = false;
     s.inDC = 1; s.inNV = 0; s.worldspace = "Wasteland"; s.cell = "Megaton"; s.interior = false;
     s.colors = std::array<std::array<int, 3>, 5>{{{255,182,66},{255,67,42},{33,231,121},{255,182,66},{255,182,66}}};
     CHECK(json::parse(state_json(s)) == fixture("state_spike.json"));
+}
+
+TEST_CASE("state_json serializes optional hardcore needs and null defaults") {
+    SpikeSnapshot s;
+    s.saveLoaded = true;
+    s.hardcore = true;
+    s.h2o = 120.0f;
+    s.fod = 80.0f;
+    s.slp = 45.0f;
+    json j = json::parse(state_json(s))["data"];
+    CHECK(j["ap"].is_null());
+    CHECK(j["level"].is_null());
+    CHECK(j["hardcore"] == true);
+    CHECK(j["h2o"] == 120.0);
+    CHECK(j["fod"] == 80.0);
+    CHECK(j["slp"] == 45.0);
 }
 
 TEST_CASE("subscribe clamps rate") {

@@ -9,6 +9,7 @@ import com.diptych.app.service.ConnectionSnapshot
 import com.diptych.app.display.DisplayInfo
 import com.diptych.app.kh1.ui.ConnectionLabel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -36,6 +37,26 @@ class TtwUiLogicTest {
         assertNull(hpFraction(state.copy(hp = null)))
         assertEquals("245 / 280", hpText(state))
         assertEquals("- / -", hpText(state.copy(hp = null, hpMax = null)))
+    }
+
+    @Test fun vitalsAndHardcoreNeedsFormatAndClampCleanly() {
+        assertEquals(1f, apFraction(state)!!, 0f)
+        assertEquals(0.5f, apFraction(state.copy(ap = 42.5, apMax = 85.0))!!, 1e-6f)
+        assertNull(apFraction(state.copy(apMax = 0.0)))
+        assertEquals("85 / 85", apText(state))
+        assertEquals("142 / 230", weightText(state))
+        assertFalse(overEncumbered(state))
+        assertTrue(overEncumbered(state.copy(weight = 231.0)))
+        assertFalse(overEncumbered(state.copy(carryMax = null)))
+        assertEquals("12", radsText(state))
+        assertEquals("LVL 14", levelText(state))
+        assertEquals("", levelText(state.copy(level = null)))
+        assertNull(needsLine(state))
+        assertNull(needsLine(state.copy(hardcore = true)))
+        assertEquals(
+            "H2O 120   FOD 80   SLP 45",
+            needsLine(state.copy(hardcore = true, h2o = 120.0, fod = 80.0, slp = 45.0)),
+        )
     }
 
     @Test fun theThemeIsTheGamesPipBoyColor() {
@@ -70,7 +91,8 @@ class TtwUiLogicTest {
     @Test fun reportListsTheTtwFields() {
         val r = buildTtwReport(live.copy(lastResult = "c1 ok"), listOf("a line"), "AYN Thor", listOf(DisplayInfo(0, 1920, 1080, true, false)))
         assertTrue(r.startsWith("Diptych TTW spike report\n"))
-        for (line in listOf("plugin=0.0.1-spike", "game=FalloutNV 1.4.0.525", "xnvse=6.4.9", "ttw=true", "hp=245.0/280.0",
+        for (line in listOf("plugin=0.0.1-spike", "game=FalloutNV 1.4.0.525", "xnvse=6.4.9", "ttw=true", "level=14",
+            "hp=245.0/280.0", "ap=85.0/85.0", "weight=142.0/230.0", "rads=12.0", "needs=-/-/-",
             "bInDCWasteland=1", "cell=Megaton", "lastResult=c1 ok", "--- log (1) ---", "a line")) {
             assertTrue(line, r.lines().contains(line))
         }
