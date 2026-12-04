@@ -379,6 +379,10 @@ GameNative also controls clocks and fan through the same service; v1.3.0 "resets
 
 TBoT's custom INI already turns off actor shadows and full-scene water reflections. [Community-report / Verified-by-source for the INI]
 
+### Combat FPS & xNVSE logging on Thor (observed)
+- **`EnableGameErrorLog = 0` in `Data\NVSE\nvse_config.ini`:** xNVSE's written default sets `EnableGameErrorLog = 1`, which flushes `falloutnv_havok.log` and `falloutnv_error.log` synchronously onto Android `/sdcard` storage during multi-actor combat and animation loads (observed growing to ~295 KB in a short fight). Setting `EnableGameErrorLog = 0` stops that disk overhead.
+- **Verify active container INIs:** GameNative keeps `Fallout.ini`, `FalloutPrefs.ini`, and `FalloutCustom.ini` inside its container `Documents\My Games\FalloutNV\`. If combat with multiple enemies drops FPS sharply, verify `bUseThreadedAI=1`, `iNumHWThreads=3`, `iNumHavokThreads=4`, `bDrawShadows=0`, `iActorShadowCountExt=0`, `iActorShadowCountInt=0`, and `iMultiSample=0` are applied inside the container (not only in `Fallout_default.ini`). `ttw_dualscreen.log` logs `ini diag (...)` and periodic 30s `perf` windows (`slow33`, `maxFrameMs`, plugin `avgTick`/`maxTick`) to confirm active values and pinpoint drops.
+
 ### Audio
 - TBoT's custom INI sets `bMultiThreadAudio=1`.
 - One Thor tester found it raises FPS during gunfights but **may cause crackling**. If audio crackles, try `bMultiThreadAudio=0`.

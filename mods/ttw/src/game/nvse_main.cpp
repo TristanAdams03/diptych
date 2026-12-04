@@ -61,6 +61,67 @@ ULONGLONG g_t0 = 0;
 bool g_wrongThreadLogged = false;
 bool g_pumpErrorLogged = false;
 
+struct PerfWindow {
+    LARGE_INTEGER freq{};
+    LARGE_INTEGER prevTick{};
+    ULONGLONG lastFlushMs = 0;
+    uint64_t ticks = 0;
+    uint64_t slow33 = 0;
+    uint64_t maxFrameMs = 0;
+    uint64_t totalTickUs = 0;
+    uint64_t maxTickUs = 0;
+
+    void reset(ULONGLONG nowMs) {
+        lastFlushMs = nowMs;
+        ticks = 0;
+        slow33 = 0;
+        maxFrameMs = 0;
+        totalTickUs = 0;
+        maxTickUs = 0;
+    }
+} g_perf;
+
+void log_container_inis() {
+    char home[MAX_PATH] = {};
+    const DWORD n = GetEnvironmentVariableA("USERPROFILE", home, static_cast<DWORD>(sizeof home));
+    if (n == 0 || n >= sizeof home) return;
+    const std::string dir = std::string(home, n) + "\\Documents\\My Games\\FalloutNV\\";
+    const std::string fIni = dir + "Fallout.ini";
+    const std::string fPrefs = dir + "FalloutPrefs.ini";
+    const std::string fCustom = dir + "FalloutCustom.ini";
+    auto rd = [](const std::string& p, const char* sec, const char* key, int defVal) -> int {
+        return static_cast<int>(GetPrivateProfileIntA(sec, key, defVal, p.c_str()));
+    };
+    auto rdC = [&](const char* sec, const char* key, int defVal) -> int {
+        const int cv = rd(fCustom, sec, key, -999);
+        return cv != -999 ? cv : rd(fIni, sec, key, defVal);
+    };
+    g_log.info(
+        "ini diag (%s): ThreadedAI=%d HWThreads=%d HavokThreads=%d MultiAudio=%d AlwaysActive=%d | "
+        "MSAA=%d Shadows=%d ShadowRes=%d ActorShadExt=%d ActorShadInt=%d",
+        GetFileAttributesA(fCustom.c_str()) != INVALID_FILE_ATTRIBUTES ? "custom+ini" : "ini",
+        rdC("General", "bUseThreadedAI", -1), rdC("General", "iNumHWThreads", -1),
+        rdC("HAVOK", "iNumHavokThreads", -1), rdC("Audio", "bMultiThreadAudio", -1),
+        rdC("General", "bAlwaysActive", -1), rd(fPrefs, "Display", "iMultiSample", -1),
+        rd(fPrefs, "Display", "bDrawShadows", -1), rd(fPrefs, "Display", "iShadowMapResolution", -1),
+        rd(fPrefs, "Display", "iActorShadowCountExt", -1), rd(fPrefs, "Display", "iActorShadowCountInt", -1));
+}
+
+void flush_perf_window(const char* reason, ULONGLONG nowMs) {
+    if (g_perf.ticks == 0) {
+        g_perf.reset(nowMs);
+        return;
+    }
+    const uint64_t avgTickUs = g_perf.totalTickUs / g_perf.ticks;
+    g_log.info("perf (%s): frames=%llu slow33=%llu maxFrameMs=%llu | plugin avgTick=%lluus maxTick=%lluus",
+               reason, static_cast<unsigned long long>(g_perf.ticks),
+               static_cast<unsigned long long>(g_perf.slow33),
+               static_cast<unsigned long long>(g_perf.maxFrameMs),
+               static_cast<unsigned long long>(avgTickUs),
+               static_cast<unsigned long long>(g_perf.maxTickUs));
+    g_perf.reset(nowMs);
+}
+
 // Directory of this DLL, resolved from our own module handle (the game's working directory
 // is the FNV root, but we do not rely on it).
 std::string plugin_dir() {
@@ -91,6 +152,8 @@ void init_once() {
     if (g_inited) return;
     g_inited = true;
     g_t0 = GetTickCount64();
+    QueryPerformanceFrequency(&g_perf.freq);
+    g_perf.reset(g_t0);
     g_dir = plugin_dir();
     const std::string ini = read_file(g_dir + "ttw_dualscreen.ini");
     g_cfg = ttwds::game::parse_config(ini);
@@ -98,6 +161,7 @@ void init_once() {
     g_log.info("%s %s (log level %s)", kPluginName, kPluginVersionString, ttwds::game::log_level_name(g_cfg.logLevel));
     g_log.info("ini: %s%s", (g_dir + "ttw_dualscreen.ini").c_str(), ini.empty() ? " (missing or empty; defaults)" : "");
     for (const auto& w : g_cfg.warnings) g_log.info("ini warning: %s", w.c_str());
+    log_container_inis();
 }
 
 struct ServerTransport final : ttwds::proto::ITransport {
@@ -131,15 +195,39 @@ void on_main_loop() {
         return;
     }
     if (!g_server || !g_game) return;
+    const ULONGLONG nowMs = GetTickCount64();
+    LARGE_INTEGER tStart{};
+    QueryPerformanceCounter(&tStart);
+    if (g_perf.prevTick.QuadPart != 0 && g_perf.freq.QuadPart > 0) {
+        const uint64_t frameMs = static_cast<uint64_t>((tStart.QuadPart - g_perf.prevTick.QuadPart) * 1000LL / g_perf.freq.QuadPart);
+        if (frameMs > 33) ++g_perf.slow33;
+        if (frameMs > g_perf.maxFrameMs) g_perf.maxFrameMs = frameMs;
+    }
+    g_perf.prevTick = tStart;
+
     ServerTransport t(*g_server);
     try {
-        g_pump.tick(*g_game, t, static_cast<int64_t>(GetTickCount64() - g_t0),
+        g_pump.tick(*g_game, t, static_cast<int64_t>(nowMs - g_t0),
                     [](const std::string& id, const std::string& name, const std::string& reply) {
                         g_log.info("command %s id=%s -> %s", name.c_str(), id.c_str(), reply.c_str());
                     });
     } catch (...) {
         if (!g_pumpErrorLogged) g_log.info("frame pump threw a C++ exception; continuing");
         g_pumpErrorLogged = true;
+    }
+
+    LARGE_INTEGER tEnd{};
+    QueryPerformanceCounter(&tEnd);
+    if (g_perf.freq.QuadPart > 0) {
+        const uint64_t tickUs = static_cast<uint64_t>((tEnd.QuadPart - tStart.QuadPart) * 1000000LL / g_perf.freq.QuadPart);
+        ++g_perf.ticks;
+        g_perf.totalTickUs += tickUs;
+        if (tickUs > g_perf.maxTickUs) g_perf.maxTickUs = tickUs;
+    }
+    if (nowMs - g_perf.lastFlushMs >= 30000 && (g_perf.slow33 > 0 || g_perf.maxTickUs >= 2000)) {
+        flush_perf_window("30s", nowMs);
+    } else if (nowMs - g_perf.lastFlushMs >= 30000) {
+        g_perf.reset(nowMs);
     }
 }
 
@@ -185,11 +273,13 @@ void message_handler(NVSEMessagingInterface::Message* msg) {
             if (g_game) g_game->onPreLoadGame();
             break;
         case NVSEMessagingInterface::kMessage_ExitToMainMenu:
+            flush_perf_window("menu", GetTickCount64());
             g_log.info("ExitToMainMenu");
             if (g_game) g_game->onExitToMainMenu();
             break;
         case NVSEMessagingInterface::kMessage_ExitGame:
         case NVSEMessagingInterface::kMessage_ExitGame_Console:
+            flush_perf_window("exit", GetTickCount64());
             g_log.info("exit game: stopping server");
             if (g_server) g_server->stop();
             break;
