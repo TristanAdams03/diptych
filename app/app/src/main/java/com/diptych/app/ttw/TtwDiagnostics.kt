@@ -57,6 +57,7 @@ fun TtwDiagnostics(
         Line(if (w == null) "plugin: -" else "plugin ${w.plugin} p${w.protocol} | ${w.game} | xNVSE ${w.xnvse} | ttw=${w.ttw}")
         val s = ui.state
         Line("lvl=${s?.level ?: "-"}   HP ${hpText(s)}   AP ${apText(s)}   WG ${weightText(s)}   rads=${radsText(s)}")
+        Line("DT=${s?.dt?.toInt() ?: "-"}  DR=${s?.dr?.toInt() ?: "-"}  caps=${s?.caps ?: "-"}  karma=${karmaText(s?.karma)}  xp=${s?.xp ?: "-"}")
         Line("hardcore=${s?.hardcore ?: "-"}${needsLine(s)?.let { " ($it)" } ?: ""}   save=${s?.saveLoaded ?: "-"}")
         Line("bInDCWasteland=${s?.bInDCWasteland ?: "-"}  bInNVWasteland=${s?.bInNVWasteland ?: "-"}")
         Line("${s?.worldspace ?: "-"} / ${s?.cell ?: "-"}${if (s?.interior == true) " (interior)" else ""}")

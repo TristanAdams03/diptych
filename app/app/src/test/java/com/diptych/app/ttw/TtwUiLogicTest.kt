@@ -57,6 +57,18 @@ class TtwUiLogicTest {
             "H2O 120   FOD 80   SLP 45",
             needsLine(state.copy(hardcore = true, h2o = 120.0, fod = 80.0, slp = 45.0)),
         )
+        assertEquals("+150", karmaText(150))
+        assertEquals("-40", karmaText(-40))
+        assertEquals("-", karmaText(null))
+        val inv = TtwInventory(
+            aid = listOf(
+                TtwInventoryItem("01", "Purified Water", count = 4),
+                TtwInventoryItem("02", "RadAway", count = 2),
+                TtwInventoryItem("03", "Stimpak", count = 6),
+                TtwInventoryItem("04", "Gecko Steak", count = 0),
+            ),
+        )
+        assertEquals(listOf("Stimpak", "RadAway"), quickAidItems(inv).map { it.name })
     }
 
     @Test fun theThemeIsTheGamesPipBoyColor() {

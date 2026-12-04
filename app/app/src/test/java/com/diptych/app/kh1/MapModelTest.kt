@@ -17,6 +17,8 @@ class MapModelTest {
         assertEquals(3, r6.opened); assertEquals(5, r6.total)
         assertEquals(0, v.rooms.first { it.id == 0 }.opened)
         assertEquals(3, v.chestsOpened); assertEquals(39, v.chestsTotal)
+        assertEquals(5, v.roomChests.size)
+        assertEquals(3, v.roomChests.count { it.opened == true })
         assertEquals(3, v.party.size)
         assertTrue(v.edges.isNotEmpty())
     }

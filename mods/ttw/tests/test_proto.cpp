@@ -123,6 +123,10 @@ TEST_CASE("state_json matches fixture") {
     s.ap = 85.0f; s.apMax = 85.0f;
     s.rads = 12.0f; s.weight = 142.0f; s.carryMax = 230.0f; s.level = 14;
     s.hardcore = false;
+    s.dt = 14.0f; s.dr = 0.0f; s.karma = 150; s.xp = 12450; s.caps = 482;
+    s.equippedWeapon = "Lincoln's Repeater";
+    s.gameTime = "14:30 \xC2\xB7 08.17.2277";
+    s.limbs = LimbState{100, 92, 100, 100, 88, 100};
     s.inDC = 1; s.inNV = 0; s.worldspace = "Wasteland"; s.cell = "Megaton"; s.interior = false;
     s.colors = std::array<std::array<int, 3>, 5>{{{255,182,66},{255,67,42},{33,231,121},{255,182,66},{255,182,66}}};
     CHECK(json::parse(state_json(s)) == fixture("state_spike.json"));
@@ -142,6 +146,30 @@ TEST_CASE("state_json serializes optional hardcore needs and null defaults") {
     CHECK(j["h2o"] == 120.0);
     CHECK(j["fod"] == 80.0);
     CHECK(j["slp"] == 45.0);
+    CHECK(j["limbs"].is_null());
+    CHECK(j["dt"].is_null());
+}
+
+TEST_CASE("classify preserves command args and dispatches spike.inventory and spike.equipItem") {
+    Subscription sub;
+    auto in = classify(R"({"type":"command","id":"c5","name":"spike.equipItem","args":{"formId":"00015169"}})", info(), sub);
+    CHECK(in.route == Route::MainThread);
+    CHECK(in.commandName == "spike.equipItem");
+    CHECK(in.commandArgs["formId"] == "00015169");
+
+    FakeGame g;
+    json inv = json::parse(run_command(g, "c6", "spike.inventory"));
+    CHECK(inv["ok"] == true);
+    CHECK(inv["data"]["caps"] == 482);
+    CHECK(inv["data"]["aid"][0]["name"] == "Stimpak");
+
+    json eq = json::parse(run_command(g, "c7", "spike.equipItem", {{"formId", "00015169"}}));
+    CHECK(eq["ok"] == true);
+    CHECK(g.lastEquipFormId == "00015169");
+
+    json bad = json::parse(run_command(g, "c8", "spike.equipItem", {}));
+    CHECK(bad["ok"] == false);
+    CHECK(bad["error"] == "bad command");
 }
 
 TEST_CASE("subscribe clamps rate") {

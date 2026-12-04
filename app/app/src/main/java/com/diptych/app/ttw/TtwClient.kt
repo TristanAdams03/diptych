@@ -32,8 +32,24 @@ import okhttp3.WebSocketListener
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+
+internal fun friendlyTtwError(error: String?): String = when (error) {
+    "in menu" -> "Close menu or dialogue to use items"
+    "loading" -> "Blocked during loading screen"
+    "no save loaded" -> "No save loaded"
+    "no unequipped weapon" -> "No spare weapon in inventory"
+    "item not in inventory" -> "Item not in inventory"
+    null -> "Command failed"
+    else -> error
+}
 
 /** Everything the TTW screens show: the plugin's handshake, the last `spike` frame, and the link's health. */
 data class TtwUi(
@@ -45,6 +61,10 @@ data class TtwUi(
     val fps: Double? = null,
     val rttMs: Long? = null,
     val lastResult: String? = null,
+    val inventory: TtwInventory? = null,
+    val worldDump: TtwWorldDump? = null,
+    val actionNote: String? = null,
+    val inventorySupported: Boolean = true,
 )
 
 /**
@@ -87,6 +107,8 @@ class TtwClient(
     @Volatile private var pending: WebSocket? = null
     @Volatile private var stopped = false
     private var job: Job? = null
+    private val pendingCmds = ConcurrentHashMap<String, String>()
+    @Volatile private var autoFetchedForSave = false
 
     override fun log(line: String) {
         val stamped = "${synchronized(timeFmt) { timeFmt.format(Date(clock())) }} $line"
@@ -116,10 +138,11 @@ class TtwClient(
     }
 
     /** Sends a `command` (ids c1, c2, ...). Returns the id, or null when not connected. */
-    fun command(name: String): String? {
+    fun command(name: String, args: JsonObject = JsonObject(emptyMap())): String? {
         val socket = ws ?: run { log("command $name: not connected"); return null }
         val id = "c${nextId.incrementAndGet()}"
-        socket.send(encodeClient(ClientMsg.Command(id, name)))
+        pendingCmds[id] = name
+        socket.send(encodeClient(ClientMsg.Command(id, name, args)))
         log("-> $id $name")
         return id
     }
@@ -127,8 +150,15 @@ class TtwClient(
     /** Equips the first weapon in the inventory that isn't already equipped. The plugin refuses in menus and loads. */
     fun equipFirstWeapon(): String? = command(CMD_EQUIP)
 
-    /** Asks for the player's worldspace, cell and position; the answer lands in [TtwUi.lastResult]. */
+    /** Asks for the player's worldspace, cell and position; the answer lands in [TtwUi.lastResult] and [TtwUi.worldDump]. */
     fun dumpWorld(): String? = command(CMD_DUMP_WORLD)
+
+    /** Fetches carried weapons, aid items, and caps; lands in [TtwUi.inventory]. */
+    fun fetchInventory(): String? = command(CMD_INVENTORY)
+
+    /** Equips a weapon or consumes an aid item by FormID (`XXXXXXXX`); the plugin validates ownership first. */
+    fun equipItem(formId: String): String? =
+        command(CMD_EQUIP_ITEM, buildJsonObject { put("formId", formId) })
 
     private suspend fun connectLoop() {
         var backoff = BACKOFF_START_MS
@@ -185,7 +215,11 @@ class TtwClient(
                 ws = null
                 activeSocket.value = null
             }
-            updateUiWithLoop(LoopStatus.SocketDead) { it.copy(connected = false, fps = null) }
+            updateUiWithLoop(LoopStatus.SocketDead) {
+                it.copy(connected = false, fps = null, inventorySupported = true)
+            }
+            pendingCmds.clear()
+            autoFetchedForSave = false
             if (opened) {
                 // OkHttp's reader thread delivers frames and then the close (or a read failure), so this follows the
                 // socket's last frame. emit, not tryEmit: a full buffer waits instead of dropping it.
@@ -220,7 +254,20 @@ class TtwClient(
                 }
                 stall.onState(now)
                 val f = fps.onFrame(m.data.frame, now)
-                updateUiWithLoop(stall.status(now)) { it.copy(state = m.data, fps = f ?: it.fps) }
+                updateUiWithLoop(stall.status(now)) {
+                    it.copy(
+                        state = m.data,
+                        fps = f ?: it.fps,
+                        inventory = if (!m.data.saveLoaded) null else it.inventory,
+                        worldDump = if (!m.data.saveLoaded) null else it.worldDump,
+                    )
+                }
+                if (!m.data.saveLoaded) {
+                    autoFetchedForSave = false
+                } else if (!autoFetchedForSave && _ui.value.inventorySupported && ws != null) {
+                    autoFetchedForSave = true
+                    fetchInventory()
+                }
             }
             is TtwMsg.Pong -> {
                 stall.onPong(now)
@@ -229,8 +276,9 @@ class TtwClient(
             }
             is TtwMsg.Result -> {
                 val id = m.id.ifEmpty { "(no id)" }
+                val cmdName = pendingCmds.remove(m.id)
                 val line = "$id " + if (m.ok) "ok ${m.data ?: ""}".trimEnd() else "FAIL ${m.error ?: "(no error string)"}"
-                _ui.update { it.copy(lastResult = line) }
+                handleResult(cmdName, m, line)
                 log("<- $line")
             }
             is TtwMsg.Error -> log("<- error: ${m.message}")
@@ -259,6 +307,47 @@ class TtwClient(
             p
         }
         if (prev != status) log("loop ${prev.label} -> ${status.label}")
+    }
+
+    private fun handleResult(cmdName: String?, m: TtwMsg.Result, line: String) {
+        var refreshInv = false
+        _ui.update { cur ->
+            var next = if (cmdName == CMD_INVENTORY) cur else cur.copy(lastResult = line)
+            when (cmdName) {
+                CMD_INVENTORY -> {
+                    if (m.ok) {
+                        parseTtwInventory(m.data)?.let { inv -> next = next.copy(inventory = inv, inventorySupported = true) }
+                    } else if (m.error == "unknown command") {
+                        next = next.copy(inventorySupported = false)
+                    } else {
+                        next = next.copy(actionNote = friendlyTtwError(m.error))
+                    }
+                }
+                CMD_DUMP_WORLD -> {
+                    if (m.ok) {
+                        next = next.copy(worldDump = parseTtwWorldDump(m.data), actionNote = "Survey updated")
+                    } else {
+                        next = next.copy(actionNote = friendlyTtwError(m.error))
+                    }
+                }
+                CMD_EQUIP, CMD_EQUIP_ITEM -> {
+                    if (m.ok) {
+                        val itemName = m.data?.get("name")?.jsonPrimitive?.contentOrNull ?: "item"
+                        val kind = m.data?.get("kind")?.jsonPrimitive?.contentOrNull
+                        val verb = if (kind == "aid") "Used" else "Equipped"
+                        next = next.copy(actionNote = "$verb $itemName")
+                        refreshInv = cur.inventorySupported
+                    } else {
+                        next = next.copy(actionNote = friendlyTtwError(m.error))
+                    }
+                }
+                else -> if (!m.ok && m.error != null) {
+                    next = next.copy(actionNote = friendlyTtwError(m.error))
+                }
+            }
+            next
+        }
+        if (refreshInv && ws != null) fetchInventory()
     }
 
     private suspend fun pingLoop() {

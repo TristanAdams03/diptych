@@ -150,3 +150,18 @@ async def test_hardcore_needs():
         s = (await collect_states(ws, 0.5))[0]
         assert s["hardcore"] is True
         assert s["h2o"] == 120.0 and s["fod"] == 80.0 and s["slp"] == 45.0
+        assert s["limbs"]["torso"] == 92 and s["caps"] == 482 and s["dt"] == 14.0
+
+
+async def test_inventory_and_equip_item():
+    server, url = await start()
+    async with server, connect(url) as ws:
+        inv = await rpc(ws, {"type": "command", "id": "i1", "name": "spike.inventory", "args": {}})
+        assert inv["ok"] is True and inv["data"]["caps"] == 482
+        assert len(inv["data"]["weapons"]) == 3 and len(inv["data"]["aid"]) == 3
+        sw = await rpc(ws, {"type": "command", "id": "i2", "name": "spike.equipItem", "args": {"formId": "00004347"}})
+        assert sw["ok"] is True and sw["data"]["name"] == "10mm Pistol" and sw["data"]["kind"] == "weapon"
+        aid = await rpc(ws, {"type": "command", "id": "i3", "name": "spike.equipItem", "args": {"formId": "00015169"}})
+        assert aid["ok"] is True and aid["data"]["name"] == "Stimpak" and aid["data"]["kind"] == "aid"
+        miss = await rpc(ws, {"type": "command", "id": "i4", "name": "spike.equipItem", "args": {"formId": "DEADBEEF"}})
+        assert miss["ok"] is False and miss["error"] == "item not in inventory"

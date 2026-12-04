@@ -55,14 +55,25 @@ class Kh1SessionSmokeTest {
                 val cure = session.castShortcut(spellBit = 3, targetIdx = 1)
                 assertTrue("cure cast=$cure", cure is CastOutcome.Sent && cure.result.ok)
                 assertEquals(SequenceData(steps = 5, skipped = 0), (cure as CastOutcome.Sent).result.sequenceData())
+
+                // Wait for the next 5 Hz state frame so session.view sees the command menu back at 0.
+                val settleStart = System.currentTimeMillis()
+                while (session.view.value?.actions?.menu?.type != 0 && System.currentTimeMillis() - settleStart < 1_000) {
+                    Thread.sleep(25)
+                }
+
+                val hiPotion = session.useItem(itemId = 2, targetIdx = 1)
+                assertTrue("hiPotion=$hiPotion", hiPotion is CastOutcome.Sent && hiPotion.result.ok)
+                assertEquals(SequenceData(steps = 7, skipped = 0), (hiPotion as CastOutcome.Sent).result.sequenceData())
             }
             c.fetchModLog()
             val logStart = System.currentTimeMillis()
             while (System.currentTimeMillis() - logStart < 2_000) {
-                if (c.ui.value.modLog?.any { it.contains("target picker confirmed") } == true) break
+                if (c.ui.value.modLog?.any { it.contains("used item 2") } == true) break
                 Thread.sleep(50)
             }
             assertTrue("modLog=${c.ui.value.modLog}", c.ui.value.modLog?.any { it.contains("target picker confirmed") } == true)
+            assertTrue("modLog=${c.ui.value.modLog}", c.ui.value.modLog?.any { it.contains("used item 2 (left=2)") } == true)
             println("SMOKE report:\n" + buildReport(c.ui.value, emptyList(), "mock", emptyList()))
         } finally {
             c.stop()

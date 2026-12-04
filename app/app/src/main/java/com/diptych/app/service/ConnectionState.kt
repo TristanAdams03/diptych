@@ -47,6 +47,7 @@ data class ConnectionSnapshot(
     val ttw: TtwUi = TtwUi(),
     val live: Map<String, ServerMsg.Welcome> = emptyMap(),
     val pendingSpellBit: Int? = null,
+    val pendingItemId: Int? = null,
     val actionNote: String? = null,
 )
 
@@ -65,6 +66,7 @@ fun reduceConnection(prev: ConnectionSnapshot, msg: ServerMsg, gameId: String = 
             live = it,
             welcome = screenHolder(it),
             pendingSpellBit = if (gameId == KH1_ID) null else prev.pendingSpellBit,
+            pendingItemId = if (gameId == KH1_ID) null else prev.pendingItemId,
         ) // the view stays
     }
     else -> prev
@@ -189,8 +191,38 @@ class ConnectionCore<L : Kh1GameLink>(
         }
     }
 
-    /** Triggers a shortcut cast on the live KH1 session; ignores concurrent taps while one is running. */
+    /** Triggers a shortcut cast on the live KH1 session; ignores concurrent actions while one is running. */
     fun castShortcut(spellBit: Int, targetIdx: Int?) {
+        val name = _state.value.view?.sora?.spells?.firstOrNull { it.bit == spellBit }?.name ?: "Spell"
+        runKh1Action(
+            pendingUpdate = { it.copy(pendingSpellBit = spellBit, actionNote = "Casting $name…") },
+            clearPending = { it.copy(pendingSpellBit = null) },
+            verbDone = "$name cast",
+            upgradeHint = "Update KH1 mod to cast",
+            failLabel = "Cast failed",
+        ) { s -> s.castShortcut(spellBit, targetIdx) }
+    }
+
+    /** Uses an equipped item via the KH1 Command Menu; ignores concurrent actions while one is running. */
+    fun useItem(itemId: Int, targetIdx: Int?) {
+        val name = _state.value.view?.sora?.items?.firstOrNull { it.id == itemId }?.name ?: "Item"
+        runKh1Action(
+            pendingUpdate = { it.copy(pendingItemId = itemId, actionNote = "Using $name…") },
+            clearPending = { it.copy(pendingItemId = null) },
+            verbDone = "Used $name",
+            upgradeHint = "Update KH1 mod to use items",
+            failLabel = "Item use failed",
+        ) { s -> s.useItem(itemId, targetIdx) }
+    }
+
+    private fun runKh1Action(
+        pendingUpdate: (ConnectionSnapshot) -> ConnectionSnapshot,
+        clearPending: (ConnectionSnapshot) -> ConnectionSnapshot,
+        verbDone: String,
+        upgradeHint: String,
+        failLabel: String,
+        run: suspend (Kh1Session) -> CastOutcome,
+    ) {
         val s = synchronized(this) {
             if (closed || casting) return
             val cur = session ?: return
@@ -198,31 +230,30 @@ class ConnectionCore<L : Kh1GameLink>(
             ++noteSeq
             cur
         }
-        val spellName = _state.value.view?.sora?.spells?.firstOrNull { it.bit == spellBit }?.name ?: "Spell"
-        _state.update { it.copy(pendingSpellBit = spellBit, actionNote = "Casting $spellName…") }
+        _state.update(pendingUpdate)
         scope.launch {
             val note = try {
-                when (val outcome = s.castShortcut(spellBit, targetIdx)) {
+                when (val outcome = run(s)) {
                     is CastOutcome.Refused -> outcome.reason
                     CastOutcome.NotSent -> {
                         val w = _state.value.live[KH1_ID]
-                        if (w != null && "sequence" !in w.features) "Update KH1 mod to cast" else "Not connected"
+                        if (w != null && "sequence" !in w.features) upgradeHint else "Not connected"
                     }
                     is CastOutcome.Sent -> {
                         val r = outcome.result
-                        if (r.ok) "$spellName cast" else friendlyCastError(r.error)
+                        if (r.ok) verbDone else friendlyCastError(r.error)
                     }
                 }
             } catch (c: CancellationException) {
                 throw c
             } catch (_: Exception) {
-                "Cast failed"
+                failLabel
             } finally {
                 synchronized(this@ConnectionCore) { casting = false }
-                _state.update { it.copy(pendingSpellBit = null) }
+                _state.update(clearPending)
             }
             val finalSeq = synchronized(this@ConnectionCore) { ++noteSeq }
-            _state.update { it.copy(pendingSpellBit = null, actionNote = note) }
+            _state.update { clearPending(it).copy(actionNote = note) }
             noteDelay()
             synchronized(this@ConnectionCore) {
                 if (noteSeq == finalSeq) {

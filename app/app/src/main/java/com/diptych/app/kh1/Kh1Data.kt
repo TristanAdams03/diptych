@@ -97,6 +97,7 @@ data class ItemDef(
     val id: Int,
     val name: String,
     val needsTarget: Boolean = false,
+    val inMenuOnly: Boolean = false,
 )
 
 @Serializable
@@ -126,6 +127,7 @@ data class CommandMenuDef(
     val partyHoverOffset: Long,
     val itemHoverOffset: Long,
     val length: Int,
+    val itemsMenuType: Int? = null,
     val targetPickerType: Int? = null,
     val shortcutMenuType: Int? = null,
 )
@@ -140,6 +142,7 @@ data class ButtonsDef(
     val confirm: Map<String, Int>,
     val cancel: Map<String, Int>,
     val dpadByte: Int = 0,
+    val dpadUp: Int = 0x10,
     val dpadDown: Int,
 )
 

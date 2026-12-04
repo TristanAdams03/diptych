@@ -131,6 +131,10 @@ data class StockItem(
     val count: Int,
     val equipped: Boolean,
     val needsTarget: Boolean,
+    /** 0-based row in the in-game Items command menu, or null when not usable there / unreadable. */
+    val slotIndex: Int? = null,
+    /** Why it can't be used from the companion now, or null when it can ([planItemUse]). */
+    val actionReason: String? = null,
 )
 
 data class SoraStatus(

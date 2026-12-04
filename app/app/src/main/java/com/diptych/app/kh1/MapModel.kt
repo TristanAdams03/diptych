@@ -14,6 +14,12 @@ data class RoomView(
     val locked: Boolean = false,
 )
 
+data class RoomChest(
+    val name: String,
+    val contents: String?,
+    val opened: Boolean?,
+)
+
 data class WorldSummary(
     val id: Int,
     val name: String,
@@ -37,12 +43,15 @@ data class MapView(
     val canAct: Boolean = false,
     val busyReason: String? = null,
     val worlds: List<WorldSummary> = emptyList(),
-    /** Shortcuts, A/B swap and command menu, for [planShortcutCast]. */
+    /** Shortcuts, A/B swap and command menu, for [planShortcutCast] and [planItemUse]. */
     val actions: ActionState = ActionState(),
+    /** Treasures in the player's current room, with live opened status. */
+    val roomChests: List<RoomChest> = emptyList(),
 )
 
-/** The companion's view of one state frame; each learned spell carries why it can't be cast now ([withSpellActions]). */
-fun buildMapView(data: Kh1Data, state: SpikeData): MapView = withSpellActions(data.party, buildBaseView(data, state))
+/** The companion's view of one state frame; each learned spell and equipped item carries why it can't act now. */
+fun buildMapView(data: Kh1Data, state: SpikeData): MapView =
+    withItemActions(data.party, withSpellActions(data.party, buildBaseView(data, state)))
 
 private fun buildBaseView(data: Kh1Data, state: SpikeData): MapView {
     val regions = state.regions.orEmpty()
@@ -93,6 +102,9 @@ private fun buildBaseView(data: Kh1Data, state: SpikeData): MapView {
         )
     }
     val openedCount = count(states.map { it.second })
+    val currentChests = states.filter { it.first.room == state.room }.map { (c, op) ->
+        RoomChest(c.name, c.contents, op)
+    }
     val summaries = data.worlds.map { w ->
         val isCurrent = w.id == world.id
         WorldSummary(
@@ -118,6 +130,7 @@ private fun buildBaseView(data: Kh1Data, state: SpikeData): MapView {
         busyReason = busyReason,
         worlds = summaries,
         actions = actions,
+        roomChests = currentChests,
     )
 }
 

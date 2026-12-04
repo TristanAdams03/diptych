@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,10 +49,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.diptych.app.kh1.ACT_ITEM_EMPTY
+import com.diptych.app.kh1.ACT_ITEM_IN_MENU_ONLY
 import com.diptych.app.kh1.ACT_NOT_ON_SHORTCUT
 import com.diptych.app.kh1.LearnedSpell
 import com.diptych.app.kh1.MapView
 import com.diptych.app.kh1.PartyMember
+import com.diptych.app.kh1.RoomChest
+import com.diptych.app.kh1.StockItem
 import com.diptych.app.kh1.actNeedsMp
 
 enum class ConnectionLabel { Connected, Waiting, Unsupported }
@@ -59,7 +65,7 @@ enum class Kh1Tab { Map, MagicItems, Party, Journal }
 
 /**
  * The KH1 companion screen (bottom display). Shows a centered banner while [connection] is not Connected, or before the
- * first [view] arrives. When [onCastShortcut] is supplied, shortcut spells and target picking cast via `kh1.pressSequence`.
+ * first [view] arrives. When [onCastShortcut] / [onUseItem] are supplied, shortcuts and items run via `kh1.pressSequence`.
  */
 @Composable
 fun MapScreen(
@@ -68,8 +74,10 @@ fun MapScreen(
     onReport: () -> Unit,
     initialTab: Kh1Tab = Kh1Tab.Map,
     pendingSpellBit: Int? = null,
+    pendingItemId: Int? = null,
     actionNote: String? = null,
     onCastShortcut: ((spellBit: Int, targetIdx: Int?) -> Unit)? = null,
+    onUseItem: ((itemId: Int, targetIdx: Int?) -> Unit)? = null,
     initialTargetPickerSpell: LearnedSpell? = null,
     showSpoilers: Boolean? = null,
     onToggleSpoilers: (() -> Unit)? = null,
@@ -83,8 +91,10 @@ fun MapScreen(
                 onReport = onReport,
                 initialTab = initialTab,
                 pendingSpellBit = pendingSpellBit,
+                pendingItemId = pendingItemId,
                 actionNote = actionNote,
                 onCastShortcut = onCastShortcut,
+                onUseItem = onUseItem,
                 initialTargetPickerSpell = initialTargetPickerSpell,
                 controlledSpoilers = showSpoilers,
                 onControlledToggleSpoilers = onToggleSpoilers,
@@ -93,14 +103,22 @@ fun MapScreen(
     }
 }
 
+private sealed interface TargetPick {
+    val label: String
+    data class Spell(val spell: LearnedSpell) : TargetPick { override val label = spell.name }
+    data class Item(val item: StockItem) : TargetPick { override val label = item.name }
+}
+
 @Composable
 private fun MapLayout(
     view: MapView,
     onReport: () -> Unit,
     initialTab: Kh1Tab,
     pendingSpellBit: Int?,
+    pendingItemId: Int?,
     actionNote: String?,
     onCastShortcut: ((spellBit: Int, targetIdx: Int?) -> Unit)?,
+    onUseItem: ((itemId: Int, targetIdx: Int?) -> Unit)?,
     initialTargetPickerSpell: LearnedSpell?,
     controlledSpoilers: Boolean?,
     onControlledToggleSpoilers: (() -> Unit)?,
@@ -109,15 +127,21 @@ private fun MapLayout(
     var localSpoilers by remember { mutableStateOf(true) }
     val showSpoilers = controlledSpoilers ?: localSpoilers
     val toggleSpoilers = onControlledToggleSpoilers ?: { localSpoilers = !localSpoilers }
-    var pickingSpell by remember { mutableStateOf(initialTargetPickerSpell) }
+    var pickingTarget by remember { mutableStateOf<TargetPick?>(initialTargetPickerSpell?.let { TargetPick.Spell(it) }) }
+    val actionBusy = pendingSpellBit != null || pendingItemId != null
 
-    LaunchedEffect(view.canAct, pendingSpellBit) {
-        if (!view.canAct || pendingSpellBit != null) pickingSpell = null
+    LaunchedEffect(view.canAct, actionBusy) {
+        if (!view.canAct || actionBusy) pickingTarget = null
     }
 
     val triggerSpell: (LearnedSpell) -> Unit = { spell ->
-        if (onCastShortcut != null && spell.actionReason == null && pendingSpellBit == null) {
-            if (spell.needsTarget) pickingSpell = spell else onCastShortcut(spell.bit, null)
+        if (onCastShortcut != null && spell.actionReason == null && !actionBusy) {
+            if (spell.needsTarget) pickingTarget = TargetPick.Spell(spell) else onCastShortcut(spell.bit, null)
+        }
+    }
+    val triggerItem: (StockItem) -> Unit = { item ->
+        if (onUseItem != null && item.actionReason == null && !actionBusy) {
+            if (item.needsTarget) pickingTarget = TargetPick.Item(item) else onUseItem(item.id, null)
         }
     }
 
@@ -136,34 +160,49 @@ private fun MapLayout(
                         showSpoilers = showSpoilers,
                         pendingSpellBit = pendingSpellBit,
                         actionNote = actionNote,
-                        pickingSpell = pickingSpell,
-                        onCast = if (onCastShortcut != null) triggerSpell else null,
+                        pickingSpell = (pickingTarget as? TargetPick.Spell)?.spell,
+                        onCast = if (onCastShortcut != null && !actionBusy) triggerSpell else null,
                         onReport = onReport,
                     )
                     Kh1Tab.MagicItems -> MagicItemsTabContent(
                         view = view,
                         pendingSpellBit = pendingSpellBit,
+                        pendingItemId = pendingItemId,
                         actionNote = actionNote,
-                        pickingSpell = pickingSpell,
-                        onCast = if (onCastShortcut != null) triggerSpell else null,
+                        pickingTarget = pickingTarget,
+                        onCast = if (onCastShortcut != null && !actionBusy) triggerSpell else null,
+                        onUseItem = if (onUseItem != null && !actionBusy) triggerItem else null,
                     )
                     Kh1Tab.Party -> PartyTabContent(view = view, onReport = onReport)
-                    Kh1Tab.Journal -> JournalTabContent(view = view)
+                    Kh1Tab.Journal -> JournalTabContent(view = view, showSpoilers = showSpoilers)
                 }
             }
             Tabs(activeTab = activeTab, onSelect = { activeTab = it })
         }
-        val targetSpell = pickingSpell
-        if (targetSpell != null && onCastShortcut != null) {
-            TargetPickerOverlay(
-                spell = targetSpell,
-                party = view.party,
-                onPick = { idx ->
-                    pickingSpell = null
-                    onCastShortcut(targetSpell.bit, idx)
-                },
-                onDismiss = { pickingSpell = null },
-            )
+        when (val pick = pickingTarget) {
+            is TargetPick.Spell -> if (onCastShortcut != null) {
+                TargetPickerOverlay(
+                    title = pick.label,
+                    party = view.party,
+                    onPick = { idx ->
+                        pickingTarget = null
+                        onCastShortcut(pick.spell.bit, idx)
+                    },
+                    onDismiss = { pickingTarget = null },
+                )
+            }
+            is TargetPick.Item -> if (onUseItem != null) {
+                TargetPickerOverlay(
+                    title = pick.label,
+                    party = view.party,
+                    onPick = { idx ->
+                        pickingTarget = null
+                        onUseItem(pick.item.id, idx)
+                    },
+                    onDismiss = { pickingTarget = null },
+                )
+            }
+            null -> Unit
         }
     }
 }
@@ -259,7 +298,7 @@ private fun Header(
                 }
             }
         }
-        if (activeTab == Kh1Tab.Map) {
+        if (activeTab == Kh1Tab.Map || activeTab == Kh1Tab.Journal) {
             SpoilerToggleButton(showSpoilers = showSpoilers, onToggle = onToggleSpoilers)
         }
     }
@@ -307,7 +346,14 @@ private fun SpoilerToggleButton(showSpoilers: Boolean, onToggle: () -> Unit) {
 /** Sora's stats block is not watched in this world (watch budget) or could not be read. */
 internal const val NOT_READ_HERE = "Not shown in this world yet"
 
-internal const val ITEMS_COMING_NEXT = "Item menu navigation coming after PC check"
+/** Subtitle text inside an Items tile. */
+internal fun itemSubtext(item: StockItem, picking: Boolean = false, pending: Boolean = false): String = when {
+    pending -> "× ${item.count} · using…"
+    picking -> "× ${item.count} · picking"
+    item.actionReason == ACT_ITEM_IN_MENU_ONLY -> "save point only"
+    item.count <= 0 || item.actionReason == ACT_ITEM_EMPTY -> "none left"
+    else -> "× ${item.count}"
+}
 
 /** The status line under the quick panel: busy safety reason first, else transient action feedback, else "Game ready". */
 internal fun statusLine(view: MapView, actionNote: String? = null): String? =
@@ -471,11 +517,15 @@ private fun DashedPanelNote(text: String, modifier: Modifier = Modifier) {
 private fun MagicItemsTabContent(
     view: MapView,
     pendingSpellBit: Int?,
+    pendingItemId: Int?,
     actionNote: String?,
-    pickingSpell: LearnedSpell?,
+    pickingTarget: TargetPick?,
     onCast: ((LearnedSpell) -> Unit)?,
+    onUseItem: ((StockItem) -> Unit)?,
 ) {
     val soraMp = view.party.firstOrNull()?.mp
+    val pickingSpell = (pickingTarget as? TargetPick.Spell)?.spell
+    val pickingItem = (pickingTarget as? TargetPick.Item)?.item
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         InfoPanel("MAGIC · TAP TO CAST", Modifier.weight(1f)) {
             if (!view.sora.known) {
@@ -488,7 +538,7 @@ private fun MagicItemsTabContent(
                         for (spell in rowSpells) {
                             val isPicking = pickingSpell?.bit == spell.bit
                             val isPending = pendingSpellBit == spell.bit
-                            val enabled = onCast != null && spell.actionReason == null && pendingSpellBit == null
+                            val enabled = onCast != null && spell.actionReason == null
                             ActionTile(
                                 title = spell.name,
                                 sub = spellSubtext(spell, soraMp, isPicking, isPending),
@@ -503,8 +553,10 @@ private fun MagicItemsTabContent(
                 }
             }
             Spacer(Modifier.weight(1f))
-            actionNote?.let {
-                Text(it, color = Kh1Colors.Gold, fontFamily = Nunito, fontWeight = FontWeight.W700, fontSize = 12.sp)
+            if (pendingItemId == null) {
+                actionNote?.let {
+                    Text(it, color = Kh1Colors.Gold, fontFamily = Nunito, fontWeight = FontWeight.W700, fontSize = 12.sp)
+                }
             }
         }
         InfoPanel("ITEMS · TAP TO USE", Modifier.weight(1f)) {
@@ -516,14 +568,27 @@ private fun MagicItemsTabContent(
                 for (rowItems in view.sora.items.chunked(2)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (item in rowItems) {
-                            InfoTile(item.name, if (item.count <= 0) "none left" else "× ${item.count}", Modifier.weight(1f))
+                            val isPicking = pickingItem?.id == item.id
+                            val isPending = pendingItemId == item.id
+                            val enabled = onUseItem != null && item.actionReason == null
+                            ActionTile(
+                                title = item.name,
+                                sub = itemSubtext(item, isPicking, isPending),
+                                enabled = enabled,
+                                highlighted = isPicking || isPending,
+                                onClick = { onUseItem?.invoke(item) },
+                                modifier = Modifier.weight(1f),
+                            )
                         }
                         if (rowItems.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
             }
             Spacer(Modifier.weight(1f))
-            EmptyNote(ITEMS_COMING_NEXT)
+            val rightStatus = if (pendingItemId != null) actionNote else view.busyReason
+            rightStatus?.let {
+                Text(it, color = Kh1Colors.Gold, fontFamily = Nunito, fontWeight = FontWeight.W700, fontSize = 12.sp)
+            }
         }
     }
 }
@@ -574,7 +639,7 @@ private fun ActionTile(
 
 @Composable
 private fun TargetPickerOverlay(
-    spell: LearnedSpell,
+    title: String,
     party: List<PartyMember>,
     onPick: (Int) -> Unit,
     onDismiss: () -> Unit,
@@ -611,7 +676,7 @@ private fun TargetPickerOverlay(
                 verticalAlignment = Alignment.Bottom,
             ) {
                 Text(
-                    "${spell.name} · who needs it?",
+                    "$title · who needs it?",
                     color = Kh1Colors.Gold, fontFamily = Fredoka, fontWeight = FontWeight.W700, fontSize = 19.sp,
                 )
                 Text(
@@ -710,31 +775,6 @@ private fun EmptyNote(text: String) {
     Text(text, color = Kh1Colors.Dim, fontFamily = Nunito, fontWeight = FontWeight.W700, fontSize = 13.sp)
 }
 
-/** A read-only tile in the existing disabled style (dashed rim, dim text). Not clickable. */
-@Composable
-private fun InfoTile(title: String, sub: String, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(12.dp)
-    Column(
-        modifier.height(52.dp)
-            .clip(shape)
-            .background(Kh1Colors.Room, shape)
-            .dashedBorder(2.dp, Kh1Colors.LockedRim, 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(
-            title,
-            color = Kh1Colors.Dim, fontFamily = Fredoka, fontWeight = FontWeight.W600, fontSize = 15.sp,
-            lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            sub,
-            color = Kh1Colors.Dim, fontFamily = Nunito, fontWeight = FontWeight.W700, fontSize = 11.sp,
-            lineHeight = 13.sp, maxLines = 1,
-        )
-    }
-}
-
 @Composable
 private fun PartyTabContent(view: MapView, onReport: () -> Unit) {
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -777,52 +817,100 @@ private fun StatRow(label: String, value: String, valueColor: Color) {
 }
 
 @Composable
-private fun JournalTabContent(view: MapView) {
+private fun JournalTabContent(view: MapView, showSpoilers: Boolean) {
     val totalAllChests = view.worlds.sumOf { it.chestsTotal }
-    Column(
-        Modifier.fillMaxSize().kh1Panel().padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text(
-            "JIMINY'S JOURNAL · ${view.worlds.size} WORLDS · $totalAllChests TREASURES",
-            color = Kh1Colors.Muted, fontFamily = Fredoka, fontWeight = FontWeight.W500, fontSize = 12.sp,
-            letterSpacing = 1.5.sp,
-        )
-        for (rowWorlds in view.worlds.chunked(3)) {
-            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (w in rowWorlds) {
-                    val shape = RoundedCornerShape(9.dp)
-                    val isHere = w.current
-                    Column(
-                        Modifier.weight(1f).fillMaxSize()
-                            .background(if (isHere) Kh1Colors.You else Kh1Colors.Room, shape)
-                            .border(if (isHere) 2.dp else 1.dp, if (isHere) Color.White else Kh1Colors.RoomRim, shape)
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Text(
-                            w.name,
-                            color = if (isHere) Color.White else Kh1Colors.Text,
-                            fontFamily = Nunito, fontWeight = FontWeight.W800, fontSize = 12.sp,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
-                        val chestWord = if (w.chestsTotal == 1) "chest" else "chests"
-                        val chestSummary = when {
-                            w.chestsTotal == 0 -> "${w.roomsTotal} rooms"
-                            isHere -> "${w.chestsOpened ?: "?"} / ${w.chestsTotal} $chestWord"
-                            else -> "${w.roomsTotal} rooms · ${w.chestsTotal} $chestWord"
-                        }
-                        Text(
-                            chestSummary,
-                            color = if (isHere) Kh1Colors.YouCount else Kh1Colors.Gold,
-                            fontFamily = Nunito, fontWeight = FontWeight.W700, fontSize = 11.sp,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        val openCount = view.roomChests.count { it.opened == true }
+        InfoPanel("THIS ROOM · $openCount / ${view.roomChests.size} CHESTS", Modifier.weight(0.95f)) {
+            if (view.roomChests.isEmpty()) {
+                EmptyNote("No treasure chests tracked in ${view.roomName}.")
+            } else {
+                LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(view.roomChests) { chest ->
+                        RoomChestChip(chest, view.worldName, view.roomName, showSpoilers, Modifier.fillMaxWidth())
                     }
                 }
-                repeat(3 - rowWorlds.size) { Spacer(Modifier.weight(1f)) }
             }
         }
+        InfoPanel("JIMINY'S JOURNAL · ${view.worlds.size} WORLDS · $totalAllChests TREASURES", Modifier.weight(1.35f)) {
+            LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(view.worlds.chunked(2)) { rowWorlds ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (w in rowWorlds) {
+                            val shape = RoundedCornerShape(9.dp)
+                            val isHere = w.current
+                            Column(
+                                Modifier.weight(1f)
+                                    .background(if (isHere) Kh1Colors.You else Kh1Colors.Room, shape)
+                                    .border(if (isHere) 2.dp else 1.dp, if (isHere) Color.White else Kh1Colors.RoomRim, shape)
+                                    .padding(horizontal = 9.dp, vertical = 6.dp),
+                            ) {
+                                Text(
+                                    w.name,
+                                    color = if (isHere) Color.White else Kh1Colors.Text,
+                                    fontFamily = Nunito, fontWeight = FontWeight.W800, fontSize = 12.sp,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
+                                val chestWord = if (w.chestsTotal == 1) "chest" else "chests"
+                                val chestSummary = when {
+                                    w.chestsTotal == 0 -> "${w.roomsTotal} rooms"
+                                    isHere -> "${w.chestsOpened ?: "?"} / ${w.chestsTotal} $chestWord"
+                                    else -> "${w.roomsTotal} rooms · ${w.chestsTotal} $chestWord"
+                                }
+                                Text(
+                                    chestSummary,
+                                    color = if (isHere) Kh1Colors.YouCount else Kh1Colors.Gold,
+                                    fontFamily = Nunito, fontWeight = FontWeight.W700, fontSize = 11.sp,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        if (rowWorlds.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Read-only chest card showing live opened state and (when [showSpoilers] is on) reward contents. */
+@Composable
+private fun RoomChestChip(
+    chest: RoomChest,
+    worldName: String,
+    roomName: String,
+    showSpoilers: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(9.dp)
+    val done = chest.opened == true
+    val cleanName = chest.name
+        .removePrefix("$worldName ")
+        .removePrefix("$roomName ")
+        .trim()
+        .ifEmpty { chest.name }
+    Column(
+        modifier.background(if (done) Kh1Colors.Room else Kh1Colors.You, shape)
+            .border(1.dp, if (done) Kh1Colors.RoomRim else Kh1Colors.Gold, shape)
+            .padding(horizontal = 9.dp, vertical = 6.dp),
+    ) {
+        Text(
+            if (done) "$cleanName ✓" else cleanName,
+            color = if (done) Kh1Colors.Dim else Color.White,
+            fontFamily = Nunito, fontWeight = FontWeight.W800, fontSize = 11.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        val sub = when {
+            done -> "Opened"
+            showSpoilers && !chest.contents.isNullOrBlank() -> chest.contents
+            else -> "Unopened"
+        }
+        Text(
+            sub,
+            color = if (done) Kh1Colors.Dim else Kh1Colors.YouCount,
+            fontFamily = Nunito, fontWeight = FontWeight.W700, fontSize = 10.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

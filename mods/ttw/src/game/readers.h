@@ -41,6 +41,8 @@ public:
     proto::SpikeSnapshot snapshot(int64_t frame, int64_t ms) override;
     proto::CommandResult equipFirstWeapon() override;
     proto::CommandResult dumpWorld() override;
+    proto::CommandResult getInventory() override;
+    proto::CommandResult equipItem(const std::string& formIdHex) override;
 
     // Readers that faulted once are switched off for the rest of the session.
     static constexpr uint32_t kHealth = 1u << 0, kHardcore = 1u << 1, kGlobals = 1u << 2,
@@ -48,11 +50,13 @@ public:
                               kScan = 1u << 6, kModIndex = 1u << 7,
                               kDoorWs = 1u << 8, kConsole = 1u << 9, kMenu = 1u << 10,
                               kAp = 1u << 11, kRads = 1u << 12, kWeight = 1u << 13,
-                              kLevel = 1u << 14, kNeeds = 1u << 15;
+                              kLevel = 1u << 14, kNeeds = 1u << 15,
+                              kLimbs = 1u << 16, kStats = 1u << 17, kSnapInv = 1u << 18;
 
 private:
     bool onMainThread() const;
     bool guarded(uint32_t bit, const char* what, void (*fn)(void*), void* ctx);
+    proto::CommandResult runEquipConsole(uint32_t formId, const char* name, const char* kind, bool includeKind);
     void dropState(const char* why);
     void scanGlobals();
     // Interior only: worldspace via the last exterior door (low confidence, own fault bit).
@@ -62,8 +66,8 @@ private:
     NVSEConsoleInterface* console_ = nullptr;
     uint32_t mainTid_ = 0;
     bool loaded_ = false;
-    // FormIDs (never pointers) of the TTW globals; 0 = not present.
-    uint32_t dcId_ = 0, nvId_ = 0;
+    // FormIDs (never pointers) of the TTW and calendar globals; 0 = not present.
+    uint32_t dcId_ = 0, nvId_ = 0, hourId_ = 0, dayId_ = 0, monthId_ = 0, yearId_ = 0;
     uint32_t disabled_ = 0;
     uint32_t lastColorsRaw_[5] = {};
     bool colorsLogged_ = false;

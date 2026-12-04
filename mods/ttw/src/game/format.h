@@ -11,6 +11,8 @@ namespace ttwds::game {
 std::string xnvse_version_string(uint32_t packed);
 // "0001A6B9": 8 uppercase hex digits.
 std::string hex_form_id(uint32_t formId);
+// Parses 1..8 hex digits into a non-zero FormID.
+bool parse_form_id(const std::string& hex, uint32_t& out);
 // Console line for EquipItem: NoUnequip 0 (may replace the current weapon), HideMessage 1.
 std::string equip_line(uint32_t formId);
 // SystemColorManager::GetColor returns 0xRRGGBBxx; JG GetSystemColor shifts >> 8

@@ -155,4 +155,34 @@ class ActionsTest {
         assertTrue(v.sora.spells.isNotEmpty())
         assertTrue(v.sora.spells.all { it.actionReason == ACT_SHORTCUTS_UNKNOWN })
     }
+
+    @Test fun itemUseNavigatesMenuAndHandlesTargetsAndRefusals() {
+        val argsPotionDonald = ready(planItemUse(data.party, 1, targetIdx = 1, 3, view()))
+        // cursor=0 -> Down x2 (cursor=2), Confirm (Items=2), Confirm (picker=4), Down (Donald), Confirm
+        assertEquals(6, argsPotionDonald.steps.size)
+        assertEquals(0x40, argsPotionDonald.steps[0].mask)
+        assertEquals(0x40, argsPotionDonald.steps[1].mask)
+        assertEquals(TestData.COMMAND_MENU + 4, argsPotionDonald.steps[1].until!!.offset)
+        assertEquals(2, argsPotionDonald.steps[1].until!!.value)
+        assertEquals(0x40, argsPotionDonald.steps[2].mask)
+        assertEquals(2, argsPotionDonald.steps[2].until!!.value)
+
+        // Hi-Potion at menu slot 1 -> includes 1 D-pad down inside Items submenu.
+        val argsHiPotion = ready(planItemUse(data.party, 2, targetIdx = 0, 3, view()))
+        assertEquals(6, argsHiPotion.steps.size) // 2 nav + open + 1 scroll + select + confirm target
+
+        // Tent / inMenuOnly is refused cleanly.
+        assertEquals(ACT_ITEM_IN_MENU_ONLY, refused(planItemUse(data.party, 142, targetIdx = null, 3, view())))
+        assertEquals(ACT_ITEM_NOT_EQUIPPED, refused(planItemUse(data.party, 3, targetIdx = 0, 3, view())))
+        assertEquals(ACT_PICK_TARGET, refused(planItemUse(data.party, 1, targetIdx = null, 3, view())))
+        assertEquals(ACT_NO_TARGET, refused(planItemUse(data.party, 1, targetIdx = 5, 3, view())))
+
+        // View fills StockItem.slotIndex and clears actionReason when usable.
+        val items = view().sora.items.associateBy { it.id }
+        assertEquals(0, items.getValue(1).slotIndex)
+        assertNull(items.getValue(1).actionReason)
+        assertEquals(1, items.getValue(2).slotIndex)
+        assertNull(items.getValue(2).actionReason)
+        assertTrue(view(frame(inMenu = true)).sora.items.all { it.actionReason == BUSY_MENU })
+    }
 }

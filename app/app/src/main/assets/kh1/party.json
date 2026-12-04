@@ -35,6 +35,7 @@
   },
   "dpadByte": 0,
   "dpadDown": 64,
+  "dpadUp": 16,
   "faceByte": 1,
   "shortcutByte": 1,
   "shortcutConfidence": "live",
@@ -49,6 +50,7 @@
   "confidence": "live",
   "cursorOffset": 42280852,
   "itemHoverOffset": 42280884,
+  "itemsMenuType": 2,
   "length": 40,
   "partyHoverOffset": 42280868,
   "shortcutMenuType": 5,
@@ -95,16 +97,19 @@
    },
    {
     "id": 142,
+    "inMenuOnly": true,
     "name": "Tent",
     "needsTarget": false
    },
    {
     "id": 143,
+    "inMenuOnly": true,
     "name": "Camping Set",
     "needsTarget": false
    },
    {
     "id": 144,
+    "inMenuOnly": true,
     "name": "Cottage",
     "needsTarget": false
    }

@@ -13,6 +13,10 @@ class ITransport {
 public:
     virtual ~ITransport() = default;
     virtual bool pollCommand(std::string& id, std::string& name) = 0;
+    virtual bool pollCommand(std::string& id, std::string& name, nlohmann::json& args) {
+        args = nlohmann::json::object();
+        return pollCommand(id, name);
+    }
     virtual void sendToAll(std::string text) = 0;
     virtual bool hasSpikeSubscriber(int& rateHz) = 0;
 };

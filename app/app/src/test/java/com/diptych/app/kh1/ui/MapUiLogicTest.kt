@@ -141,5 +141,11 @@ class MapUiLogicTest {
         assertEquals("1 MP · casting…", spellSubtext(cura, mp = 5, pending = true))
         val blizz = view.sora.spells.first { it.key == "blizzard" }
         assertEquals("no shortcut", spellSubtext(blizz, mp = 5))
+
+        val potion = view.sora.items.first { it.id == 1 }
+        assertEquals("× 6", itemSubtext(potion))
+        assertEquals("× 6 · picking", itemSubtext(potion, picking = true))
+        assertEquals("× 6 · using…", itemSubtext(potion, pending = true))
+        assertEquals("none left", itemSubtext(potion.copy(count = 0)))
     }
 }

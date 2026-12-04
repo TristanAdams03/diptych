@@ -104,10 +104,15 @@ struct ServerTransport final : ttwds::proto::ITransport {
     ttwds::server::WsServer& s;
     explicit ServerTransport(ttwds::server::WsServer& srv) : s(srv) {}
     bool pollCommand(std::string& id, std::string& name) override {
+        nlohmann::json unused;
+        return pollCommand(id, name, unused);
+    }
+    bool pollCommand(std::string& id, std::string& name, nlohmann::json& args) override {
         ttwds::server::PendingCommand pc;
         if (!s.pollCommand(pc)) return false;
         id = std::move(pc.id);
         name = std::move(pc.name);
+        args = std::move(pc.args);
         return true;
     }
     void sendToAll(std::string text) override { s.sendToAll(std::move(text)); }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -13,9 +14,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -35,6 +44,12 @@ import java.util.Locale
 
 /** The Pip-Boy's stock green: the theme until the game reports its own colour, or when that one is unreadable. */
 val PIP_GREEN = Color(0xFF1AFF80)
+
+enum class TtwTab(val label: String) {
+    Status("STATUS"),
+    Gear("GEAR & AID"),
+    World("WORLD"),
+}
 
 /** Which of TTW's two wastelands the player is in, from its `bInDCWasteland` / `bInNVWasteland` globals. */
 enum class Wasteland(val label: String) {
@@ -76,6 +91,26 @@ fun overEncumbered(s: TtwState?): Boolean = s?.weight != null && s.carryMax != n
 fun radsText(s: TtwState?): String = whole(s?.rads)
 
 fun levelText(s: TtwState?): String = s?.level?.let { "LVL $it" } ?: ""
+
+/** Picks up to two high-value aid items (Stimpak, RadAway, Doctor's Bag, etc.) for Status quick-use. */
+fun quickAidItems(inv: TtwInventory?): List<TtwInventoryItem> {
+    val aid = inv?.aid.orEmpty().filter { it.count > 0 }
+    if (aid.isEmpty()) return emptyList()
+    val priority = listOf("Super Stimpak", "Stimpak", "RadAway", "Doctor's Bag", "Rad-X", "Purified Water")
+    return aid.sortedWith(
+        compareBy<TtwInventoryItem> { item ->
+            val idx = priority.indexOfFirst { item.name.equals(it, ignoreCase = true) }
+            if (idx >= 0) idx else priority.size
+        }.thenBy { it.name },
+    ).take(2)
+}
+
+/** Formats Karma cleanly with explicit `+` for positive karma. */
+fun karmaText(karma: Int?): String = when {
+    karma == null -> "-"
+    karma > 0 -> "+$karma"
+    else -> karma.toString()
+}
 
 /** Hardcore H2O/FOD/SLP summary line, or null when not in hardcore mode or no need readings are present. */
 fun needsLine(s: TtwState?): String? {
@@ -127,12 +162,20 @@ private fun mono(color: Color, size: Int, bold: Boolean = false) = TextStyle(
 )
 
 /**
- * The TTW companion screen (bottom display): a Pip-Boy status page in the game's own Pip-Boy colour. Level, HP, AP,
- * weight, rads, hardcore needs, which wasteland, the cell, and the two commands the spike plugin has. The top-left
- * 56x48 dp belongs to the hinge button, so the header starts to its right.
+ * The TTW companion screen (bottom display): a multi-tab Pip-Boy CRT interface in the game's own Pip-Boy colour
+ * (Status vitals & limb condition, Gear & Aid quick-equip/use, World survey). The top-left 56x48 dp belongs to the
+ * hinge button, so the header starts to its right.
  */
 @Composable
-fun TtwScreen(ui: TtwUi, connection: ConnectionLabel, onEquip: () -> Unit, onDumpWorld: () -> Unit) {
+fun TtwScreen(
+    ui: TtwUi,
+    connection: ConnectionLabel,
+    onEquip: () -> Unit,
+    onDumpWorld: () -> Unit,
+    onRefreshInventory: () -> Unit = {},
+    onEquipItem: (String) -> Unit = {},
+    initialTab: TtwTab = TtwTab.Status,
+) {
     val pip = pipColor(ui.state)
     Box(Modifier.fillMaxSize().background(Ground)) {
         val banner = ttwBanner(connection, ui)
@@ -146,7 +189,16 @@ fun TtwScreen(ui: TtwUi, connection: ConnectionLabel, onEquip: () -> Unit, onDum
                 )
             }
         } else {
-            Dashboard(ui, ui.state!!, pip, onEquip, onDumpWorld)
+            Dashboard(
+                ui = ui,
+                s = ui.state!!,
+                pip = pip,
+                initialTab = initialTab,
+                onEquip = onEquip,
+                onDumpWorld = onDumpWorld,
+                onRefreshInventory = onRefreshInventory,
+                onEquipItem = onEquipItem,
+            )
         }
     }
 }
@@ -155,99 +207,434 @@ private fun hasExtraVitals(s: TtwState): Boolean =
     s.ap != null || s.apMax != null || s.weight != null || s.carryMax != null || s.rads != null
 
 @Composable
-private fun Dashboard(ui: TtwUi, s: TtwState, pip: Color, onEquip: () -> Unit, onDumpWorld: () -> Unit) {
-    val dim = pip.copy(alpha = 0.55f)
-    Column(Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
+private fun Dashboard(
+    ui: TtwUi,
+    s: TtwState,
+    pip: Color,
+    initialTab: TtwTab,
+    onEquip: () -> Unit,
+    onDumpWorld: () -> Unit,
+    onRefreshInventory: () -> Unit,
+    onEquipItem: (String) -> Unit,
+) {
+    var activeTab by remember { mutableStateOf(initialTab) }
+    val dim = pip.copy(alpha = 0.58f)
+    val softFill = pip.copy(alpha = 0.06f)
+    val rim = pip.copy(alpha = 0.36f)
+
+    LaunchedEffect(activeTab, s.saveLoaded) {
+        if (activeTab == TtwTab.Gear && s.saveLoaded && ui.inventory == null && ui.inventorySupported) {
+            onRefreshInventory()
+        }
+    }
+
+    Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
         // Header, clear of the hinge button (56 dp) on the left.
         Row(
-            Modifier.fillMaxWidth().height(48.dp).padding(start = 44.dp),
+            Modifier.fillMaxWidth().height(46.dp).padding(start = 46.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("STAT", style = mono(pip, 20, bold = true))
+            Text("STAT", style = mono(pip, 18, bold = true))
             if (s.level != null) {
-                Text(levelText(s), Modifier.padding(start = 12.dp), style = mono(dim, 14, bold = true))
+                Text(levelText(s), Modifier.padding(start = 10.dp), style = mono(dim, 13, bold = true))
+            }
+            s.gameTime?.let {
+                Text(it, Modifier.padding(start = 12.dp), style = mono(dim, 11))
             }
             Spacer(Modifier.weight(1f))
-            Text(wasteland(s).label, style = mono(pip, 14, bold = true))
+            Text(wasteland(s).label, style = mono(pip, 13, bold = true))
         }
         Box(Modifier.fillMaxWidth().height(2.dp).background(pip))
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
 
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text("HP", style = mono(pip, 26, bold = true))
-            if (s.hardcore == true) {
-                Text(
-                    "HARDCORE",
-                    Modifier.padding(start = 12.dp, bottom = 6.dp).border(1.dp, pip).padding(horizontal = 6.dp, vertical = 1.dp),
-                    style = mono(pip, 11, bold = true),
-                )
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when (activeTab) {
+                TtwTab.Status -> StatusTab(ui, s, pip, dim, softFill, rim, onEquipItem) {
+                    activeTab = TtwTab.Gear
+                    if (ui.inventory == null && ui.inventorySupported) onRefreshInventory()
+                }
+                TtwTab.Gear -> GearTab(ui, s, pip, dim, softFill, rim, onRefreshInventory, onEquipItem)
+                TtwTab.World -> WorldTab(ui, s, pip, dim, softFill, rim, onDumpWorld, onEquip)
             }
-            Spacer(Modifier.weight(1f))
-            Text(hpText(s), style = mono(pip, 26, bold = true))
         }
-        Spacer(Modifier.height(6.dp))
-        PipGaugeBar(hpFraction(s), pip, height = 20.dp, innerPad = 4.dp)
 
-        if (hasExtraVitals(s)) {
-            Spacer(Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text("AP", style = mono(pip, 16, bold = true))
-                Spacer(Modifier.weight(1f))
-                Text(apText(s), style = mono(pip, 16, bold = true))
-            }
-            Spacer(Modifier.height(4.dp))
-            PipGaugeBar(apFraction(s), pip, height = 12.dp, innerPad = 2.dp)
-            Spacer(Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("WG ${weightText(s)}", style = mono(pip, 14, bold = true))
-                if (overEncumbered(s)) {
+        val bannerNote = stallNote(ui)
+        val transientNote = ui.actionNote
+        if (bannerNote != null || transientNote != null) {
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                bannerNote?.let {
                     Text(
-                        "OVER",
-                        Modifier.padding(start = 8.dp).background(pip).padding(horizontal = 5.dp, vertical = 1.dp),
-                        style = mono(Ground, 11, bold = true),
+                        it,
+                        Modifier.weight(1f).background(pip).padding(horizontal = 8.dp, vertical = 3.dp),
+                        style = mono(Ground, 12, bold = true),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Spacer(Modifier.weight(1f))
-                Text("RAD ${radsText(s)}", style = mono(pip, 14, bold = true))
+                transientNote?.let {
+                    Text(
+                        "> $it",
+                        Modifier.weight(1f).border(1.dp, rim).background(softFill).padding(horizontal = 8.dp, vertical = 3.dp),
+                        style = mono(pip, 12, bold = true),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
-        needsLine(s)?.let {
-            Spacer(Modifier.height(8.dp))
-            Text(it, style = mono(dim, 13, bold = true))
-        }
-        Spacer(Modifier.height(18.dp))
-
-        val (cell, world) = locationLines(s)
-        Text("LOCATION", style = mono(dim, 12, bold = true))
-        Spacer(Modifier.height(4.dp))
-        Text(cell, style = mono(pip, 24, bold = true), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(world, style = mono(dim, 14), maxLines = 1, overflow = TextOverflow.Ellipsis)
-
-        Spacer(Modifier.weight(1f))
-        stallNote(ui)?.let {
-            Text(it, Modifier.fillMaxWidth().background(pip).padding(horizontal = 8.dp, vertical = 4.dp), style = mono(Ground, 13, bold = true))
-            Spacer(Modifier.height(10.dp))
-        }
-        Text("> ${ui.lastResult ?: "-"}", style = mono(dim, 12), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PipButton("EQUIP FIRST WEAPON", pip, Modifier.weight(1f), onEquip)
-            PipButton("WHERE AM I", pip, Modifier.weight(1f), onDumpWorld)
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (tab in TtwTab.entries) {
+                val active = tab == activeTab
+                Box(
+                    Modifier.weight(1f).height(38.dp)
+                        .background(if (active) pip else softFill)
+                        .border(if (active) 2.dp else 1.dp, if (active) pip else rim)
+                        .clickable(role = Role.Tab) { activeTab = tab },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(tab.label, style = mono(if (active) Ground else pip, 13, bold = true))
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun PipGaugeBar(fraction: Float?, pip: Color, height: Dp, innerPad: Dp) {
+private fun StatusTab(
+    ui: TtwUi,
+    s: TtwState,
+    pip: Color,
+    dim: Color,
+    softFill: Color,
+    rim: Color,
+    onEquipItem: (String) -> Unit,
+    onOpenGear: () -> Unit,
+) {
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1.38f).fillMaxHeight()) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text("HP", style = mono(pip, 24, bold = true))
+                if (s.hardcore == true) {
+                    Text(
+                        "HARDCORE",
+                        Modifier.padding(start = 10.dp, bottom = 5.dp).border(1.dp, pip).padding(horizontal = 5.dp, vertical = 1.dp),
+                        style = mono(pip, 10, bold = true),
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                Text(hpText(s), style = mono(pip, 24, bold = true))
+            }
+            Spacer(Modifier.height(4.dp))
+            PipGaugeBar(hpFraction(s), pip, height = 18.dp, innerPad = 3.dp)
+
+            if (hasExtraVitals(s)) {
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text("AP", style = mono(pip, 14, bold = true))
+                    Spacer(Modifier.weight(1f))
+                    Text(apText(s), style = mono(pip, 14, bold = true))
+                }
+                Spacer(Modifier.height(3.dp))
+                PipGaugeBar(apFraction(s), pip, height = 11.dp, innerPad = 2.dp)
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    StatCell("WG", weightText(s), pip, dim, softFill, rim, Modifier.weight(1.3f), badge = if (overEncumbered(s)) "OVER" else null)
+                    StatCell("RAD", radsText(s), pip, dim, softFill, rim, Modifier.weight(0.8f))
+                    StatCell("CAPS", (s.caps ?: ui.inventory?.caps)?.toString() ?: "-", pip, dim, softFill, rim, Modifier.weight(0.9f))
+                }
+            }
+            if (s.dt != null || s.dr != null || s.karma != null) {
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    StatCell("DT", whole(s.dt), pip, dim, softFill, rim, Modifier.weight(1f))
+                    StatCell("DR", whole(s.dr), pip, dim, softFill, rim, Modifier.weight(1f))
+                    StatCell("KRM", karmaText(s.karma), pip, dim, softFill, rim, Modifier.weight(1f))
+                }
+            }
+            needsLine(s)?.let {
+                Spacer(Modifier.height(6.dp))
+                Box(Modifier.fillMaxWidth().background(softFill).border(1.dp, rim).padding(horizontal = 8.dp, vertical = 4.dp)) {
+                    Text(it, style = mono(pip, 12, bold = true))
+                }
+            }
+
+            Spacer(Modifier.weight(1f))
+            val (cell, world) = locationLines(s)
+            Column(Modifier.fillMaxWidth().background(softFill).border(1.dp, rim).padding(horizontal = 10.dp, vertical = 8.dp)) {
+                Text("LOCATION", style = mono(dim, 10, bold = true))
+                Spacer(Modifier.height(2.dp))
+                Text(cell, style = mono(pip, 19, bold = true), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(world, style = mono(dim, 12), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                s.equippedWeapon?.let { w ->
+                    Spacer(Modifier.height(4.dp))
+                    Text("ARMED: $w", style = mono(pip, 11, bold = true), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+
+        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PipPanel("LIMB CONDITION", pip, dim, softFill, rim, Modifier.weight(1f)) {
+                val limbs = s.limbs
+                if (limbs == null) {
+                    Spacer(Modifier.weight(1f))
+                    Text("Limb telemetry n/a", style = mono(dim, 12))
+                    Spacer(Modifier.weight(1f))
+                } else {
+                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
+                        for ((name, pct) in limbs.rows()) {
+                            LimbRow(name, pct, pip, dim)
+                        }
+                    }
+                }
+            }
+            val quickAid = quickAidItems(ui.inventory)
+            if (quickAid.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (aid in quickAid) {
+                        PipButton("${aid.name.uppercase()} (${aid.count})", pip, softFill, Modifier.fillMaxWidth(), height = 36) {
+                            onEquipItem(aid.formId)
+                        }
+                    }
+                }
+            } else {
+                PipButton(
+                    if (ui.inventorySupported) "GEAR & AID" else "SURVEY WORLD",
+                    pip,
+                    softFill,
+                    Modifier.fillMaxWidth(),
+                    height = 38,
+                    onClick = onOpenGear,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GearTab(
+    ui: TtwUi,
+    s: TtwState,
+    pip: Color,
+    dim: Color,
+    softFill: Color,
+    rim: Color,
+    onRefreshInventory: () -> Unit,
+    onEquipItem: (String) -> Unit,
+) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val caps = ui.inventory?.caps ?: s.caps
+            Text("CAPS ${caps ?: "-"}   WG ${weightText(s)}", style = mono(pip, 13, bold = true))
+            if (overEncumbered(s)) {
+                Text("OVER", Modifier.background(pip).padding(horizontal = 4.dp, vertical = 1.dp), style = mono(Ground, 10, bold = true))
+            }
+            Spacer(Modifier.weight(1f))
+            PipButton("REFRESH", pip, softFill, Modifier.width(104.dp), height = 32, onClick = onRefreshInventory)
+        }
+        val inv = ui.inventory
+        when {
+            !ui.inventorySupported -> Box(Modifier.fillMaxSize().border(1.dp, rim).padding(16.dp), contentAlignment = Alignment.Center) {
+                Text("Update ttw_dualscreen.dll to browse and equip inventory items.", style = mono(pip, 13), textAlign = TextAlign.Center)
+            }
+            inv == null -> Box(Modifier.fillMaxSize().border(1.dp, rim).padding(16.dp), contentAlignment = Alignment.Center) {
+                Text("Reading inventory…", style = mono(dim, 14, bold = true))
+            }
+            else -> Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PipPanel("WEAPONS (${inv.weapons.size})", pip, dim, softFill, rim, Modifier.weight(1f).fillMaxHeight()) {
+                    if (inv.weapons.isEmpty()) {
+                        Text("No weapons carried", style = mono(dim, 12))
+                    } else {
+                        LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            items(inv.weapons, key = { it.formId }) { w ->
+                                InventoryRow(
+                                    name = w.name,
+                                    tag = if (w.equipped) "EQUIPPED" else if (w.count > 1) "×${w.count}" else "EQUIP",
+                                    highlighted = w.equipped,
+                                    pip = pip,
+                                    rim = rim,
+                                    onClick = { onEquipItem(w.formId) },
+                                )
+                            }
+                        }
+                    }
+                }
+                PipPanel("AID (${inv.aid.size})", pip, dim, softFill, rim, Modifier.weight(1f).fillMaxHeight()) {
+                    if (inv.aid.isEmpty()) {
+                        Text("No aid carried", style = mono(dim, 12))
+                    } else {
+                        LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            items(inv.aid, key = { it.formId }) { a ->
+                                InventoryRow(
+                                    name = a.name,
+                                    tag = "USE ×${a.count}",
+                                    highlighted = false,
+                                    pip = pip,
+                                    rim = rim,
+                                    onClick = { onEquipItem(a.formId) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorldTab(
+    ui: TtwUi,
+    s: TtwState,
+    pip: Color,
+    dim: Color,
+    softFill: Color,
+    rim: Color,
+    onDumpWorld: () -> Unit,
+    onEquip: () -> Unit,
+) {
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        PipPanel("WORLD SURVEY", pip, dim, softFill, rim, Modifier.weight(1.2f).fillMaxHeight()) {
+            val d = ui.worldDump
+            val (cell, world) = locationLines(s)
+            KeyValLine("CELL", d?.cell ?: cell, pip, dim)
+            KeyValLine("WORLDSPACE", d?.worldspace ?: world, pip, dim)
+            KeyValLine("PARENT", d?.parentWorldspace ?: "-", pip, dim)
+            KeyValLine("ZONE", if (s.interior == true || d?.interior == true) "Interior" else "Exterior", pip, dim)
+            val coords = d?.pos?.takeIf { it.size >= 3 }?.joinToString("  ") { "%.0f".format(Locale.ROOT, it) } ?: "Tap Survey below"
+            KeyValLine("COORDS", coords, pip, dim)
+            Spacer(Modifier.weight(1f))
+            PipButton("SURVEY LOCATION", pip, softFill, Modifier.fillMaxWidth(), height = 40, onClick = onDumpWorld)
+        }
+        PipPanel("CHARACTER & LINK", pip, dim, softFill, rim, Modifier.weight(1f).fillMaxHeight()) {
+            KeyValLine("XP", s.xp?.toString() ?: "-", pip, dim)
+            KeyValLine("KARMA", karmaText(s.karma), pip, dim)
+            KeyValLine("PLUGIN", ui.welcome?.plugin ?: "-", pip, dim)
+            KeyValLine("xNVSE", ui.welcome?.xnvse ?: "-", pip, dim)
+            val fps = ui.fps?.let { "%.1f fps".format(Locale.ROOT, it) } ?: "-"
+            val rtt = ui.rttMs?.let { " / ${it}ms" } ?: ""
+            KeyValLine("LINK", "$fps$rtt", pip, dim)
+            Spacer(Modifier.weight(1f))
+            PipButton("EQUIP NEXT WEAPON", pip, softFill, Modifier.fillMaxWidth(), height = 40, onClick = onEquip)
+        }
+    }
+}
+
+@Composable
+private fun PipPanel(
+    title: String,
+    pip: Color,
+    dim: Color,
+    softFill: Color,
+    rim: Color,
+    modifier: Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(modifier.background(softFill).border(1.dp, rim).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, style = mono(dim, 11, bold = true))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(rim))
+        content()
+    }
+}
+
+@Composable
+private fun StatCell(
+    label: String,
+    value: String,
+    pip: Color,
+    dim: Color,
+    softFill: Color,
+    rim: Color,
+    modifier: Modifier,
+    badge: String? = null,
+) {
+    Column(modifier.background(softFill).border(1.dp, rim).padding(horizontal = 7.dp, vertical = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = mono(dim, 10, bold = true))
+            if (badge != null) {
+                Spacer(Modifier.width(4.dp))
+                Text(badge, Modifier.background(pip).padding(horizontal = 3.dp), style = mono(Ground, 9, bold = true))
+            }
+        }
+        Text(value, style = mono(pip, 13, bold = true), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun LimbRow(name: String, pct: Int, pip: Color, dim: Color) {
+    val low = pct < 30
+    val frac = (pct / 100f).coerceIn(0f, 1f)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(name, Modifier.width(48.dp), style = mono(if (low) pip else dim, 11, bold = true))
+        Box(Modifier.weight(1f).height(8.dp).border(1.dp, if (low) pip else dim).padding(1.dp)) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(pip))
+        }
+        Spacer(Modifier.width(6.dp))
+        Text(
+            if (pct <= 0) "CRIP" else "$pct%",
+            Modifier.width(34.dp),
+            style = mono(if (low) pip else dim, 11, bold = low),
+            textAlign = TextAlign.End,
+        )
+    }
+}
+
+@Composable
+private fun InventoryRow(
+    name: String,
+    tag: String,
+    highlighted: Boolean,
+    pip: Color,
+    rim: Color,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth()
+            .background(if (highlighted) pip else Color.Transparent)
+            .border(1.dp, if (highlighted) pip else rim)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            name,
+            Modifier.weight(1f),
+            style = mono(if (highlighted) Ground else pip, 12, bold = highlighted),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(tag, style = mono(if (highlighted) Ground else pip, 11, bold = true))
+    }
+}
+
+@Composable
+private fun KeyValLine(label: String, value: String, pip: Color, dim: Color) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.width(84.dp), style = mono(dim, 11, bold = true))
+        Text(value, Modifier.weight(1f), style = mono(pip, 12, bold = true), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun PipGaugeBar(fraction: Float?, pip: Color, height: androidx.compose.ui.unit.Dp, innerPad: androidx.compose.ui.unit.Dp) {
     Box(Modifier.fillMaxWidth().height(height).border(2.dp, pip).padding(innerPad)) {
         Box(Modifier.fillMaxHeight().fillMaxWidth(fraction ?: 0f).background(pip))
     }
 }
 
 @Composable
-private fun PipButton(label: String, pip: Color, modifier: Modifier, onClick: () -> Unit) {
+private fun PipButton(
+    label: String,
+    pip: Color,
+    fill: Color,
+    modifier: Modifier,
+    height: Int = 44,
+    onClick: () -> Unit,
+) {
     Box(
-        modifier.height(48.dp).border(2.dp, pip).clickable(role = Role.Button, onClick = onClick),
+        modifier.height(height.dp).background(fill).border(2.dp, pip).clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Text(label, style = mono(pip, 14, bold = true)) }
+    ) { Text(label, style = mono(pip, 12, bold = true), maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }

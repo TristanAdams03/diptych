@@ -35,6 +35,18 @@ struct FakeTransport : ITransport {
 };
 }  // namespace
 
+TEST_CASE("parse_form_id accepts 1..8 hex chars and rejects invalid ids") {
+    uint32_t id = 0;
+    CHECK(ttwds::game::parse_form_id("00015169", id));
+    CHECK(id == 0x15169u);
+    CHECK(ttwds::game::parse_form_id("F", id));
+    CHECK(id == 0xFu);
+    CHECK_FALSE(ttwds::game::parse_form_id("", id));
+    CHECK_FALSE(ttwds::game::parse_form_id("00000000", id));
+    CHECK_FALSE(ttwds::game::parse_form_id("123456789", id));
+    CHECK_FALSE(ttwds::game::parse_form_id("0001G169", id));
+}
+
 TEST_CASE("equipFirstWeapon with a save returns ok with data.formId") {
     FakeGame g;
     json r = json::parse(run_command(g, "c1", "spike.equipFirstWeapon"));

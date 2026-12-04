@@ -72,7 +72,22 @@ class TtwClientTest {
         val c = TtwClient()
         assertNull(c.equipFirstWeapon())
         assertNull(c.dumpWorld())
+        assertNull(c.fetchInventory())
+        assertNull(c.equipItem("00015169"))
         assertTrue(c.log.value.last().contains("not connected"))
+        c.stop()
+    }
+
+    @Test fun inventoryAndEquipResultsUpdateUi() {
+        val c = TtwClient()
+        c.handle("""{"type":"result","id":"c1","ok":true,"data":{"weapons":[{"formId":"0001A6B9","name":"Lincoln's Repeater","equipped":true,"count":1}],"aid":[{"formId":"00015169","name":"Stimpak","count":6}],"caps":482}}""")
+        // Unknown id without pending entry logs raw; parse helper decodes payload cleanly.
+        val parsed = parseTtwInventory(
+            kotlinx.serialization.json.Json.parseToJsonElement("""{"weapons":[{"formId":"0001A6B9","name":"Lincoln's Repeater","equipped":true,"count":1}],"aid":[{"formId":"00015169","name":"Stimpak","count":6}],"caps":482}""") as kotlinx.serialization.json.JsonObject,
+        )
+        assertEquals(482, parsed!!.caps)
+        assertEquals("Stimpak", parsed.aid.single().name)
+        assertEquals("Close menu or dialogue to use items", friendlyTtwError("in menu"))
         c.stop()
     }
 

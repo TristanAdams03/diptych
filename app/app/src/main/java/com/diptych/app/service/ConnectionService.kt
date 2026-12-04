@@ -43,6 +43,7 @@ class ConnectionService : Service() {
         val state: StateFlow<ConnectionSnapshot> get() = this@ConnectionService.state
         val running: Boolean get() = ConnectionService.running
         fun castShortcut(spellBit: Int, targetIdx: Int?) = core.castShortcut(spellBit, targetIdx)
+        fun useItem(itemId: Int, targetIdx: Int?) = core.useItem(itemId, targetIdx)
     }
 
     override fun onCreate() {

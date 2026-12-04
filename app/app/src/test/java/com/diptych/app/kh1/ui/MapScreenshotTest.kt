@@ -67,7 +67,23 @@ class MapScreenshotTest {
         // Traverse Town: Sora's stats block is watched in every shipped world.
         val view = buildMapView(TestData.data, safe(3, 2, party()))
         paparazzi.snapshot {
-            MapScreen(view, ConnectionLabel.Connected, onReport = {}, initialTab = Kh1Tab.MagicItems, onCastShortcut = { _, _ -> })
+            MapScreen(
+                view,
+                ConnectionLabel.Connected,
+                onReport = {},
+                initialTab = Kh1Tab.MagicItems,
+                onCastShortcut = { _, _ -> },
+                onUseItem = { _, _ -> },
+            )
+        }
+    }
+
+    @Test fun journalTabWithChests() {
+        val b = ByteArray(45).also { it[12] = 0x03; it[20] = 0x08; it[24] = 0x05 }
+        val regions = listOf(RegionHex(48143040L, hex(b)), RegionHex(TestData.HB_STORY, "3c")) + party()
+        val view = buildMapView(TestData.data, safe(15, 6, regions))
+        paparazzi.snapshot {
+            MapScreen(view, ConnectionLabel.Connected, onReport = {}, initialTab = Kh1Tab.Journal, showSpoilers = true)
         }
     }
 

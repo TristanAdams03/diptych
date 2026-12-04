@@ -8,8 +8,9 @@ namespace ttwds::proto {
 void FramePump::tick(IGame& game, ITransport& net, int64_t ms, const CommandObserver& onCommand) {
     ++frame_;
     std::string id, name;
-    for (int i = 0; i < kMaxCommandsPerFrame && net.pollCommand(id, name); ++i) {
-        std::string reply = run_command(game, id, name);
+    nlohmann::json args;
+    for (int i = 0; i < kMaxCommandsPerFrame && net.pollCommand(id, name, args); ++i) {
+        std::string reply = run_command(game, id, name, args);
         if (onCommand) onCommand(id, name, reply);
         net.sendToAll(std::move(reply));
     }

@@ -15,6 +15,22 @@ std::string hex_form_id(uint32_t formId) {
     return b;
 }
 
+bool parse_form_id(const std::string& hex, uint32_t& out) {
+    if (hex.empty() || hex.size() > 8) return false;
+    uint32_t val = 0;
+    for (unsigned char c : hex) {
+        uint32_t d = 0;
+        if (c >= '0' && c <= '9') d = c - '0';
+        else if (c >= 'a' && c <= 'f') d = 10 + (c - 'a');
+        else if (c >= 'A' && c <= 'F') d = 10 + (c - 'A');
+        else return false;
+        val = (val << 4) | d;
+    }
+    if (val == 0) return false;
+    out = val;
+    return true;
+}
+
 std::string equip_line(uint32_t formId) { return "player.equipitem " + hex_form_id(formId) + " 0 1"; }
 
 std::array<int, 3> rgb_from_system_color(uint32_t raw) {

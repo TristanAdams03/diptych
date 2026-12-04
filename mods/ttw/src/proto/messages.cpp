@@ -31,6 +31,15 @@ std::string state_json(const SpikeSnapshot& s) {
         for (size_t i = 0; i < 5; ++i)
             colors[names[i]] = json::array({(*s.colors)[i][0], (*s.colors)[i][1], (*s.colors)[i][2]});
     }
+    json limbs = nullptr;
+    if (s.limbs) {
+        limbs = {{"head", s.limbs->head},
+                 {"torso", s.limbs->torso},
+                 {"lArm", s.limbs->lArm},
+                 {"rArm", s.limbs->rArm},
+                 {"lLeg", s.limbs->lLeg},
+                 {"rLeg", s.limbs->rLeg}};
+    }
     json data = {{"frame", s.frame},
                  {"ms", s.ms},
                  {"saveLoaded", s.saveLoaded},
@@ -46,6 +55,14 @@ std::string state_json(const SpikeSnapshot& s) {
                  {"h2o", opt(s.h2o)},
                  {"fod", opt(s.fod)},
                  {"slp", opt(s.slp)},
+                 {"dt", opt(s.dt)},
+                 {"dr", opt(s.dr)},
+                 {"karma", opt(s.karma)},
+                 {"xp", opt(s.xp)},
+                 {"caps", opt(s.caps)},
+                 {"equippedWeapon", opt(s.equippedWeapon)},
+                 {"gameTime", opt(s.gameTime)},
+                 {"limbs", limbs},
                  {"bInDCWasteland", opt(s.inDC)},
                  {"bInNVWasteland", opt(s.inNV)},
                  {"worldspace", opt(s.worldspace)},

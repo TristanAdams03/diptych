@@ -362,6 +362,15 @@ class ConnectionStateTest {
         assertNull(core.state.value.pendingSpellBit)
         assertEquals("Cast failed", core.state.value.actionNote)
 
+        // Item use updates pendingItemId and reports "Used Potion" on success.
+        link.nextPress = CompletableDeferred(ServerMsg.Result("c4", true, null, null))
+        core.useItem(1, 0)
+        assertEquals(1, core.state.value.pendingItemId)
+        assertEquals("Using Potion…", core.state.value.actionNote)
+        dispatcher.runAll()
+        assertNull(core.state.value.pendingItemId)
+        assertEquals("Used Potion", core.state.value.actionNote)
+
         gate.complete(Unit)
         dispatcher.runAll()
     }

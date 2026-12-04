@@ -716,3 +716,24 @@ async def test_sequence_arg_validation(args, err):
             assert r["error"] == "not safe now"
         else:
             assert r["ok"] is True
+
+
+async def test_sequence_navigates_items_submenu_and_consumes_item():
+    server, url = await start()
+    async with server, connect(url) as ws:
+        # Down x2 (to cursor=2 Items), A (open Items=2), Down (hover=1 -> Hi-Potion), A (picker=4), Down (Donald), A
+        steps = [
+            step(0, 0x40),
+            step(0, 0x40, until={"offset": MENU + 0x04, "value": 2, "timeoutMs": 500}),
+            step(1, 0x40, until={"offset": MENU, "value": 2, "timeoutMs": 500}),
+            step(0, 0x40, onlyIf={"offset": MENU, "value": 2}),
+            step(1, 0x40, onlyIf={"offset": MENU, "value": 2}, until={"offset": MENU, "value": 4, "timeoutMs": 500}),
+            step(0, 0x40, onlyIf={"offset": MENU, "value": 4}),
+            step(1, 0x40, onlyIf={"offset": MENU, "value": 4}),
+        ]
+        await ws.send(json.dumps(cmd("kh1.pressSequence", {"steps": steps})))
+        r = await result_for(ws, "c1")
+        assert r == {"type": "result", "id": "c1", "ok": True, "error": None, "data": {"steps": 7, "skipped": 0}}
+        # Hi-Potion id=2 started at 3 -> decremented to 2, menu returned to top-level cursor 0
+        assert server.mock.byte(0x2DE97F9 + 2) == 2
+        assert server.mock.byte(MENU) == 0 and server.mock.byte(MENU + 0x04) == 0

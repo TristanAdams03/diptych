@@ -235,6 +235,8 @@ class MainActivity : ComponentActivity() {
                             connection = companionLabel(snap),
                             onEquip = { b?.ttw?.equipFirstWeapon() },
                             onDumpWorld = { b?.ttw?.dumpWorld() },
+                            onRefreshInventory = { b?.ttw?.fetchInventory() },
+                            onEquipItem = { formId -> b?.ttw?.equipItem(formId) },
                         )
                     } else {
                         MapScreen(
@@ -242,8 +244,10 @@ class MainActivity : ComponentActivity() {
                             connection = companionLabel(snap),
                             onReport = ::reportWrong,
                             pendingSpellBit = snap.pendingSpellBit,
+                            pendingItemId = snap.pendingItemId,
                             actionNote = snap.actionNote,
                             onCastShortcut = { spellBit, targetIdx -> b?.castShortcut(spellBit, targetIdx) },
+                            onUseItem = { itemId, targetIdx -> b?.useItem(itemId, targetIdx) },
                             showSpoilers = kh1Spoilers.value,
                             onToggleSpoilers = {
                                 val next = !kh1Spoilers.value

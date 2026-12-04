@@ -21,6 +21,7 @@ inline constexpr uint16_t kDefaultPort = 7960;
 
 struct PendingCommand {
     std::string id, name;
+    nlohmann::json args = nlohmann::json::object();
 };
 
 class WsServer {

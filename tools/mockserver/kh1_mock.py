@@ -66,8 +66,14 @@ FAKE_BYTES.update({MENU + i: 0 for i in range(MENU_SPAN)})
 LB = 0x04                                    # byte 1
 SHORTCUT_FACE = {0x10: 0, 0x80: 1, 0x40: 2}  # LB+Y / LB+X / LB+A -> shortcut slot 1 / 2 / 3
 NEEDS_TARGET = {3, 6}                        # Cure, Aero (app party.json needsTarget)
+ITEMS_OPEN = 2                               # command-menu type byte while the Items submenu is open
 PICKER_OPEN = 4                              # command-menu type byte while the target picker is open
 SHORTCUT_OPEN = 5                            # command-menu type byte while LB holds the shortcut bar open
+MENU_CURSOR = MENU + 0x04
+MENU_PARTY_HOVER = MENU + 0x14
+MENU_ITEM_HOVER = MENU + 0x24
+INVENTORY_STOCK = 0x2DE97F9
+ITEM_NEEDS_TARGET = {1, 2, 3, 4}             # Potion, Hi-Potion, Ether, Elixir
 SEQ_TICK = 0.002                             # seconds between the mock's sequence checks
 
 WATCH_MAX_REGIONS, WATCH_MAX_LENGTH, WATCH_MAX_TOTAL = 16, 256, 2048
@@ -226,6 +232,7 @@ class Mock:
         self.mem = {}  # bytes changed at run time (tests, the game model); over FAKE_BYTES and --chests
         self.seq_task = None  # the running kh1.pressSequence
         self.seq_pad = None   # (byteIndex, mask) the sequence holds right now
+        self.pending_item = None  # item id selected in Items while choosing a party target
 
     def stalled(self):
         return self.stall_after is not None and time.monotonic() - self.t0 >= self.stall_after
@@ -259,27 +266,89 @@ class Mock:
         off, value, mask = cond
         return self.byte(off) & mask == value
 
+    def _equipped_items(self):
+        count = min(8, self.byte(SORA_STATS + 33))
+        out = []
+        for i in range(count):
+            iid = self.byte(SORA_STATS + 34 + i)
+            if 0 < iid < 255 and self.byte(INVENTORY_STOCK + iid) > 0:
+                out.append(iid)
+        return out
+
+    def _consume_item(self, iid):
+        stock = self.byte(INVENTORY_STOCK + iid)
+        if stock > 0:
+            self.mem[INVENTORY_STOCK + iid] = stock - 1
+        self.extra_log.append(f"mock game: used item {iid} (left={self.byte(INVENTORY_STOCK + iid)})")
+
     def react(self, bi, mask):
-        """The mock's model of the game: LB opens shortcuts (menu byte 0 -> 5); LB + a face button whose shortcut
-        holds Cure or Aero opens the target picker (menu byte -> 4); confirm or cancel (A/B) closes it again."""
+        """The mock's model of the game: D-pad navigates Command Menu/Items/target picker; LB opens shortcuts;
+        LB + face casts; confirm in Items/target picker uses an equipped item and resets cursor to 0."""
+        if bi == 0:
+            up, down = bool(mask & 0x10), bool(mask & 0x40)
+            if not (up ^ down):
+                return
+            step = 1 if down else -1
+            menu = self.byte(MENU)
+            if menu == 0:
+                self.mem[MENU_CURSOR] = (self.byte(MENU_CURSOR) + step) % 4
+            elif menu == ITEMS_OPEN:
+                items = self._equipped_items()
+                if items:
+                    self.mem[MENU_ITEM_HOVER] = max(0, min(len(items) - 1, self.byte(MENU_ITEM_HOVER) + step))
+            elif menu == PICKER_OPEN:
+                self.mem[MENU_PARTY_HOVER] = max(0, min(2, self.byte(MENU_PARTY_HOVER) + step))
+            return
         if bi != 1:
             return
         confirm = 0x20 if self.byte(AB_SWAP) == 1 else 0x40
-        if self.byte(MENU) == PICKER_OPEN:
-            if mask & (0x20 | 0x40):  # confirm casts, the other face button backs out
+        cancel = 0x40 if self.byte(AB_SWAP) == 1 else 0x20
+        menu = self.byte(MENU)
+        if menu == PICKER_OPEN:
+            if mask & (confirm | cancel):
                 self.mem[MENU] = 0
+                self.mem[MENU_CURSOR] = 0
+                if (mask & confirm) and self.pending_item is not None:
+                    self._consume_item(self.pending_item)
+                self.pending_item = None
                 self.extra_log.append("mock game: target picker " + ("confirmed" if mask & confirm else "cancelled"))
             return
+        if menu == ITEMS_OPEN:
+            if mask & confirm:
+                items = self._equipped_items()
+                hover = self.byte(MENU_ITEM_HOVER)
+                iid = items[hover] if 0 <= hover < len(items) else None
+                if iid is None:
+                    self.mem[MENU] = 0
+                elif iid in ITEM_NEEDS_TARGET:
+                    self.pending_item = iid
+                    self.mem[MENU] = PICKER_OPEN
+                    self.mem[MENU_PARTY_HOVER] = 0
+                    self.extra_log.append(f"mock game: item {iid} opened target picker")
+                else:
+                    self._consume_item(iid)
+                    self.mem[MENU] = 0
+                    self.mem[MENU_CURSOR] = 0
+            elif mask & cancel:
+                self.mem[MENU] = 0
+                self.mem[MENU_CURSOR] = 0
+            return
         slot = SHORTCUT_FACE.get(mask & ~LB) if mask & LB else None
-        if slot is not None and self.byte(MENU) in (0, SHORTCUT_OPEN):
+        if slot is not None and menu in (0, SHORTCUT_OPEN):
             if self.byte(SHORTCUTS + slot) in NEEDS_TARGET:
+                self.pending_item = None
                 self.mem[MENU] = PICKER_OPEN
+                self.mem[MENU_PARTY_HOVER] = 0
                 self.extra_log.append(f"mock game: shortcut {slot + 1} opened the target picker")
             else:
                 self.mem[MENU] = 0
             return
-        if mask == LB and self.byte(MENU) == 0:
+        if mask == LB and menu == 0:
             self.mem[MENU] = SHORTCUT_OPEN
+        elif menu == 0 and (mask & confirm) and self.byte(MENU_CURSOR) == 2:
+            self.mem[MENU] = ITEMS_OPEN
+            self.mem[MENU_ITEM_HOVER] = 0
+            self.extra_log.append("mock game: Items submenu opened")
 
     def release_pad(self):
         self.seq_pad = None

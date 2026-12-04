@@ -29,6 +29,19 @@ class Mock:
         self.no_save = no_save
         self.hardcore = hardcore
         self.t0 = time.monotonic()
+        self.hp = 245.0
+        self.rads = 12.0
+        self.equipped_id = "0001A6B9"
+        self.weapons = [
+            {"formId": "0001A6B9", "name": "Lincoln's Repeater", "count": 1},
+            {"formId": "00004347", "name": "10mm Pistol", "count": 1},
+            {"formId": "0000433C", "name": "Hunting Rifle", "count": 1},
+        ]
+        self.aid = [
+            {"formId": "00015169", "name": "Stimpak", "count": 6},
+            {"formId": "00015167", "name": "RadAway", "count": 2},
+            {"formId": "000151A3", "name": "Purified Water", "count": 3},
+        ]
 
     def elapsed(self):
         return time.monotonic() - self.t0
@@ -49,26 +62,53 @@ class Mock:
         if self.no_save:
             data.update(hp=None, hpMax=None, ap=None, apMax=None, rads=None, weight=None,
                         carryMax=None, level=None, hardcore=None, h2o=None, fod=None, slp=None,
+                        dt=None, dr=None, karma=None, xp=None, caps=None, equippedWeapon=None,
+                        gameTime=None, limbs=None,
                         bInDCWasteland=None, bInNVWasteland=None, worldspace=None, cell=None,
                         interior=None, colors=None)
         else:
             needs = dict(h2o=120.0, fod=80.0, slp=45.0) if self.hardcore else dict(h2o=None, fod=None, slp=None)
-            data.update(hp=245.0, hpMax=280.0, ap=85.0, apMax=85.0, rads=12.0, weight=142.0,
+            eq_name = next((item["name"] for item in self.weapons if item["formId"] == self.equipped_id), None)
+            data.update(hp=self.hp, hpMax=280.0, ap=85.0, apMax=85.0, rads=self.rads, weight=142.0,
                         carryMax=230.0, level=14, hardcore=self.hardcore, **needs,
+                        dt=14.0, dr=0.0, karma=150, xp=12450, caps=482, equippedWeapon=eq_name,
+                        gameTime="14:30 \xC2\xB7 08.17.2277",
+                        limbs={"head": 100, "torso": 92, "lArm": 100, "rArm": 100, "lLeg": 88, "rLeg": 100},
                         bInDCWasteland=w["dc"], bInNVWasteland=w["nv"], worldspace=w["worldspace"],
                         cell=w["cell"], interior=False, colors=COLORS)
         return {"type": "state", "topic": "spike", "data": data}
 
     def command(self, msg):
         cid, name = msg.get("id"), msg.get("name")
+        args = msg.get("args") or {}
         def res(ok, error=None, data=None):
             return {"type": "result", "id": cid, "ok": ok, "error": error, "data": data}
-        if name not in ("spike.equipFirstWeapon", "spike.dumpWorld"):
+        if name not in ("spike.equipFirstWeapon", "spike.dumpWorld", "spike.inventory", "spike.equipItem"):
             return res(False, "unknown command")
         if self.no_save:
             return res(False, "no save loaded")
         if name == "spike.equipFirstWeapon":
             return res(True, data={"formId": "0001A6B9", "name": "Lincoln's Repeater"})
+        if name == "spike.inventory":
+            weapons = [{"formId": x["formId"], "name": x["name"],
+                        "equipped": x["formId"] == self.equipped_id, "count": x["count"]} for x in self.weapons]
+            aid = [dict(x) for x in self.aid if x["count"] > 0]
+            return res(True, data={"weapons": weapons, "aid": aid, "caps": 482})
+        if name == "spike.equipItem":
+            fid = str(args.get("formId", "")).upper()
+            w_match = next((x for x in self.weapons if x["formId"] == fid), None)
+            if w_match:
+                self.equipped_id = fid
+                return res(True, data={"formId": fid, "name": w_match["name"], "kind": "weapon"})
+            a_match = next((x for x in self.aid if x["formId"] == fid and x["count"] > 0), None)
+            if a_match:
+                a_match["count"] -= 1
+                if fid == "00015169":
+                    self.hp = min(280.0, self.hp + 30.0)
+                elif fid == "00015167":
+                    self.rads = max(0.0, self.rads - 12.0)
+                return res(True, data={"formId": fid, "name": a_match["name"], "kind": "aid"})
+            return res(False, "item not in inventory")
         w = self.world
         # Same shape as the plugin (plugin/src/game/commands.cpp NvseGame::dumpWorld).
         return res(True, data={"worldspace": w["worldspace"], "parentWorldspace": None,

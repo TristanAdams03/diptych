@@ -29,6 +29,10 @@ namespace {
 
 constexpr const char* kDcGlobal = "bInDCWasteland";
 constexpr const char* kNvGlobal = "bInNVWasteland";
+constexpr const char* kHourGlobal = "GameHour";
+constexpr const char* kDayGlobal = "GameDay";
+constexpr const char* kMonthGlobal = "GameMonth";
+constexpr const char* kYearGlobal = "GameYear";
 constexpr uint32_t kMaxListNodes = 1u << 16;  // bound every engine list walk
 
 // X GameObjects.cpp:52 - g_thePlayer = (PlayerCharacter**)0x011DEA3C.
@@ -95,6 +99,35 @@ void read_level(void* ctx) {
     r->ok = true;
 }
 
+struct LimbsRead {
+    bool ok = false;
+    float cond[6] = {};
+};
+// X GameAPI.h:321-326 eActorVal_Head (25) .. eActorVal_RightLeg (30).
+void read_limbs(void* ctx) {
+    auto* r = static_cast<LimbsRead*>(ctx);
+    PlayerCharacter* p = player();
+    if (!p) return;
+    for (UInt32 i = 0; i < 6; ++i) r->cond[i] = p->avOwner.Fn_03(eActorVal_Head + i);
+    r->ok = true;
+}
+
+struct CombatStatsRead {
+    bool ok = false;
+    float dt = 0, dr = 0, karma = 0, xp = 0;
+};
+// X GameAPI.h:313, 318, 319, 381: DamageResistance (18), Karma (23), XP (24), Damagethreshold (76).
+void read_combat_stats(void* ctx) {
+    auto* r = static_cast<CombatStatsRead*>(ctx);
+    PlayerCharacter* p = player();
+    if (!p) return;
+    r->dt = p->avOwner.Fn_03(eActorVal_Damagethreshold);
+    r->dr = p->avOwner.Fn_03(eActorVal_DamageResistance);
+    r->karma = p->avOwner.Fn_03(eActorVal_Karma);
+    r->xp = p->avOwner.Fn_03(eActorVal_XP);
+    r->ok = true;
+}
+
 // ---- hardcore -------------------------------------------------------------------------------
 struct HardcoreRead {
     bool ok = false;
@@ -114,7 +147,7 @@ void read_hardcore(void* ctx) {
 
 // ---- TTW globals ----------------------------------------------------------------------------
 struct GlobalScan {
-    UInt32 dc = 0, nv = 0, seen = 0;
+    UInt32 dc = 0, nv = 0, hour = 0, day = 0, month = 0, year = 0, seen = 0;
 };
 // X GameData.h:239 DataHandler::globalList (tList<TESGlobal> @0xE8; J GameData.h:203);
 // X GameForms.h:1782 TESGlobal::name keeps the EDID at runtime (String @0x18).
@@ -129,6 +162,10 @@ void scan_globals(void* ctx) {
         ++r->seen;
         if (!r->dc && _stricmp(g->name.m_data, kDcGlobal) == 0) r->dc = g->refID;
         if (!r->nv && _stricmp(g->name.m_data, kNvGlobal) == 0) r->nv = g->refID;
+        if (!r->hour && _stricmp(g->name.m_data, kHourGlobal) == 0) r->hour = g->refID;
+        if (!r->day && _stricmp(g->name.m_data, kDayGlobal) == 0) r->day = g->refID;
+        if (!r->month && _stricmp(g->name.m_data, kMonthGlobal) == 0) r->month = g->refID;
+        if (!r->year && _stricmp(g->name.m_data, kYearGlobal) == 0) r->year = g->refID;
     }
 }
 
@@ -293,7 +330,7 @@ void NvseGame::resolveInteriorWorldspace(engine::WorldRead& w) {
 
 void NvseGame::dropState(const char* why) {
     loaded_ = false;
-    dcId_ = nvId_ = 0;
+    dcId_ = nvId_ = hourId_ = dayId_ = monthId_ = yearId_ = 0;
     log_.debug("state dropped (%s)", why);
 }
 
@@ -302,6 +339,10 @@ void NvseGame::scanGlobals() {
     if (!guarded(kScan, "globals scan", scan_globals, &s)) return;
     dcId_ = s.dc;
     nvId_ = s.nv;
+    hourId_ = s.hour;
+    dayId_ = s.day;
+    monthId_ = s.month;
+    yearId_ = s.year;
     log_.info("globals scan: %u globals, %s=%s, %s=%s", s.seen, kDcGlobal,
               dcId_ ? hex_form_id(dcId_).c_str() : "absent", kNvGlobal,
               nvId_ ? hex_form_id(nvId_).c_str() : "absent");
@@ -373,16 +414,59 @@ proto::SpikeSnapshot NvseGame::snapshot(int64_t frame, int64_t ms) {
         }
     }
 
-    auto global = [&](uint32_t id, const char* name) -> std::optional<int> {
+    auto globalFloat = [&](uint32_t id, const char* name) -> std::optional<float> {
         GlobalRead g;
         g.id = id;
         g.expect = name;
         if (id && guarded(kGlobals, "globals", read_global, &g) && g.ok && std::isfinite(g.value))
-            return static_cast<int>(std::lround(g.value));
+            return g.value;
+        return std::nullopt;
+    };
+    auto global = [&](uint32_t id, const char* name) -> std::optional<int> {
+        if (auto v = globalFloat(id, name)) return static_cast<int>(std::lround(*v));
         return std::nullopt;
     };
     s.inDC = global(dcId_, kDcGlobal);
     s.inNV = global(nvId_, kNvGlobal);
+
+    LimbsRead limbs;
+    if (guarded(kLimbs, "limbs", read_limbs, &limbs) && limbs.ok) {
+        auto clampLimb = [](float v) {
+            if (!std::isfinite(v)) return 100;
+            return static_cast<int>(std::lround(v < 0 ? 0.0f : (v > 100.0f ? 100.0f : v)));
+        };
+        s.limbs = proto::LimbState{clampLimb(limbs.cond[0]), clampLimb(limbs.cond[1]),
+                                   clampLimb(limbs.cond[2]), clampLimb(limbs.cond[3]),
+                                   clampLimb(limbs.cond[4]), clampLimb(limbs.cond[5])};
+    }
+
+    CombatStatsRead cs;
+    if (guarded(kStats, "combat stats", read_combat_stats, &cs) && cs.ok) {
+        if (std::isfinite(cs.dt) && cs.dt >= 0) s.dt = cs.dt;
+        if (std::isfinite(cs.dr) && cs.dr >= 0) s.dr = cs.dr;
+        if (std::isfinite(cs.karma)) s.karma = static_cast<int>(std::lround(cs.karma));
+        if (std::isfinite(cs.xp) && cs.xp >= 0) s.xp = static_cast<int>(std::lround(cs.xp));
+    }
+
+    if (auto hr = globalFloat(hourId_, kHourGlobal)) {
+        auto day = global(dayId_, kDayGlobal);
+        auto mon = global(monthId_, kMonthGlobal);
+        auto yr = global(yearId_, kYearGlobal);
+        if (day && mon && yr && *day >= 1 && *day <= 31 && *mon >= 0 && *mon <= 11 && *yr > 0) {
+            const int totalMin = static_cast<int>(std::lround(*hr * 60.0f));
+            const int hh = ((totalMin / 60) % 24 + 24) % 24;
+            const int mm = (totalMin % 60 + 60) % 60;
+            char tb[32];
+            std::snprintf(tb, sizeof tb, "%02d:%02d \xC2\xB7 %02d.%02d.%04d", hh, mm, *mon + 1, *day, *yr);
+            s.gameTime = std::string(tb);
+        }
+    }
+
+    engine::InventoryRead inv;
+    if (guarded(kSnapInv, "snapshot inventory", engine::read_inventory, &inv) && inv.ok) {
+        if (inv.capsSeen) s.caps = inv.caps;
+        if (inv.equippedWeapon[0]) s.equippedWeapon = std::string(inv.equippedWeapon);
+    }
 
     engine::WorldRead w;
     if (guarded(kWorld, "world", engine::read_world, &w) && w.ok) {

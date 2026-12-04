@@ -20,13 +20,31 @@ struct WorldRead {
 void read_world(void* ctx);  // WorldRead*; interiors leave worldspace empty
 void read_door_worldspace(void* ctx);  // WorldRead*; low confidence, own fault bit
 
-struct WeaponRead {
-    bool found = false;
+inline constexpr size_t kMaxInvItems = 48;
+
+struct InvEntry {
     uint32_t formId = 0;
-    char name[128] = {};
-    uint32_t entries = 0, weapons = 0;  // diagnostics
+    char name[96] = {};
+    int32_t count = 0;
+    bool equipped = false;
 };
-void read_first_unequipped_weapon(void* ctx);  // WeaponRead*
+
+struct InventoryRead {
+    bool ok = false;
+    uint32_t entries = 0, weaponTotal = 0, aidTotal = 0;
+    InvEntry weapons[kMaxInvItems] = {};
+    uint32_t weaponCount = 0;
+    InvEntry aid[kMaxInvItems] = {};
+    uint32_t aidCount = 0;
+    int32_t caps = 0;
+    bool capsSeen = false;
+    char equippedWeapon[96] = {};
+    uint32_t targetFormId = 0;  // optional lookup target
+    bool targetFound = false;
+    bool targetIsAid = false;
+    char targetName[96] = {};
+};
+void read_inventory(void* ctx);  // InventoryRead*
 
 struct ConsoleRun {
     NVSEConsoleInterface* console = nullptr;

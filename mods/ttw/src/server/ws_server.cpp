@@ -237,7 +237,7 @@ void WsServer::handleText(Client& c, const std::string& text) {
         {
             std::lock_guard<std::mutex> lk(cmdMx_);
             full = commands_.size() >= kMaxQueuedCommands;
-            if (!full) commands_.push_back({in.commandId, in.commandName});
+            if (!full) commands_.push_back({in.commandId, in.commandName, std::move(in.commandArgs)});
         }
         if (!full) return;
         in.reply = R"({"type":"result","id":)" + nlohmann::json(in.commandId).dump() +

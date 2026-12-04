@@ -89,11 +89,21 @@ class Kh1Session(
      * Casts the spell with [spellBit] from its shortcut, planned from the latest view (see [planShortcutCast]); for a
      * spell that opens the target picker, [targetIdx] is the party member (0 = Sora). Refused plans send nothing.
      */
-    suspend fun castShortcut(spellBit: Int, targetIdx: Int?): CastOutcome {
+    suspend fun castShortcut(spellBit: Int, targetIdx: Int?): CastOutcome =
+        runPlan { v -> planShortcutCast(data.party, spellBit, targetIdx, v.party.size, v) }
+
+    /**
+     * Uses the equipped item [itemId] via the Battle Command Menu `Items` submenu (see [planItemUse]); for a
+     * single-target item, [targetIdx] is the party member (0 = Sora). Refused plans send nothing.
+     */
+    suspend fun useItem(itemId: Int, targetIdx: Int?): CastOutcome =
+        runPlan { v -> planItemUse(data.party, itemId, targetIdx, v.party.size, v) }
+
+    private suspend fun runPlan(plan: (MapView) -> CastPlan): CastOutcome {
         val v = _view.value ?: return CastOutcome.Refused(BUSY_UNKNOWN)
-        return when (val plan = planShortcutCast(data.party, spellBit, targetIdx, v.party.size, v)) {
-            is CastPlan.Refused -> CastOutcome.Refused(plan.reason)
-            is CastPlan.Ready -> link.pressSequence(plan.args)?.let { CastOutcome.Sent(it) } ?: CastOutcome.NotSent
+        return when (val p = plan(v)) {
+            is CastPlan.Refused -> CastOutcome.Refused(p.reason)
+            is CastPlan.Ready -> link.pressSequence(p.args)?.let { CastOutcome.Sent(it) } ?: CastOutcome.NotSent
         }
     }
 

@@ -48,6 +48,8 @@ static Inbound classifyParsed(const json& j, const ServerInfo& info, Subscriptio
         in.route = Route::MainThread;
         in.commandId = id->get<std::string>();
         in.commandName = name->get<std::string>();
+        auto args = j.find("args");
+        if (args != j.end() && args->is_object()) in.commandArgs = *args;
         return in;
     }
     return netReply(error_json("unknown type"));
@@ -64,18 +66,31 @@ Inbound classify(std::string_view text, const ServerInfo& info, Subscription& su
     }
 }
 
-std::string run_command(IGame& game, const std::string& id, const std::string& name) {
+std::string run_command(IGame& game, const std::string& id, const std::string& name, const json& args) {
     CommandResult r;
     try {
-        if (name != "spike.equipFirstWeapon" && name != "spike.dumpWorld") {
+        const bool isEquipFirst = name == "spike.equipFirstWeapon";
+        const bool isDumpWorld = name == "spike.dumpWorld";
+        const bool isInventory = name == "spike.inventory";
+        const bool isEquipItem = name == "spike.equipItem";
+        if (!isEquipFirst && !isDumpWorld && !isInventory && !isEquipItem) {
             r.error = "unknown command";
         } else if (!game.saveLoaded()) {
             r.error = "no save loaded";
-        } else if (name == "spike.equipFirstWeapon") {
-            if (const char* blocked = game.blockedReason())
+        } else if (isEquipFirst || isEquipItem) {
+            if (const char* blocked = game.blockedReason()) {
                 r.error = blocked;
-            else
+            } else if (isEquipFirst) {
                 r = game.equipFirstWeapon();
+            } else {
+                auto f = args.find("formId");
+                if (!args.is_object() || f == args.end() || !f->is_string())
+                    r.error = "bad command";
+                else
+                    r = game.equipItem(f->get<std::string>());
+            }
+        } else if (isInventory) {
+            r = game.getInventory();
         } else {
             r = game.dumpWorld();
         }

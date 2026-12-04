@@ -17,6 +17,52 @@ const val TTW_URL = "ws://127.0.0.1:$TTW_PORT"
 const val TTW_TOPIC = "spike"
 const val CMD_EQUIP = "spike.equipFirstWeapon"
 const val CMD_DUMP_WORLD = "spike.dumpWorld"
+const val CMD_INVENTORY = "spike.inventory"
+const val CMD_EQUIP_ITEM = "spike.equipItem"
+
+/** Limb condition percentages (0..100). */
+@Serializable
+data class TtwLimbs(
+    val head: Int = 100,
+    val torso: Int = 100,
+    val lArm: Int = 100,
+    val rArm: Int = 100,
+    val lLeg: Int = 100,
+    val rLeg: Int = 100,
+) {
+    fun rows(): List<Pair<String, Int>> = listOf(
+        "HEAD" to head,
+        "TORSO" to torso,
+        "L.ARM" to lArm,
+        "R.ARM" to rArm,
+        "L.LEG" to lLeg,
+        "R.LEG" to rLeg,
+    )
+}
+
+@Serializable
+data class TtwInventoryItem(
+    val formId: String,
+    val name: String,
+    val count: Int = 1,
+    val equipped: Boolean = false,
+)
+
+@Serializable
+data class TtwInventory(
+    val weapons: List<TtwInventoryItem> = emptyList(),
+    val aid: List<TtwInventoryItem> = emptyList(),
+    val caps: Int? = null,
+)
+
+@Serializable
+data class TtwWorldDump(
+    val worldspace: String? = null,
+    val parentWorldspace: String? = null,
+    val cell: String? = null,
+    val interior: Boolean = false,
+    val pos: List<Double> = emptyList(),
+)
 
 /** The game's HUD colours, each `[r,g,b]`. */
 @Serializable
@@ -49,6 +95,14 @@ data class TtwState(
     val h2o: Double? = null,
     val fod: Double? = null,
     val slp: Double? = null,
+    val dt: Double? = null,
+    val dr: Double? = null,
+    val karma: Int? = null,
+    val xp: Int? = null,
+    val caps: Int? = null,
+    val equippedWeapon: String? = null,
+    val gameTime: String? = null,
+    val limbs: TtwLimbs? = null,
     val bInDCWasteland: Int? = null,
     val bInNVWasteland: Int? = null,
     val worldspace: String? = null,
@@ -123,5 +177,22 @@ fun parseTtw(text: String): TtwMsg {
         TtwMsg.Unknown(type, text)
     } catch (e: IllegalArgumentException) {
         TtwMsg.Unknown(type, text)
+    }
+}
+
+/** Decodes `spike.inventory` result data, or returns null on mismatch. */
+fun parseTtwInventory(data: JsonObject?): TtwInventory? = decodeTtwObj(TtwInventory.serializer(), data)
+
+/** Decodes `spike.dumpWorld` result data, or returns null on mismatch. */
+fun parseTtwWorldDump(data: JsonObject?): TtwWorldDump? = decodeTtwObj(TtwWorldDump.serializer(), data)
+
+private fun <T> decodeTtwObj(serializer: kotlinx.serialization.KSerializer<T>, obj: JsonObject?): T? {
+    if (obj == null) return null
+    return try {
+        protocolJson.decodeFromJsonElement(serializer, obj)
+    } catch (_: SerializationException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null
     }
 }
