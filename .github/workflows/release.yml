@@ -132,6 +132,7 @@ jobs:
           Pre-release. Not for general use.
 
           - Launcher checklist: https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/docs/spike/SHELL-CHECKLIST.md
+          - KH1 actions (M3) checklist: https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/docs/spike/M3-CHECKLIST.md
           - KH1 map checklist: https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/docs/spike/MAP-CHECKLIST.md
           - TTW checklist: https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/docs/spike/TTW-CHECKLIST.md
           - TTW guide: https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/docs/guide/ttw-on-ayn-thor.md
