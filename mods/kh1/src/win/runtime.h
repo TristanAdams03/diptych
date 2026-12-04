@@ -79,7 +79,7 @@ private:
     void serve_(int64_t now);
     void commands_(int64_t now);
     void state_(int64_t now);
-    void prune_watches_();
+    size_t prune_watches_();
     void log_(const std::string& s);
     void log_pinned_(const std::string& s);
     void flush_press_log_();

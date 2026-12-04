@@ -4,7 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -55,20 +55,25 @@ fun Modifier.kh1Panel(): Modifier =
     background(Kh1Colors.Panel, PanelShape).border(2.dp, Kh1Colors.Rim, PanelShape)
 
 /** Dashed rounded-rect border matching CSS `border: <width> dashed <color>`. */
-fun Modifier.dashedBorder(width: Dp, color: Color, cornerRadius: Dp): Modifier = drawBehind {
+fun Modifier.dashedBorder(width: Dp, color: Color, cornerRadius: Dp): Modifier = drawWithCache {
     val strokePx = width.toPx()
     val half = strokePx / 2f
     val radius = (cornerRadius.toPx() - half).coerceAtLeast(0f)
-    drawRoundRect(
-        color = color,
-        topLeft = Offset(half, half),
-        size = Size((size.width - strokePx).coerceAtLeast(0f), (size.height - strokePx).coerceAtLeast(0f)),
-        cornerRadius = CornerRadius(radius, radius),
-        style = Stroke(
-            width = strokePx,
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()), 0f),
-        ),
+    val boxSize = Size((size.width - strokePx).coerceAtLeast(0f), (size.height - strokePx).coerceAtLeast(0f))
+    val corners = CornerRadius(radius, radius)
+    val stroke = Stroke(
+        width = strokePx,
+        pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()), 0f),
     )
+    onDrawBehind {
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(half, half),
+            size = boxSize,
+            cornerRadius = corners,
+            style = stroke,
+        )
+    }
 }
 
 @OptIn(ExperimentalTextApi::class)

@@ -190,14 +190,21 @@ void WsServer::sendToSubscribers(const std::string& topic, std::string json) {
 void WsServer::sendToSubscribers(const std::string& topic, std::string json,
                                  const std::unordered_map<ClientId, std::string>& perClient) {
     if (perClient.empty()) return sendToSubscribers(topic, std::move(json));
-    const std::string frame = net::ws_encode(kOpText, json);
+    std::string frame;
     std::unordered_map<ClientId, std::string> encoded;
+    encoded.reserve(perClient.size());
     for (const auto& [id, j] : perClient) encoded.emplace(id, net::ws_encode(kOpText, j));
     std::lock_guard<std::mutex> lk(clientsMx_);
     for (auto& c : clients_) {
         if (!c->open || !proto::subscribed(c->sub, topic)) continue;
         auto it = encoded.find(c->id);
-        c->queue.push_back(it == encoded.end() ? frame : it->second);
+        if (it == encoded.end()) {
+            if (frame.empty() && !json.empty()) frame = net::ws_encode(kOpText, json);
+            if (frame.empty()) continue;
+            c->queue.push_back(frame);
+        } else {
+            c->queue.push_back(it->second);
+        }
         while (c->queue.size() > kMaxQueuedFrames) c->queue.pop_front();
     }
 }

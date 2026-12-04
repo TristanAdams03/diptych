@@ -339,19 +339,29 @@ private fun RoomBox(
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                buildAnnotatedString {
-                    append(r.label)
-                    when {
-                        r.here -> withStyle(SpanStyle(fontWeight = FontWeight.W800)) { append(" · you") }
-                        isNext -> withStyle(SpanStyle(fontWeight = FontWeight.W800)) { append(" · next") }
-                    }
-                },
-                color = titleColor,
-                fontFamily = Nunito, fontWeight = if (r.here || isNext) FontWeight.W800 else FontWeight.W700,
-                fontSize = m.labelSp.sp, lineHeight = (m.labelSp + 2).sp, textAlign = TextAlign.Center,
-                maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
+            if (r.here || isNext) {
+                val badgeSize = (m.labelSp - 1.5f).sp
+                Text(
+                    buildAnnotatedString {
+                        append(r.label)
+                        withStyle(SpanStyle(fontWeight = FontWeight.W800, fontSize = badgeSize)) {
+                            append(if (r.here) " · you" else " · next")
+                        }
+                    },
+                    color = titleColor,
+                    fontFamily = Nunito, fontWeight = FontWeight.W800,
+                    fontSize = m.labelSp.sp, lineHeight = (m.labelSp + 2).sp, textAlign = TextAlign.Center,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+            } else {
+                Text(
+                    r.label,
+                    color = titleColor,
+                    fontFamily = Nunito, fontWeight = FontWeight.W700,
+                    fontSize = m.labelSp.sp, lineHeight = (m.labelSp + 2).sp, textAlign = TextAlign.Center,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+            }
             Text(
                 if (isLocked) "not yet" else chestText(r.opened, r.total),
                 color = when {

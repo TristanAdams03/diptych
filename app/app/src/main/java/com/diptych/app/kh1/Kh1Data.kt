@@ -2,6 +2,7 @@ package com.diptych.app.kh1
 
 import android.content.res.AssetManager
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
 import java.io.InputStream
 
@@ -164,51 +165,52 @@ data class PartyConfig(
     val buttons: ButtonsDef? = null,
 ) {
     /** Bytes read per battle member: up to the end of the last field. */
-    val memberSpan: Int
-        get() = battleBlock.fields.let { listOf(it.hp, it.maxHp, it.mp, it.maxMp) }.maxOf { it.at + it.width }
+    @Transient
+    val memberSpan: Int = battleBlock.fields.let { listOf(it.hp, it.maxHp, it.mp, it.maxMp) }.maxOf { it.at + it.width }
 
-    private val memberWatch: List<Region>
-        get() = (0 until battleBlock.members).map {
-            Region(battleBlock.offset + it.toLong() * battleBlock.stride, memberSpan)
-        }
+    @Transient
+    private val memberWatch: List<Region> = (0 until battleBlock.members).map {
+        Region(battleBlock.offset + it.toLong() * battleBlock.stride, memberSpan)
+    }
 
     /** The slots..inventory span, then the M3 action state: shortcuts, the A/B swap, the command menu. */
-    private val tailWatch: List<Region>
-        get() {
-            val tailEnd = maxOf(
-                slots.offset + slots.length,
-                inventory?.let { it.offset + it.length } ?: 0L,
-                magic?.let { it.levelsOffset + it.spells.size } ?: 0L,
-            )
-            return listOfNotNull(
-                Region(slots.offset, (tailEnd - slots.offset).toInt()),
-                shortcuts?.let { Region(it.offset, it.length) },
-                swap?.let { Region(it.offset, it.length) },
-                commandMenu?.let { Region(it.typeOffset, it.length) },
-            )
-        }
+    @Transient
+    private val tailWatch: List<Region> = run {
+        val tailEnd = maxOf(
+            slots.offset + slots.length,
+            inventory?.let { it.offset + it.length } ?: 0L,
+            magic?.let { it.levelsOffset + it.spells.size } ?: 0L,
+        )
+        listOfNotNull(
+            Region(slots.offset, (tailEnd - slots.offset).toInt()),
+            shortcuts?.let { Region(it.offset, it.length) },
+            swap?.let { Region(it.offset, it.length) },
+            commandMenu?.let { Region(it.typeOffset, it.length) },
+        )
+    }
 
     /**
      * Party regions that are never dropped: one span per battle member (HP/MP), the slots..inventory span, and the
      * shortcut, swap and command-menu bytes that actions are planned from.
      */
-    val essentialWatch: List<Region>
-        get() = memberWatch + tailWatch
+    @Transient
+    val essentialWatch: List<Region> = memberWatch + tailWatch
 
     /** Info-only party regions, lowest priority first: dropped before any chest when the watch is over budget. */
-    val extraWatch: List<Region>
-        get() = listOfNotNull(soraStats?.let { Region(it.offset, it.length) })
+    @Transient
+    val extraWatch: List<Region> = listOfNotNull(soraStats?.let { Region(it.offset, it.length) })
 
     /** The essential watch with [kept] (some of [extraWatch]) between the battle members and the rest. */
     internal fun watchWith(kept: List<Region>): List<Region> = memberWatch + kept + tailWatch
 
     /** The full party watch: battle members, the Sora stats block (Magic & Items, Party stats), slots..inventory, M3 state. */
-    val watch: List<Region>
-        get() = watchWith(extraWatch)
+    @Transient
+    val watch: List<Region> = watchWith(extraWatch)
 }
 
 data class Kh1Data(val worlds: List<WorldDef>, val party: PartyConfig) {
-    fun world(id: Int?): WorldDef? = worlds.firstOrNull { it.id == id }
+    private val worldsById = worlds.associateBy { it.id }
+    fun world(id: Int?): WorldDef? = id?.let(worldsById::get)
 }
 
 private val dataJson = Json { ignoreUnknownKeys = true }

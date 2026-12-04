@@ -211,25 +211,36 @@ void Runtime::state_(int64_t now) {
     const std::string topic(proto::kSpikeTopic);
     json data = core::kh1_spike_state(guarded_, seq_++, now, supported_());
     std::unordered_map<server::ClientId, std::string> perClient;
+    bool allWatched = false;
     if (!watches_.empty()) {
-        prune_watches_();
+        const size_t openCount = prune_watches_();
         if (supported_()) {
-            for (const auto& [id, w] : watches_) {
-                json d = data;
+            allWatched = !watches_.empty() && watches_.size() == openCount;
+            if (watches_.size() == 1) {
+                const auto& [id, w] = *watches_.begin();
+                json d = allWatched ? std::move(data) : data;
                 // Raw memory, not guarded_: a faulting watch region must never disable a safety-gate reader.
                 d["regions"] = core::read_watch(*o_.mem, w);
                 perClient.emplace(id, core::spike_state_frame(d));
+            } else {
+                for (const auto& [id, w] : watches_) {
+                    json d = data;
+                    // Raw memory, not guarded_: a faulting watch region must never disable a safety-gate reader.
+                    d["regions"] = core::read_watch(*o_.mem, w);
+                    perClient.emplace(id, core::spike_state_frame(d));
+                }
             }
         }
     }
-    server_.sendToSubscribers(topic, core::spike_state_frame(data), perClient);
+    server_.sendToSubscribers(topic, allWatched ? std::string() : core::spike_state_frame(data), perClient);
 }
 
 // Forgets the watches of clients that disconnected or are closing (ids are never reused).
-void Runtime::prune_watches_() {
-    if (watches_.empty()) return;
+size_t Runtime::prune_watches_() {
+    if (watches_.empty()) return 0;
     const std::vector<server::ClientId> open = server_.openClients();
     std::erase_if(watches_, [&](const auto& kv) { return std::find(open.begin(), open.end(), kv.first) == open.end(); });
+    return open.size();
 }
 
 void Runtime::hook_() {

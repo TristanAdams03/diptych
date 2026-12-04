@@ -40,7 +40,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -148,6 +150,11 @@ private fun MapLayout(
     worldGuide: ((Int) -> WorldDef?)?,
 ) {
     var activeTab by remember { mutableStateOf(initialTab) }
+    var visitedTabs by remember { mutableStateOf(setOf(initialTab)) }
+    val selectTab: (Kh1Tab) -> Unit = { tab ->
+        visitedTabs = visitedTabs + tab
+        activeTab = tab
+    }
     var localSpoilers by remember { mutableStateOf(true) }
     val showSpoilers = controlledSpoilers ?: localSpoilers
     val toggleSpoilers = onControlledToggleSpoilers ?: { localSpoilers = !localSpoilers }
@@ -179,47 +186,61 @@ private fun MapLayout(
                 onToggleSpoilers = toggleSpoilers,
             )
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                when (activeTab) {
-                    Kh1Tab.Map -> MapTabContent(
-                        view = view,
-                        showSpoilers = showSpoilers,
-                        pendingSpellBit = pendingSpellBit,
-                        actionNote = actionNote,
-                        pickingSpell = (pickingTarget as? TargetPick.Spell)?.spell,
-                        inspectedRoomId = inspectedRoomId,
-                        onSelectRoom = { inspectedRoomId = it },
-                        onInspectInJournal = { rid ->
-                            inspectedRoomId = rid
-                            activeTab = Kh1Tab.Journal
-                        },
-                        onCast = if (onCastShortcut != null && !actionBusy) triggerSpell else null,
-                        onReport = onReport,
-                    )
-                    Kh1Tab.MagicItems -> MagicItemsTabContent(
-                        view = view,
-                        pendingSpellBit = pendingSpellBit,
-                        pendingItemId = pendingItemId,
-                        actionNote = actionNote,
-                        pickingTarget = pickingTarget,
-                        onCast = if (onCastShortcut != null && !actionBusy) triggerSpell else null,
-                        onUseItem = if (onUseItem != null && !actionBusy) triggerItem else null,
-                    )
-                    Kh1Tab.Party -> PartyTabContent(view = view, onReport = onReport)
-                    Kh1Tab.Journal -> JournalTabContent(
-                        view = view,
-                        showSpoilers = showSpoilers,
-                        inspectedRoomId = inspectedRoomId,
-                        onSelectRoom = { inspectedRoomId = it },
-                        notes = notes,
-                        onAddNote = onAddNote,
-                        onToggleNote = onToggleNote,
-                        onDeleteNote = onDeleteNote,
-                        onClearDoneNotes = onClearDoneNotes,
-                        worldGuide = worldGuide,
-                    )
+                if (Kh1Tab.Map in visitedTabs) {
+                    KeepAliveTabSlot(activeTab == Kh1Tab.Map) {
+                        MapTabContent(
+                            view = view,
+                            showSpoilers = showSpoilers,
+                            pendingSpellBit = pendingSpellBit,
+                            actionNote = actionNote,
+                            pickingSpell = (pickingTarget as? TargetPick.Spell)?.spell,
+                            inspectedRoomId = inspectedRoomId,
+                            onSelectRoom = { inspectedRoomId = it },
+                            onInspectInJournal = { rid ->
+                                inspectedRoomId = rid
+                                selectTab(Kh1Tab.Journal)
+                            },
+                            onCast = if (onCastShortcut != null && !actionBusy) triggerSpell else null,
+                            onReport = onReport,
+                        )
+                    }
+                }
+                if (Kh1Tab.MagicItems in visitedTabs) {
+                    KeepAliveTabSlot(activeTab == Kh1Tab.MagicItems) {
+                        MagicItemsTabContent(
+                            view = view,
+                            pendingSpellBit = pendingSpellBit,
+                            pendingItemId = pendingItemId,
+                            actionNote = actionNote,
+                            pickingTarget = pickingTarget,
+                            onCast = if (onCastShortcut != null && !actionBusy) triggerSpell else null,
+                            onUseItem = if (onUseItem != null && !actionBusy) triggerItem else null,
+                        )
+                    }
+                }
+                if (Kh1Tab.Party in visitedTabs) {
+                    KeepAliveTabSlot(activeTab == Kh1Tab.Party) {
+                        PartyTabContent(view = view, onReport = onReport)
+                    }
+                }
+                if (Kh1Tab.Journal in visitedTabs) {
+                    KeepAliveTabSlot(activeTab == Kh1Tab.Journal) {
+                        JournalTabContent(
+                            view = view,
+                            showSpoilers = showSpoilers,
+                            inspectedRoomId = inspectedRoomId,
+                            onSelectRoom = { inspectedRoomId = it },
+                            notes = notes,
+                            onAddNote = onAddNote,
+                            onToggleNote = onToggleNote,
+                            onDeleteNote = onDeleteNote,
+                            onClearDoneNotes = onClearDoneNotes,
+                            worldGuide = worldGuide,
+                        )
+                    }
                 }
             }
-            Tabs(activeTab = activeTab, onSelect = { activeTab = it })
+            Tabs(activeTab = activeTab, onSelect = selectTab)
         }
         when (val pick = pickingTarget) {
             is TargetPick.Spell -> if (onCastShortcut != null) {
@@ -247,6 +268,17 @@ private fun MapLayout(
             null -> Unit
         }
     }
+}
+
+/** Keeps a visited tab's Compose SlotTable and scroll/pan state warm while skipping measure, draw, touch, and semantics when hidden. */
+@Composable
+private fun KeepAliveTabSlot(active: Boolean, content: @Composable () -> Unit) {
+    val mod = if (active) {
+        Modifier.fillMaxSize()
+    } else {
+        Modifier.fillMaxSize().clearAndSetSemantics {}.layout { _, _ -> layout(0, 0) {} }
+    }
+    Box(mod) { content() }
 }
 
 @Composable
@@ -1085,7 +1117,7 @@ private fun JournalTabContent(
                                 for (w in rowWorlds) {
                                     val shape = RoundedCornerShape(9.dp)
                                     val isHere = w.current
-                                    val canInspect = w.chestsTotal > 0 && (isHere || worldGuide?.invoke(w.id) != null)
+                                    val canInspect = w.chestsTotal > 0 && (isHere || worldGuide != null)
                                     Column(
                                         Modifier.weight(1f)
                                             .clip(shape)
