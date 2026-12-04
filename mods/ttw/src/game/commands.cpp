@@ -237,9 +237,11 @@ void read_quests(void* ctx) {
         for (auto it = dh->questList.Begin(); !it.End() && qn < 8192; ++it, ++qn) {
             TESQuest* q = it.Get();
             if (!is_type(q, kFormType_TESQuest)) continue;
+            // Background dialogue/DLC controller quests also keep bit 0 set without objectives; filter
+            // to the active tracked quest and quests that have surfaced objectives for the player.
+            if (q->refID != r->activeQuestId && !hasObj(q->refID)) continue;
             const bool running = (q->flags & 1) != 0;
             const bool done = (q->flags & 2) != 0;
-            if (!running && !done && q->refID != r->activeQuestId && !hasObj(q->refID)) continue;
             char qName[96] = {};
             if (!seh_copy_cstr(q->fullName.name.m_data, qName, sizeof qName) || !qName[0]) continue;
             if (r->questCount < kMaxQuests) {
