@@ -220,11 +220,10 @@ void WsServer::setEventLog(std::function<void(const std::string&)> fn) { eventLo
 void WsServer::updateSubCacheLocked() {
     bool any = false;
     int spikeBest = 0;
-    const std::string spikeTopic(proto::kSpikeTopic);
     for (const auto& c : clients_) {
         if (!c->open) continue;
-        if (!c->sub.topics.empty()) any = true;
-        if (proto::subscribed(c->sub, spikeTopic)) {
+        if (c->sub.spike) {
+            any = true;
             spikeBest = std::max(spikeBest, std::max(1, c->sub.rateHz));
         }
     }
