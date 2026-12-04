@@ -275,6 +275,7 @@ class MainActivity : ComponentActivity() {
                             onToggleNote = { id -> kh1NotesStore.toggle(id) },
                             onDeleteNote = { id -> kh1NotesStore.remove(id) },
                             onClearDoneNotes = { kh1NotesStore.clearCompleted() },
+                            worldGuide = { id -> b?.worldDef(id) },
                         )
                     }
                 },

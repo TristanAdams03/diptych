@@ -61,6 +61,7 @@ import com.diptych.app.kh1.MapView
 import com.diptych.app.kh1.PartyMember
 import com.diptych.app.kh1.RoomChest
 import com.diptych.app.kh1.StockItem
+import com.diptych.app.kh1.WorldDef
 import com.diptych.app.kh1.actNeedsMp
 import com.diptych.app.notes.FieldNote
 
@@ -91,6 +92,7 @@ fun MapScreen(
     onToggleNote: (Long) -> Unit = {},
     onDeleteNote: (Long) -> Unit = {},
     onClearDoneNotes: () -> Unit = {},
+    worldGuide: ((Int) -> WorldDef?)? = null,
 ) {
     Box(Modifier.fillMaxSize().background(Kh1Colors.Ground)) {
         when {
@@ -113,6 +115,7 @@ fun MapScreen(
                 onToggleNote = onToggleNote,
                 onDeleteNote = onDeleteNote,
                 onClearDoneNotes = onClearDoneNotes,
+                worldGuide = worldGuide,
             )
         }
     }
@@ -142,6 +145,7 @@ private fun MapLayout(
     onToggleNote: (Long) -> Unit,
     onDeleteNote: (Long) -> Unit,
     onClearDoneNotes: () -> Unit,
+    worldGuide: ((Int) -> WorldDef?)?,
 ) {
     var activeTab by remember { mutableStateOf(initialTab) }
     var localSpoilers by remember { mutableStateOf(true) }
@@ -211,6 +215,7 @@ private fun MapLayout(
                         onToggleNote = onToggleNote,
                         onDeleteNote = onDeleteNote,
                         onClearDoneNotes = onClearDoneNotes,
+                        worldGuide = worldGuide,
                     )
                 }
             }
@@ -296,14 +301,23 @@ private fun Header(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 buildAnnotatedString {
-                    if (view.isGummi) {
+                    if (view.isGummi && view.rooms.isEmpty()) {
                         withStyle(SpanStyle(color = Kh1Colors.Gold, fontWeight = FontWeight.W700)) {
-                            append("GUMMI SHIP · ")
+                            append("GUMMI SHIP")
                         }
-                    }
-                    append(view.worldName.uppercase())
-                    withStyle(SpanStyle(color = Kh1Colors.Muted, fontWeight = FontWeight.W600)) {
-                        append(" · ${view.roomName.uppercase()}")
+                        withStyle(SpanStyle(color = Kh1Colors.Muted, fontWeight = FontWeight.W600)) {
+                            append(" · IN TRANSIT")
+                        }
+                    } else {
+                        if (view.isGummi) {
+                            withStyle(SpanStyle(color = Kh1Colors.Gold, fontWeight = FontWeight.W700)) {
+                                append("GUMMI SHIP · ")
+                            }
+                        }
+                        append(view.worldName.uppercase())
+                        withStyle(SpanStyle(color = Kh1Colors.Muted, fontWeight = FontWeight.W600)) {
+                            append(" · ${view.roomName.uppercase()}")
+                        }
                     }
                 },
                 color = Kh1Colors.Text, fontFamily = Fredoka, fontWeight = FontWeight.W700, fontSize = 17.sp,
@@ -595,30 +609,33 @@ private fun MagicItemsTabContent(
             } else if (view.sora.spells.isEmpty()) {
                 EmptyNote("No spells learned yet")
             } else {
-                for (rowSpells in view.sora.spells.chunked(2)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (spell in rowSpells) {
-                            val isPicking = pickingSpell?.bit == spell.bit
-                            val isPending = pendingSpellBit == spell.bit
-                            val enabled = onCast != null && spell.actionReason == null
-                            ActionTile(
-                                title = spell.name,
-                                sub = spellSubtext(spell, soraMp, isPicking, isPending),
-                                enabled = enabled,
-                                highlighted = isPicking || isPending,
-                                onClick = { onCast?.invoke(spell) },
-                                modifier = Modifier.weight(1f),
-                            )
+                LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(view.sora.spells.chunked(2)) { rowSpells ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for (spell in rowSpells) {
+                                val isPicking = pickingSpell?.bit == spell.bit
+                                val isPending = pendingSpellBit == spell.bit
+                                val enabled = onCast != null && spell.actionReason == null
+                                val keyCap = listOf("Y", "X", "A").getOrNull(spell.shortcutSlot ?: -1)
+                                val sub = spellSubtext(spell, soraMp, isPicking, isPending)
+                                ActionTile(
+                                    title = spell.name,
+                                    sub = if (keyCap != null) "$keyCap · $sub" else sub,
+                                    enabled = enabled,
+                                    highlighted = isPicking || isPending,
+                                    onClick = { onCast?.invoke(spell) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            if (rowSpells.size == 1) Spacer(Modifier.weight(1f))
                         }
-                        if (rowSpells.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
             }
-            Spacer(Modifier.weight(1f))
-            if (pendingItemId == null) {
-                actionNote?.let {
-                    Text(it, color = Kh1Colors.Gold, fontFamily = Nunito, fontWeight = FontWeight.W700, fontSize = 12.sp)
-                }
+            if (pendingItemId == null && actionNote != null) {
+                Text(actionNote, color = Kh1Colors.Gold, fontFamily = Nunito, fontWeight = FontWeight.W700, fontSize = 12.sp)
+            } else if (view.sora.known && view.sora.spells.isNotEmpty() && view.sora.spells.none { it.shortcutSlot != null }) {
+                Text("Set shortcuts in Customize menu", color = Kh1Colors.Muted, fontFamily = Nunito, fontWeight = FontWeight.W700, fontSize = 11.sp)
             }
         }
         InfoPanel("ITEMS · TAP TO USE", Modifier.weight(1f)) {
@@ -627,26 +644,27 @@ private fun MagicItemsTabContent(
             } else if (view.sora.items.isEmpty()) {
                 EmptyNote("No items equipped")
             } else {
-                for (rowItems in view.sora.items.chunked(2)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (item in rowItems) {
-                            val isPicking = pickingItem?.id == item.id
-                            val isPending = pendingItemId == item.id
-                            val enabled = onUseItem != null && item.actionReason == null
-                            ActionTile(
-                                title = item.name,
-                                sub = itemSubtext(item, isPicking, isPending),
-                                enabled = enabled,
-                                highlighted = isPicking || isPending,
-                                onClick = { onUseItem?.invoke(item) },
-                                modifier = Modifier.weight(1f),
-                            )
+                LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(view.sora.items.chunked(2)) { rowItems ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for (item in rowItems) {
+                                val isPicking = pickingItem?.id == item.id
+                                val isPending = pendingItemId == item.id
+                                val enabled = onUseItem != null && item.actionReason == null
+                                ActionTile(
+                                    title = item.name,
+                                    sub = itemSubtext(item, isPicking, isPending),
+                                    enabled = enabled,
+                                    highlighted = isPicking || isPending,
+                                    onClick = { onUseItem?.invoke(item) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            if (rowItems.size == 1) Spacer(Modifier.weight(1f))
                         }
-                        if (rowItems.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
             }
-            Spacer(Modifier.weight(1f))
             val rightStatus = if (pendingItemId != null) actionNote else view.busyReason
             rightStatus?.let {
                 Text(it, color = Kh1Colors.Gold, fontFamily = Nunito, fontWeight = FontWeight.W700, fontSize = 12.sp)
@@ -884,6 +902,9 @@ private fun PartyTabContent(view: MapView, onReport: () -> Unit) {
             StatRow("AP / Spells", if (sora.known) "${sora.ap ?: "--"} AP · ${sora.spells.size}/7" else "--", Kh1Colors.Mp)
             StatRow("Shortcuts", shortcutSummary, Kh1Colors.ActionSub)
             StatRow("Item Belt", itemBelts, Kh1Colors.Text)
+            if (!sora.known) {
+                Text("Stats unavailable in this area", color = Kh1Colors.Muted, fontFamily = Nunito, fontWeight = FontWeight.W700, fontSize = 11.sp)
+            }
         }
     }
 }
@@ -916,9 +937,11 @@ private fun JournalTabContent(
     onToggleNote: (Long) -> Unit,
     onDeleteNote: (Long) -> Unit,
     onClearDoneNotes: () -> Unit,
+    worldGuide: ((Int) -> WorldDef?)?,
 ) {
     var chestFilter by remember { mutableStateOf(RoomChestFilter.All) }
     var showNotesPane by remember { mutableStateOf(false) }
+    var browsingWorldId by remember { mutableStateOf<Int?>(null) }
     var noteDraft by remember { mutableStateOf("") }
     val totalAllChests = remember(view.worlds) { view.worlds.sumOf { it.chestsTotal } }
     val totalTrinities = remember(view.worlds) { view.worlds.sumOf { it.trinitiesTotal } }
@@ -949,7 +972,10 @@ private fun JournalTabContent(
                 RoomChestFilter.Unopened -> activeRoomChests.filter { it.opened != true }
             }
         }
-        val panelHeading = if (viewingOtherRoom) {
+        val curIdx = chestRooms.indexOfFirst { it.id == inspectedRoom?.id }.coerceAtLeast(0)
+        val panelHeading = if (viewingOtherRoom && chestRooms.size > 1) {
+            "${activeRoomName.uppercase()} · $openCount/${activeRoomChests.size} (${curIdx + 1}/${chestRooms.size})"
+        } else if (viewingOtherRoom) {
             "${activeRoomName.uppercase()} · $openCount / ${activeRoomChests.size}"
         } else {
             "THIS ROOM · $openCount / ${activeRoomChests.size} CHESTS"
@@ -970,7 +996,6 @@ private fun JournalTabContent(
                 }
                 Spacer(Modifier.weight(1f))
                 if (chestRooms.size > 1) {
-                    val curIdx = chestRooms.indexOfFirst { it.id == inspectedRoom?.id }.coerceAtLeast(0)
                     val btnShape = RoundedCornerShape(6.dp)
                     if (viewingOtherRoom) {
                         Box(
@@ -1012,6 +1037,7 @@ private fun JournalTabContent(
                             worldName = view.worldName,
                             roomName = activeRoomName,
                             showSpoilers = showSpoilers,
+                            notes = notes,
                             onPinNote = { line, tag -> onAddNote(line, tag) },
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -1030,7 +1056,10 @@ private fun JournalTabContent(
                     Box(
                         Modifier.background(if (active) Kh1Colors.You else Kh1Colors.Room, shape)
                             .border(1.dp, if (active) Color.White else Kh1Colors.KeyRim, shape)
-                            .clickable(role = Role.Tab) { showNotesPane = isNotes }
+                            .clickable(role = Role.Tab) {
+                                showNotesPane = isNotes
+                                if (isNotes) browsingWorldId = null
+                            }
                             .padding(horizontal = 9.dp, vertical = 4.dp),
                     ) {
                         Text(lbl, color = if (active) Color.White else Kh1Colors.Muted, fontFamily = Fredoka, fontWeight = FontWeight.W600, fontSize = 11.sp)
@@ -1038,39 +1067,55 @@ private fun JournalTabContent(
                 }
             }
             if (!showNotesPane) {
-                LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(view.worlds.chunked(2)) { rowWorlds ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            for (w in rowWorlds) {
-                                val shape = RoundedCornerShape(9.dp)
-                                val isHere = w.current
-                                Column(
-                                    Modifier.weight(1f)
-                                        .background(if (isHere) Kh1Colors.You else Kh1Colors.Room, shape)
-                                        .border(if (isHere) 2.dp else 1.dp, if (isHere) Color.White else Kh1Colors.RoomRim, shape)
-                                        .padding(horizontal = 9.dp, vertical = 6.dp),
-                                ) {
-                                    Text(
-                                        w.name,
-                                        color = if (isHere) Color.White else Kh1Colors.Text,
-                                        fontFamily = Nunito, fontWeight = FontWeight.W800, fontSize = 12.sp,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    )
-                                    val trinityNote = if (w.trinitiesTotal > 0) " · ${w.trinitiesTotal}★" else ""
-                                    val chestSummary = when {
-                                        w.chestsTotal == 0 -> "${w.roomsTotal} rooms"
-                                        isHere -> "${w.chestsOpened ?: "?"}/${w.chestsTotal} chests$trinityNote"
-                                        else -> "${w.roomsTotal}rm · ${w.chestsTotal}ch$trinityNote"
+                val browsedSummary = browsingWorldId?.let { bid -> view.worlds.firstOrNull { it.id == bid } }
+                if (browsedSummary != null) {
+                    WorldChecklistPane(
+                        summary = browsedSummary,
+                        view = view,
+                        guideDef = worldGuide?.invoke(browsedSummary.id),
+                        showSpoilers = showSpoilers,
+                        notes = notes,
+                        onBack = { browsingWorldId = null },
+                        onPinNote = onAddNote,
+                    )
+                } else {
+                    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(view.worlds.chunked(2)) { rowWorlds ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                for (w in rowWorlds) {
+                                    val shape = RoundedCornerShape(9.dp)
+                                    val isHere = w.current
+                                    val canInspect = w.chestsTotal > 0 && (isHere || worldGuide?.invoke(w.id) != null)
+                                    Column(
+                                        Modifier.weight(1f)
+                                            .clip(shape)
+                                            .background(if (isHere) Kh1Colors.You else Kh1Colors.Room, shape)
+                                            .border(if (isHere) 2.dp else 1.dp, if (isHere) Color.White else Kh1Colors.RoomRim, shape)
+                                            .let { m -> if (canInspect) m.clickable(role = Role.Button) { browsingWorldId = w.id } else m }
+                                            .padding(horizontal = 9.dp, vertical = 6.dp),
+                                    ) {
+                                        Text(
+                                            w.name,
+                                            color = if (isHere) Color.White else Kh1Colors.Text,
+                                            fontFamily = Nunito, fontWeight = FontWeight.W800, fontSize = 12.sp,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        )
+                                        val trinityNote = if (w.trinitiesTotal > 0) " · ${w.trinitiesTotal}★" else ""
+                                        val chestSummary = when {
+                                            w.chestsTotal == 0 -> "${w.roomsTotal} rooms"
+                                            isHere -> "${w.chestsOpened ?: "?"}/${w.chestsTotal} chests$trinityNote"
+                                            else -> "${w.roomsTotal}rm · ${w.chestsTotal}ch$trinityNote"
+                                        }
+                                        Text(
+                                            chestSummary,
+                                            color = if (isHere) Kh1Colors.YouCount else Kh1Colors.Gold,
+                                            fontFamily = Nunito, fontWeight = FontWeight.W700, fontSize = 11.sp,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        )
                                     }
-                                    Text(
-                                        chestSummary,
-                                        color = if (isHere) Kh1Colors.YouCount else Kh1Colors.Gold,
-                                        fontFamily = Nunito, fontWeight = FontWeight.W700, fontSize = 11.sp,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    )
                                 }
+                                if (rowWorlds.size == 1) Spacer(Modifier.weight(1f))
                             }
-                            if (rowWorlds.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
                 }
@@ -1158,6 +1203,78 @@ private fun JournalTabContent(
     }
 }
 
+/** Drill-down checklist for a tapped world inside Journal -> WORLDS (live opened flags for current world, static guide elsewhere). */
+@Composable
+private fun ColumnScope.WorldChecklistPane(
+    summary: com.diptych.app.kh1.WorldSummary,
+    view: MapView,
+    guideDef: WorldDef?,
+    showSpoilers: Boolean,
+    notes: List<FieldNote>,
+    onBack: () -> Unit,
+    onPinNote: (String, String?) -> Unit,
+) {
+    val roomGroups: List<Pair<String, List<RoomChest>>> = remember(summary, view, guideDef) {
+        if (summary.current) {
+            view.rooms.mapNotNull { r ->
+                val list = view.worldChests[r.id].orEmpty()
+                if (list.isEmpty()) null else r.label to list
+            }
+        } else if (guideDef != null) {
+            val roomNames = guideDef.rooms.associate { it.id to it.name }
+            guideDef.chests.groupBy { it.room }.entries.map { (rid, list) ->
+                val rName = roomNames[rid] ?: "Room $rid"
+                rName to list.map { c -> RoomChest(c.name, c.contents, null, c.requirements, c.isTrinity) }
+            }
+        } else {
+            emptyList()
+        }
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            "< WORLDS",
+            Modifier.clip(RoundedCornerShape(6.dp))
+                .background(Kh1Colors.Room)
+                .border(1.dp, Kh1Colors.KeyRim, RoundedCornerShape(6.dp))
+                .clickable(role = Role.Button, onClick = onBack)
+                .padding(horizontal = 7.dp, vertical = 2.dp),
+            color = Kh1Colors.Gold, fontFamily = Fredoka, fontWeight = FontWeight.W600, fontSize = 10.sp,
+        )
+        Text(
+            if (summary.current) "${summary.name} · ${summary.chestsOpened ?: "?"}/${summary.chestsTotal}" else "${summary.name} · ${summary.chestsTotal} chests",
+            Modifier.weight(1f),
+            color = Kh1Colors.Text, fontFamily = Fredoka, fontWeight = FontWeight.W600, fontSize = 12.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
+    if (roomGroups.isEmpty()) {
+        EmptyNote("No treasure chests tracked in ${summary.name}.")
+    } else {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            for ((rName, chests) in roomGroups) {
+                item(key = "hdr_${summary.id}_$rName") {
+                    Text(
+                        rName.uppercase(),
+                        color = Kh1Colors.Muted, fontFamily = Fredoka, fontWeight = FontWeight.W600, fontSize = 10.sp,
+                        letterSpacing = 1.sp, modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                items(chests) { chest ->
+                    RoomChestChip(
+                        chest = chest,
+                        worldName = summary.name,
+                        roomName = rName,
+                        showSpoilers = showSpoilers,
+                        notes = notes,
+                        onPinNote = onPinNote,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+    }
+}
+
 /** Read-only chest card showing live opened state, optional Trinity/ability requirements, and (when [showSpoilers] is on) reward contents. */
 @Composable
 private fun RoomChestChip(
@@ -1165,6 +1282,7 @@ private fun RoomChestChip(
     worldName: String,
     roomName: String,
     showSpoilers: Boolean,
+    notes: List<FieldNote> = emptyList(),
     onPinNote: ((String, String?) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -1176,6 +1294,8 @@ private fun RoomChestChip(
         .trim()
         .ifEmpty { chest.name }
     val reqTag = chest.requirements.firstOrNull()
+    val notePrefix = "$worldName · $roomName: $cleanName"
+    val pinned = notes.any { it.text.startsWith(notePrefix) }
     Column(
         modifier.background(if (done) Kh1Colors.Room else Kh1Colors.You, shape)
             .border(1.dp, if (done) Kh1Colors.RoomRim else if (chest.isTrinity) Color.White else Kh1Colors.Gold, shape)
@@ -1200,16 +1320,18 @@ private fun RoomChestChip(
             if (!done && onPinNote != null) {
                 Spacer(Modifier.width(4.dp))
                 Text(
-                    "+NOTE",
+                    if (pinned) "PINNED ✓" else "+NOTE",
                     Modifier.clip(RoundedCornerShape(4.dp))
                         .background(Kh1Colors.Ground)
-                        .border(1.dp, Kh1Colors.KeyRim, RoundedCornerShape(4.dp))
-                        .clickable(role = Role.Button) {
-                            val loot = if (showSpoilers && !chest.contents.isNullOrBlank()) " (${chest.contents})" else ""
-                            onPinNote("$worldName · $roomName: $cleanName$loot", if (chest.isTrinity) "TRINITY" else "CHEST")
+                        .border(1.dp, if (pinned) Kh1Colors.Gold else Kh1Colors.KeyRim, RoundedCornerShape(4.dp))
+                        .let { m ->
+                            if (pinned) m else m.clickable(role = Role.Button) {
+                                val loot = if (showSpoilers && !chest.contents.isNullOrBlank()) " (${chest.contents})" else ""
+                                onPinNote("$notePrefix$loot", if (chest.isTrinity) "TRINITY" else "CHEST")
+                            }
                         }
                         .padding(horizontal = 4.dp, vertical = 1.dp),
-                    color = Kh1Colors.Gold, fontFamily = Fredoka, fontWeight = FontWeight.W600, fontSize = 8.sp,
+                    color = if (pinned) Kh1Colors.YouCount else Kh1Colors.Gold, fontFamily = Fredoka, fontWeight = FontWeight.W600, fontSize = 8.sp,
                 )
             }
         }

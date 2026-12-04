@@ -154,7 +154,8 @@ fun RoomMap(
         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
             if (view.rooms.isEmpty()) {
                 Text(
-                    "No map for this world yet",
+                    if (view.isGummi) "Flying the Gummi Ship — land in a world to see its map & chests"
+                    else "No map for this world yet",
                     Modifier.align(Alignment.Center).padding(16.dp),
                     color = Kh1Colors.Muted, fontFamily = Nunito, fontWeight = FontWeight.W700, fontSize = 14.sp,
                     textAlign = TextAlign.Center,
@@ -174,6 +175,7 @@ fun RoomMap(
         if (peekRoom != null) {
             RoomPeekBar(
                 room = peekRoom,
+                showSpoilers = showSpoilers,
                 trinities = view.worldChests[peekRoom.id]?.count { it.isTrinity } ?: 0,
                 onOpenJournal = if (onInspectInJournal != null) ({ onInspectInJournal(peekRoom.id) }) else null,
                 onDismiss = { onSelectRoom?.invoke(null) },
@@ -186,6 +188,7 @@ fun RoomMap(
 @Composable
 private fun RoomPeekBar(
     room: RoomView,
+    showSpoilers: Boolean,
     trinities: Int,
     onOpenJournal: (() -> Unit)?,
     onDismiss: () -> Unit,
@@ -193,6 +196,12 @@ private fun RoomPeekBar(
     val shape = RoundedCornerShape(8.dp)
     val countStr = chestText(room.opened, room.total)
     val trinityStr = if (trinities > 0) " · ${trinities}★" else ""
+    val roleTag = when {
+        room.here -> "You · "
+        showSpoilers && room.next -> "Next · "
+        showSpoilers && room.locked -> "Locked · "
+        else -> ""
+    }
     Row(
         Modifier.padding(start = 8.dp, end = 8.dp, bottom = 4.dp).fillMaxWidth()
             .background(Kh1Colors.Ground, shape).border(1.dp, Kh1Colors.Mp, shape)
@@ -201,7 +210,7 @@ private fun RoomPeekBar(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            "${room.label} · $countStr$trinityStr",
+            "$roleTag${room.label} · $countStr$trinityStr",
             Modifier.weight(1f),
             color = Kh1Colors.Text, fontFamily = Nunito, fontWeight = FontWeight.W800, fontSize = 11.sp,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -249,8 +258,8 @@ private fun PannableGrid(
             val target = here?.let { Offset((m.boxX(it.col) + m.boxW / 2) * px, (m.boxY(it.row) + m.boxH / 2) * px) }
             centeredPan(target, cw, ch, vw, vh)
         }
-        // Re-center on world change, viewport change, current room change, or explicit Center tap; drags move it after that.
-        var pan by remember(view.worldName, vw, vh, here != null, recenterTick) {
+        // Re-center on world change, viewport change, room change, or explicit Center tap; drags move it after that.
+        var pan by remember(view.worldName, vw, vh, here?.id, recenterTick) {
             onPannedAway(false)
             mutableStateOf(basePan)
         }

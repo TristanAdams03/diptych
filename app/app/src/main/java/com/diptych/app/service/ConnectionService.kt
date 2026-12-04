@@ -12,6 +12,8 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.diptych.app.R
+import com.diptych.app.kh1.Kh1Data
+import com.diptych.app.kh1.WorldDef
 import com.diptych.app.kh1.loadKh1Data
 import com.diptych.app.net.SpikeClient
 import com.diptych.app.shell.SEEN_PREFS
@@ -32,6 +34,7 @@ import kotlinx.coroutines.flow.StateFlow
  */
 class ConnectionService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private lateinit var kh1Data: Kh1Data
     private lateinit var core: ConnectionCore<SpikeClient>
     private var binder: LocalBinder? = null
     /** Created (never started) here; the core starts it with the KH1 link on the first open. */
@@ -44,13 +47,15 @@ class ConnectionService : Service() {
         val running: Boolean get() = ConnectionService.running
         fun castShortcut(spellBit: Int, targetIdx: Int?) = core.castShortcut(spellBit, targetIdx)
         fun useItem(itemId: Int, targetIdx: Int?) = core.useItem(itemId, targetIdx)
+        fun worldDef(worldId: Int): WorldDef? = kh1Data.world(worldId)
     }
 
     override fun onCreate() {
         super.onCreate()
+        kh1Data = loadKh1Data(assets)
         core = ConnectionCore(
             newLink = { SpikeClient() },
-            data = loadKh1Data(assets),
+            data = kh1Data,
             scope = scope,
             seen = SeenStore(getSharedPreferences(SEEN_PREFS, Context.MODE_PRIVATE)),
             newTtw = { ttwClient },
