@@ -89,9 +89,10 @@ private fun LoopBanner(ui: TtwUi) {
         LoopStatus.SocketDead -> Amber to Color(0xFF400000)
     }
     val fps = ui.fps?.let { "%.1f fps".format(Locale.ROOT, it) } ?: "- fps"
+    val snap = ui.state?.snapUs?.let { "  snap ${it}us" } ?: ""
     val rtt = ui.rttMs?.let { "  rtt ${it}ms" } ?: ""
     Box(Modifier.fillMaxWidth().background(bg).padding(vertical = 10.dp, horizontal = 12.dp)) {
-        Text("TTW LOOP: ${ui.loop.label}   $fps$rtt", style = Mono.copy(color = fg, fontSize = 24.sp, fontWeight = FontWeight.Bold))
+        Text("TTW LOOP: ${ui.loop.label}   $fps$snap$rtt", style = Mono.copy(color = fg, fontSize = 24.sp, fontWeight = FontWeight.Bold))
     }
 }
 

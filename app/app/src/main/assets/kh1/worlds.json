@@ -154,6 +154,9 @@
      "contentsConfidence": "derived",
      "name": "Destiny Islands Chest",
      "offset": 48142636,
+     "requirements": [
+      "Day1"
+     ],
      "room": 0,
      "roomConfidence": "guess"
     }
@@ -421,6 +424,9 @@
      "contentsConfidence": "derived",
      "name": "Traverse Town 1st District Candle Puzzle Chest",
      "offset": 48142656,
+     "requirements": [
+      "Blizzard Magic"
+     ],
      "room": 0,
      "roomConfidence": "derived"
     },
@@ -531,6 +537,10 @@
      "contentsConfidence": "derived",
      "name": "Traverse Town Mystical House Yellow Trinity Chest",
      "offset": 48142668,
+     "requirements": [
+      "Fire Magic",
+      "High Jump OR Yellow Trinity"
+     ],
      "room": 8,
      "roomConfidence": "derived"
     },
@@ -551,6 +561,9 @@
      "contentsConfidence": "derived",
      "name": "Traverse Town Secret Waterway White Trinity Chest",
      "offset": 48142668,
+     "requirements": [
+      "White Trinity"
+     ],
      "room": 22,
      "roomConfidence": "derived"
     },
@@ -561,6 +574,9 @@
      "contentsConfidence": "derived",
      "name": "Traverse Town Geppetto's House Chest",
      "offset": 48142668,
+     "requirements": [
+      "High Jump OR Glide"
+     ],
      "room": 12,
      "roomConfidence": "derived"
     },
@@ -580,6 +596,9 @@
      "contentsConfidence": "source",
      "name": "Traverse Town 1st District Blue Trinity Balcony Chest",
      "offset": 48142676,
+     "requirements": [
+      "Blue Trinity OR Glide"
+     ],
      "room": 0,
      "roomConfidence": "derived"
     },
@@ -590,6 +609,10 @@
      "contentsConfidence": "source",
      "name": "Traverse Town Mystical House Glide Chest",
      "offset": 48142724,
+     "requirements": [
+      "Glide",
+      "Fire Magic"
+     ],
      "room": 8,
      "roomConfidence": "derived"
     },
@@ -600,6 +623,9 @@
      "contentsConfidence": "source",
      "name": "Traverse Town Alleyway Behind Crates Chest",
      "offset": 48142724,
+     "requirements": [
+      "Red Trinity"
+     ],
      "room": 4,
      "roomConfidence": "derived"
     },
@@ -610,6 +636,9 @@
      "contentsConfidence": "source",
      "name": "Traverse Town Item Workshop Left Chest",
      "offset": 48142724,
+     "requirements": [
+      "Green Trinity"
+     ],
      "room": 11,
      "roomConfidence": "derived"
     },
@@ -978,6 +1007,9 @@
      "contentsConfidence": "derived",
      "name": "Wonderland Rabbit Hole Green Trinity Chest",
      "offset": 48142728,
+     "requirements": [
+      "Green Trinity"
+     ],
      "room": 0,
      "roomConfidence": "derived"
     },
@@ -1018,6 +1050,9 @@
      "contentsConfidence": "derived",
      "name": "Wonderland Bizarre Room Green Trinity Chest",
      "offset": 48142732,
+     "requirements": [
+      "Green Trinity"
+     ],
      "room": 1,
      "roomConfidence": "guess"
     },
@@ -1038,6 +1073,9 @@
      "contentsConfidence": "source",
      "name": "Wonderland Queen's Castle Hedge Right Blue Chest",
      "offset": 48142736,
+     "requirements": [
+      "Evidence OR High Jump OR Glide"
+     ],
      "room": 3,
      "roomConfidence": "derived"
     },
@@ -1058,6 +1096,10 @@
      "contentsConfidence": "source",
      "name": "Wonderland Lotus Forest Thunder Plant Chest",
      "offset": 48142736,
+     "requirements": [
+      "Thunder Magic",
+      "Evidence"
+     ],
      "room": 4,
      "roomConfidence": "guess"
     },
@@ -1068,6 +1110,9 @@
      "contentsConfidence": "source",
      "name": "Wonderland Lotus Forest Through the Painting Thunder Plant Chest",
      "offset": 48142740,
+     "requirements": [
+      "Thunder Magic"
+     ],
      "room": 4,
      "roomConfidence": "guess"
     },
@@ -1078,6 +1123,9 @@
      "contentsConfidence": "derived",
      "name": "Wonderland Lotus Forest Glide Chest",
      "offset": 48142740,
+     "requirements": [
+      "Glide OR High Jump"
+     ],
      "room": 4,
      "roomConfidence": "guess"
     },
@@ -1118,6 +1166,10 @@
      "contentsConfidence": "source",
      "name": "Wonderland Tea Party Garden Above Lotus Forest Entrance 2nd Chest",
      "offset": 48142744,
+     "requirements": [
+      "Glide OR High Jump",
+      "Evidence OR Glide"
+     ],
      "room": 4,
      "roomConfidence": "guess"
     },
@@ -1128,6 +1180,10 @@
      "contentsConfidence": "source",
      "name": "Wonderland Tea Party Garden Above Lotus Forest Entrance 1st Chest",
      "offset": 48142744,
+     "requirements": [
+      "Glide OR High Jump",
+      "Evidence OR Glide"
+     ],
      "room": 4,
      "roomConfidence": "guess"
     },
@@ -1138,6 +1194,9 @@
      "contentsConfidence": "derived",
      "name": "Wonderland Tea Party Garden Bear and Clock Puzzle Chest",
      "offset": 48142748,
+     "requirements": [
+      "Evidence OR Glide"
+     ],
      "room": 9,
      "roomConfidence": "derived"
     },
@@ -1148,6 +1207,10 @@
      "contentsConfidence": "derived",
      "name": "Wonderland Tea Party Garden Across From Bizarre Room Entrance Chest",
      "offset": 48142748,
+     "requirements": [
+      "Glide OR High Jumpra",
+      "Evidence OR Glide"
+     ],
      "room": 1,
      "roomConfidence": "guess"
     },
@@ -1158,6 +1221,9 @@
      "contentsConfidence": "derived",
      "name": "Wonderland Lotus Forest Through the Painting White Trinity Chest",
      "offset": 48142748,
+     "requirements": [
+      "White Trinity"
+     ],
      "room": 4,
      "roomConfidence": "guess"
     }
@@ -1389,6 +1455,9 @@
      "contentsConfidence": "source",
      "name": "Deep Jungle Climbing Trees Blue Trinity Chest",
      "offset": 48142764,
+     "requirements": [
+      "Blue Trinity"
+     ],
      "room": 6,
      "roomConfidence": "derived"
     },
@@ -1409,6 +1478,10 @@
      "contentsConfidence": "derived",
      "name": "Deep Jungle Cavern of Hearts White Trinity Chest",
      "offset": 48142768,
+     "requirements": [
+      "White Trinity",
+      "Slides"
+     ],
      "room": 10,
      "roomConfidence": "derived"
     },
@@ -1419,6 +1492,9 @@
      "contentsConfidence": "source",
      "name": "Deep Jungle Camp Blue Trinity Chest",
      "offset": 48142768,
+     "requirements": [
+      "Blue Trinity"
+     ],
      "room": 12,
      "roomConfidence": "guess"
     },
@@ -1439,6 +1515,9 @@
      "contentsConfidence": "source",
      "name": "Deep Jungle Waterfall Cavern Low Chest",
      "offset": 48142772,
+     "requirements": [
+      "Slides"
+     ],
      "room": 9,
      "roomConfidence": "derived"
     },
@@ -1449,6 +1528,9 @@
      "contentsConfidence": "source",
      "name": "Deep Jungle Waterfall Cavern Middle Chest",
      "offset": 48142772,
+     "requirements": [
+      "Slides"
+     ],
      "room": 9,
      "roomConfidence": "derived"
     },
@@ -1459,6 +1541,9 @@
      "contentsConfidence": "source",
      "name": "Deep Jungle Waterfall Cavern High Wall Chest",
      "offset": 48142772,
+     "requirements": [
+      "Slides"
+     ],
      "room": 9,
      "roomConfidence": "derived"
     },
@@ -1469,6 +1554,9 @@
      "contentsConfidence": "source",
      "name": "Deep Jungle Waterfall Cavern High Middle Chest",
      "offset": 48142772,
+     "requirements": [
+      "Slides"
+     ],
      "room": 9,
      "roomConfidence": "derived"
     },
@@ -1796,6 +1884,9 @@
      "contentsConfidence": "derived",
      "name": "100 Acre Wood Bouncing Spot Left Cliff Chest",
      "offset": 48142804,
+     "requirements": [
+      "Page3"
+     ],
      "room": 7,
      "roomConfidence": "derived"
     },
@@ -1806,6 +1897,9 @@
      "contentsConfidence": "derived",
      "name": "100 Acre Wood Bouncing Spot Right Tree Alcove Chest",
      "offset": 48142804,
+     "requirements": [
+      "Page3"
+     ],
      "room": 7,
      "roomConfidence": "derived"
     },
@@ -1816,6 +1910,9 @@
      "contentsConfidence": "derived",
      "name": "100 Acre Wood Bouncing Spot Under Giant Pot Chest",
      "offset": 48142804,
+     "requirements": [
+      "Page3"
+     ],
      "room": 7,
      "roomConfidence": "derived"
     }
@@ -2055,6 +2152,9 @@
      "contentsConfidence": "derived",
      "name": "Agrabah Main Street High Above Palace Gates Entrance Chest",
      "offset": 48142840,
+     "requirements": [
+      "High Jump OR Glide"
+     ],
      "room": 6,
      "roomConfidence": "derived"
     },
@@ -2075,6 +2175,9 @@
      "contentsConfidence": "source",
      "name": "Agrabah Palace Gates High Opposite Palace Chest",
      "offset": 48142840,
+     "requirements": [
+      "High Jump OR Glide"
+     ],
      "room": 6,
      "roomConfidence": "derived"
     },
@@ -2085,6 +2188,9 @@
      "contentsConfidence": "source",
      "name": "Agrabah Palace Gates High Close to Palace Chest",
      "offset": 48142844,
+     "requirements": [
+      "Glide"
+     ],
      "room": 6,
      "roomConfidence": "derived"
     },
@@ -2095,6 +2201,9 @@
      "contentsConfidence": "derived",
      "name": "Agrabah Storage Green Trinity Chest",
      "offset": 48142844,
+     "requirements": [
+      "Green Trinity"
+     ],
      "room": 7,
      "roomConfidence": "derived"
     },
@@ -2125,6 +2234,9 @@
      "contentsConfidence": "source",
      "name": "Agrabah Cave of Wonders Entrance Tall Tower Chest",
      "offset": 48142848,
+     "requirements": [
+      "High Jump OR Glide"
+     ],
      "room": 8,
      "roomConfidence": "derived"
     },
@@ -2285,6 +2397,9 @@
      "contentsConfidence": "source",
      "name": "Agrabah Cave of Wonders Silent Chamber Blue Trinity Chest",
      "offset": 48142864,
+     "requirements": [
+      "Blue Trinity"
+     ],
      "room": 14,
      "roomConfidence": "derived"
     },
@@ -2295,6 +2410,9 @@
      "contentsConfidence": "source",
      "name": "Agrabah Cave of Wonders Hidden Room Right Chest",
      "offset": 48142864,
+     "requirements": [
+      "Yellow Trinity OR High Jump"
+     ],
      "room": 15,
      "roomConfidence": "derived"
     },
@@ -2305,6 +2423,9 @@
      "contentsConfidence": "source",
      "name": "Agrabah Cave of Wonders Hidden Room Left Chest",
      "offset": 48142864,
+     "requirements": [
+      "Yellow Trinity OR High Jump"
+     ],
      "room": 15,
      "roomConfidence": "derived"
     },
@@ -2335,6 +2456,9 @@
      "contentsConfidence": "derived",
      "name": "Agrabah Cave of Wonders Entrance White Trinity Chest",
      "offset": 48142868,
+     "requirements": [
+      "White Trinity"
+     ],
      "room": 8,
      "roomConfidence": "derived"
     }
@@ -3142,6 +3266,9 @@
      "contentsConfidence": "source",
      "name": "Halloween Town Moonlight Hill White Trinity Chest",
      "offset": 48142936,
+     "requirements": [
+      "White Trinity"
+     ],
      "room": 3,
      "roomConfidence": "derived"
     },
@@ -3152,6 +3279,9 @@
      "contentsConfidence": "source",
      "name": "Halloween Town Bridge Under Bridge",
      "offset": 48142940,
+     "requirements": [
+      "Jack-In-The-Box"
+     ],
      "room": 4,
      "roomConfidence": "derived"
     },
@@ -3172,6 +3302,10 @@
      "contentsConfidence": "source",
      "name": "Halloween Town Bridge Right of Gate Chest",
      "offset": 48142940,
+     "requirements": [
+      "High Jump OR Glide",
+      "Jack-In-The-Box"
+     ],
      "room": 4,
      "roomConfidence": "derived"
     },
@@ -3182,6 +3316,9 @@
      "contentsConfidence": "derived",
      "name": "Halloween Town Cemetery Behind Grave Chest",
      "offset": 48142940,
+     "requirements": [
+      "Jack-In-The-Box"
+     ],
      "room": 2,
      "roomConfidence": "guess"
     },
@@ -3192,6 +3329,9 @@
      "contentsConfidence": "source",
      "name": "Halloween Town Cemetery By Cat Shape Chest",
      "offset": 48142944,
+     "requirements": [
+      "Jack-In-The-Box"
+     ],
      "room": 2,
      "roomConfidence": "guess"
     },
@@ -3202,6 +3342,9 @@
      "contentsConfidence": "source",
      "name": "Halloween Town Cemetery Between Graves Chest",
      "offset": 48142944,
+     "requirements": [
+      "Jack-In-The-Box"
+     ],
      "room": 2,
      "roomConfidence": "guess"
     },
@@ -3212,6 +3355,9 @@
      "contentsConfidence": "derived",
      "name": "Halloween Town Oogie's Manor Lower Iron Cage Chest",
      "offset": 48142944,
+     "requirements": [
+      "Jack-In-The-Box"
+     ],
      "room": 6,
      "roomConfidence": "derived"
     },
@@ -3222,6 +3368,9 @@
      "contentsConfidence": "source",
      "name": "Halloween Town Oogie's Manor Upper Iron Cage Chest",
      "offset": 48142944,
+     "requirements": [
+      "Jack-In-The-Box"
+     ],
      "room": 6,
      "roomConfidence": "derived"
     },
@@ -3232,6 +3381,9 @@
      "contentsConfidence": "source",
      "name": "Halloween Town Oogie's Manor Hollow Chest",
      "offset": 48142948,
+     "requirements": [
+      "Jack-In-The-Box"
+     ],
      "room": 6,
      "roomConfidence": "derived"
     },
@@ -3242,6 +3394,10 @@
      "contentsConfidence": "source",
      "name": "Halloween Town Oogie's Manor Grounds Red Trinity Chest",
      "offset": 48142948,
+     "requirements": [
+      "Red Trinity",
+      "Jack-In-The-Box"
+     ],
      "room": 6,
      "roomConfidence": "derived"
     },
@@ -3252,6 +3408,9 @@
      "contentsConfidence": "source",
      "name": "Halloween Town Guillotine Square High Tower Chest",
      "offset": 48142948,
+     "requirements": [
+      "High Jump OR Glide"
+     ],
      "room": 0,
      "roomConfidence": "derived"
     },
@@ -3262,6 +3421,9 @@
      "contentsConfidence": "source",
      "name": "Halloween Town Guillotine Square Pumpkin Structure Left Chest",
      "offset": 48142948,
+     "requirements": [
+      "Glide"
+     ],
      "room": 0,
      "roomConfidence": "derived"
     },
@@ -3272,6 +3434,9 @@
      "contentsConfidence": "source",
      "name": "Halloween Town Oogie's Manor Entrance Steps Chest",
      "offset": 48142952,
+     "requirements": [
+      "Jack-In-The-Box"
+     ],
      "room": 6,
      "roomConfidence": "derived"
     },
@@ -3282,6 +3447,9 @@
      "contentsConfidence": "source",
      "name": "Halloween Town Oogie's Manor Inside Entrance Chest",
      "offset": 48142952,
+     "requirements": [
+      "Jack-In-The-Box"
+     ],
      "room": 6,
      "roomConfidence": "derived"
     },
@@ -3292,6 +3460,9 @@
      "contentsConfidence": "source",
      "name": "Halloween Town Bridge Left of Gate Chest",
      "offset": 48142964,
+     "requirements": [
+      "Jack-In-The-Box"
+     ],
      "room": 4,
      "roomConfidence": "derived"
     },
@@ -3302,6 +3473,9 @@
      "contentsConfidence": "source",
      "name": "Halloween Town Cemetery By Striped Grave Chest",
      "offset": 48142964,
+     "requirements": [
+      "Jack-In-The-Box"
+     ],
      "room": 2,
      "roomConfidence": "guess"
     },
@@ -3322,6 +3496,9 @@
      "contentsConfidence": "source",
      "name": "Halloween Town Guillotine Square Pumpkin Structure Right Chest",
      "offset": 48142964,
+     "requirements": [
+      "Glide"
+     ],
      "room": 0,
      "roomConfidence": "derived"
     }
@@ -3559,6 +3736,9 @@
      "contentsConfidence": "source",
      "name": "Olympus Coliseum Coliseum Gates Right Blue Trinity Chest",
      "offset": 48142968,
+     "requirements": [
+      "Blue Trinity"
+     ],
      "room": 0,
      "roomConfidence": "derived"
     },
@@ -3569,6 +3749,9 @@
      "contentsConfidence": "derived",
      "name": "Olympus Coliseum Coliseum Gates Left Blue Trinity Chest",
      "offset": 48142968,
+     "requirements": [
+      "Blue Trinity"
+     ],
      "room": 0,
      "roomConfidence": "derived"
     },
@@ -3579,6 +3762,9 @@
      "contentsConfidence": "derived",
      "name": "Olympus Coliseum Coliseum Gates White Trinity Chest",
      "offset": 48142972,
+     "requirements": [
+      "White Trinity"
+     ],
      "room": 0,
      "roomConfidence": "derived"
     },
@@ -3589,6 +3775,9 @@
      "contentsConfidence": "source",
      "name": "Olympus Coliseum Coliseum Gates Blizzara Chest",
      "offset": 48142972,
+     "requirements": [
+      "Blizzara Magic"
+     ],
      "room": 0,
      "roomConfidence": "derived"
     },
@@ -3599,6 +3788,9 @@
      "contentsConfidence": "derived",
      "name": "Olympus Coliseum Coliseum Gates Blizzaga Chest",
      "offset": 48142972,
+     "requirements": [
+      "Blizzaga Magic"
+     ],
      "room": 0,
      "roomConfidence": "derived"
     },
@@ -3730,6 +3922,9 @@
      "contentsConfidence": "source",
      "name": "Monstro Chamber 6 Other Platform Chest",
      "offset": 48142876,
+     "requirements": [
+      "High Jump OR Glide"
+     ],
      "room": 10,
      "roomConfidence": "derived"
     },
@@ -3750,6 +3945,9 @@
      "contentsConfidence": "derived",
      "name": "Monstro Chamber 6 Raised Area Near Chamber 1 Entrance Chest",
      "offset": 48142880,
+     "requirements": [
+      "High Jump OR Glide"
+     ],
      "room": 5,
      "roomConfidence": "derived"
     },
@@ -3780,6 +3978,9 @@
      "contentsConfidence": "source",
      "name": "Monstro Mouth High Platform Boat Side Chest",
      "offset": 48142984,
+     "requirements": [
+      "High Jump OR Glide"
+     ],
      "room": 0,
      "roomConfidence": "guess"
     },
@@ -3790,6 +3991,9 @@
      "contentsConfidence": "source",
      "name": "Monstro Mouth High Platform Across from Boat Chest",
      "offset": 48142984,
+     "requirements": [
+      "High Jump OR Glide"
+     ],
      "room": 0,
      "roomConfidence": "guess"
     },
@@ -3810,6 +4014,10 @@
      "contentsConfidence": "derived",
      "name": "Monstro Mouth Green Trinity Top of Boat Chest",
      "offset": 48142984,
+     "requirements": [
+      "High Jump OR Glide",
+      "Green Trinity"
+     ],
      "room": 0,
      "roomConfidence": "guess"
     },
@@ -3890,6 +4098,9 @@
      "contentsConfidence": "derived",
      "name": "Monstro Mouth High Platform Near Teeth Chest",
      "offset": 48143008,
+     "requirements": [
+      "High Jump OR Glide"
+     ],
      "room": 0,
      "roomConfidence": "guess"
     },
@@ -3930,6 +4141,9 @@
      "contentsConfidence": "derived",
      "name": "Monstro Chamber 6 White Trinity Chest",
      "offset": 48143144,
+     "requirements": [
+      "White Trinity"
+     ],
      "room": 10,
      "roomConfidence": "derived"
     }
@@ -4116,6 +4330,11 @@
      "contentsConfidence": "source",
      "name": "Neverland Pirate Ship Deck White Trinity Chest",
      "offset": 48143012,
+     "requirements": [
+      "White Trinity",
+      "Green Trinity",
+      "Glide"
+     ],
      "room": 8,
      "roomConfidence": "derived"
     },
@@ -4126,6 +4345,10 @@
      "contentsConfidence": "derived",
      "name": "Neverland Pirate Ship Crows Nest Chest",
      "offset": 48143012,
+     "requirements": [
+      "Green Trinity",
+      "Glide"
+     ],
      "room": 8,
      "roomConfidence": "derived"
     },
@@ -4136,6 +4359,9 @@
      "contentsConfidence": "source",
      "name": "Neverland Hold Yellow Trinity Right Blue Chest",
      "offset": 48143012,
+     "requirements": [
+      "Yellow Trinity"
+     ],
      "room": 0,
      "roomConfidence": "guess"
     },
@@ -4146,6 +4372,9 @@
      "contentsConfidence": "derived",
      "name": "Neverland Hold Yellow Trinity Left Blue Chest",
      "offset": 48143016,
+     "requirements": [
+      "Yellow Trinity"
+     ],
      "room": 0,
      "roomConfidence": "guess"
     },
@@ -4166,6 +4395,9 @@
      "contentsConfidence": "derived",
      "name": "Neverland Cabin Chest",
      "offset": 48143016,
+     "requirements": [
+      "Green Trinity"
+     ],
      "room": 5,
      "roomConfidence": "derived"
     },
@@ -4176,6 +4408,10 @@
      "contentsConfidence": "source",
      "name": "Neverland Hold Flight 1st Chest",
      "offset": 48143016,
+     "requirements": [
+      "Glide",
+      "Green Trinity"
+     ],
      "room": 0,
      "roomConfidence": "guess"
     },
@@ -4186,6 +4422,9 @@
      "contentsConfidence": "source",
      "name": "Neverland Clock Tower Chest",
      "offset": 48143036,
+     "requirements": [
+      "Green Trinity"
+     ],
      "room": 9,
      "roomConfidence": "derived"
     },
@@ -4196,6 +4435,10 @@
      "contentsConfidence": "source",
      "name": "Neverland Hold Flight 2nd Chest",
      "offset": 48143040,
+     "requirements": [
+      "Glide",
+      "Green Trinity"
+     ],
      "room": 0,
      "roomConfidence": "guess"
     },
@@ -4206,6 +4449,9 @@
      "contentsConfidence": "source",
      "name": "Neverland Hold Yellow Trinity Green Chest",
      "offset": 48143040,
+     "requirements": [
+      "Yellow Trinity"
+     ],
      "room": 0,
      "roomConfidence": "guess"
     },
@@ -4216,6 +4462,9 @@
      "contentsConfidence": "source",
      "name": "Neverland Captain's Cabin Chest",
      "offset": 48143040,
+     "requirements": [
+      "Green Trinity"
+     ],
      "room": 6,
      "roomConfidence": "derived"
     },
@@ -4433,6 +4682,10 @@
      "contentsConfidence": "derived",
      "name": "Hollow Bastion Rising Falls Under Water 2nd Chest",
      "offset": 48143044,
+     "requirements": [
+      "HB1",
+      "HB2"
+     ],
      "room": 0,
      "roomConfidence": "derived"
     },
@@ -4443,6 +4696,9 @@
      "contentsConfidence": "source",
      "name": "Hollow Bastion Rising Falls Floating Platform Near Save Chest",
      "offset": 48143044,
+     "requirements": [
+      "Blizzard Magic"
+     ],
      "room": 0,
      "roomConfidence": "derived"
     },
@@ -4453,6 +4709,9 @@
      "contentsConfidence": "derived",
      "name": "Hollow Bastion Rising Falls Floating Platform Near Bubble Chest",
      "offset": 48143044,
+     "requirements": [
+      "Blizzard Magic"
+     ],
      "room": 0,
      "roomConfidence": "derived"
     },
@@ -4473,6 +4732,10 @@
      "contentsConfidence": "source",
      "name": "Hollow Bastion Castle Gates Gravity Chest",
      "offset": 48143048,
+     "requirements": [
+      "Dumbo OR HB1",
+      "Gravity Magic"
+     ],
      "room": 1,
      "roomConfidence": "derived"
     },
@@ -4483,6 +4746,9 @@
      "contentsConfidence": "derived",
      "name": "Hollow Bastion Castle Gates Freestanding Pillar Chest",
      "offset": 48143048,
+     "requirements": [
+      "Dumbo OR HB1"
+     ],
      "room": 1,
      "roomConfidence": "derived"
     },
@@ -4493,6 +4759,9 @@
      "contentsConfidence": "source",
      "name": "Hollow Bastion Castle Gates High Pillar Chest",
      "offset": 48143048,
+     "requirements": [
+      "Dumbo OR HB1"
+     ],
      "room": 1,
      "roomConfidence": "derived"
     },
@@ -4503,6 +4772,9 @@
      "contentsConfidence": "source",
      "name": "Hollow Bastion Great Crest Lower Chest",
      "offset": 48143052,
+     "requirements": [
+      "HB1"
+     ],
      "room": 2,
      "roomConfidence": "derived"
     },
@@ -4513,6 +4785,9 @@
      "contentsConfidence": "source",
      "name": "Hollow Bastion Great Crest After Battle Platform Chest",
      "offset": 48143052,
+     "requirements": [
+      "HB1"
+     ],
      "room": 2,
      "roomConfidence": "derived"
     },
@@ -4523,6 +4798,10 @@
      "contentsConfidence": "source",
      "name": "Hollow Bastion High Tower 2nd Gravity Chest",
      "offset": 48143052,
+     "requirements": [
+      "HB1",
+      "Gravity Magic"
+     ],
      "room": 3,
      "roomConfidence": "derived"
     },
@@ -4533,6 +4812,10 @@
      "contentsConfidence": "derived",
      "name": "Hollow Bastion High Tower 1st Gravity Chest",
      "offset": 48143052,
+     "requirements": [
+      "HB1",
+      "Gravity Magic"
+     ],
      "room": 3,
      "roomConfidence": "derived"
     },
@@ -4543,6 +4826,9 @@
      "contentsConfidence": "source",
      "name": "Hollow Bastion High Tower Above Sliding Blocks Chest",
      "offset": 48143056,
+     "requirements": [
+      "HB1"
+     ],
      "room": 3,
      "roomConfidence": "derived"
     },
@@ -4553,6 +4839,9 @@
      "contentsConfidence": "derived",
      "name": "Hollow Bastion Entrance Hall Left of Emblem Door Chest",
      "offset": 48143056,
+     "requirements": [
+      "Dumbo"
+     ],
      "room": 4,
      "roomConfidence": "derived"
     },
@@ -4563,6 +4852,9 @@
      "contentsConfidence": "source",
      "name": "Hollow Bastion Library Top of Bookshelf Chest",
      "offset": 48143056,
+     "requirements": [
+      "Khama"
+     ],
      "room": 5,
      "roomConfidence": "derived"
     },
@@ -4609,6 +4901,11 @@
      "contentsConfidence": "derived",
      "name": "Hollow Bastion Lift Stop Library Node After High Tower Switch Gravity Chest",
      "offset": 48143060,
+     "requirements": [
+      "HB1",
+      "Khama",
+      "Gravity Magic"
+     ],
      "room": 6,
      "roomConfidence": "derived"
     },
@@ -4619,6 +4916,11 @@
      "contentsConfidence": "source",
      "name": "Hollow Bastion Lift Stop Library Node Gravity Chest",
      "offset": 48143064,
+     "requirements": [
+      "Dumbo OR HB1",
+      "Khama",
+      "Gravity Magic"
+     ],
      "room": 6,
      "roomConfidence": "derived"
     },
@@ -4629,6 +4931,11 @@
      "contentsConfidence": "derived",
      "name": "Hollow Bastion Lift Stop Under High Tower Sliding Blocks Chest",
      "offset": 48143064,
+     "requirements": [
+      "HB1",
+      "Khama",
+      "Gravity Magic"
+     ],
      "room": 6,
      "roomConfidence": "derived"
     },
@@ -4639,6 +4946,11 @@
      "contentsConfidence": "source",
      "name": "Hollow Bastion Lift Stop Outside Library Gravity Chest",
      "offset": 48143064,
+     "requirements": [
+      "Dumbo OR HB1",
+      "Khama",
+      "Gravity Magic"
+     ],
      "room": 6,
      "roomConfidence": "derived"
     },
@@ -4649,6 +4961,9 @@
      "contentsConfidence": "source",
      "name": "Hollow Bastion Lift Stop Heartless Sigil Door Gravity Chest",
      "offset": 48143064,
+     "requirements": [
+      "Dumbo OR HB1"
+     ],
      "room": 6,
      "roomConfidence": "derived"
     },
@@ -4699,6 +5014,10 @@
      "contentsConfidence": "derived",
      "name": "Hollow Bastion Waterway Blizzard on Bubble Chest",
      "offset": 48143072,
+     "requirements": [
+      "High Jump",
+      "Blizzard Magic"
+     ],
      "room": 8,
      "roomConfidence": "guess"
     },
@@ -4739,6 +5058,10 @@
      "contentsConfidence": "derived",
      "name": "Hollow Bastion Grand Hall Steps Right Side Chest",
      "offset": 48143080,
+     "requirements": [
+      "HB1",
+      "HB2"
+     ],
      "room": 14,
      "roomConfidence": "derived"
     },
@@ -4749,6 +5072,10 @@
      "contentsConfidence": "derived",
      "name": "Hollow Bastion Grand Hall Oblivion Chest",
      "offset": 48143084,
+     "requirements": [
+      "HB1",
+      "HB2"
+     ],
      "room": 14,
      "roomConfidence": "derived"
     },
@@ -4759,6 +5086,10 @@
      "contentsConfidence": "source",
      "name": "Hollow Bastion Grand Hall Left of Gate Chest",
      "offset": 48143084,
+     "requirements": [
+      "HB1",
+      "HB2"
+     ],
      "room": 14,
      "roomConfidence": "derived"
     },
@@ -4778,6 +5109,9 @@
      "contentsConfidence": "source",
      "name": "Hollow Bastion Rising Falls White Trinity Chest",
      "offset": 48143084,
+     "requirements": [
+      "White Trinity"
+     ],
      "room": 0,
      "roomConfidence": "derived"
     },
@@ -5109,6 +5443,9 @@
      "contentsConfidence": "derived",
      "name": "End of the World Final Dimension 1st Chest",
      "offset": 48143088,
+     "requirements": [
+      "EotW"
+     ],
      "room": 1,
      "roomConfidence": "guess"
     },
@@ -5146,6 +5483,9 @@
      "contentsConfidence": "derived",
      "name": "End of the World Final Dimension 5th Chest",
      "offset": 48143092,
+     "requirements": [
+      "EotW"
+     ],
      "room": 1,
      "roomConfidence": "guess"
     },
@@ -5156,6 +5496,9 @@
      "contentsConfidence": "derived",
      "name": "End of the World Final Dimension 6th Chest",
      "offset": 48143092,
+     "requirements": [
+      "EotW"
+     ],
      "room": 1,
      "roomConfidence": "guess"
     },
@@ -5175,6 +5518,9 @@
      "contentsConfidence": "derived",
      "name": "End of the World Final Dimension 9th Chest",
      "offset": 48143092,
+     "requirements": [
+      "EotW"
+     ],
      "room": 1,
      "roomConfidence": "guess"
     },
@@ -5203,6 +5549,10 @@
      "contentsConfidence": "source",
      "name": "End of the World Giant Crevasse 3rd Chest",
      "offset": 48143096,
+     "requirements": [
+      "EotW",
+      "Glide"
+     ],
      "room": 14,
      "roomConfidence": "derived"
     },
@@ -5213,6 +5563,9 @@
      "contentsConfidence": "derived",
      "name": "End of the World Giant Crevasse 5th Chest",
      "offset": 48143096,
+     "requirements": [
+      "EotW"
+     ],
      "room": 14,
      "roomConfidence": "derived"
     },
@@ -5223,6 +5576,9 @@
      "contentsConfidence": "source",
      "name": "End of the World Giant Crevasse 1st Chest",
      "offset": 48143100,
+     "requirements": [
+      "EotW"
+     ],
      "room": 14,
      "roomConfidence": "derived"
     },
@@ -5233,6 +5589,10 @@
      "contentsConfidence": "derived",
      "name": "End of the World Giant Crevasse 4th Chest",
      "offset": 48143100,
+     "requirements": [
+      "EotW",
+      "Glide"
+     ],
      "room": 14,
      "roomConfidence": "derived"
     },
@@ -5243,6 +5603,9 @@
      "contentsConfidence": "source",
      "name": "End of the World Giant Crevasse 2nd Chest",
      "offset": 48143100,
+     "requirements": [
+      "EotW"
+     ],
      "room": 14,
      "roomConfidence": "derived"
     },
@@ -5253,6 +5616,9 @@
      "contentsConfidence": "derived",
      "name": "End of the World World Terminus Traverse Town Chest",
      "offset": 48143100,
+     "requirements": [
+      "EotW"
+     ],
      "room": 16,
      "roomConfidence": "derived"
     },
@@ -5263,6 +5629,9 @@
      "contentsConfidence": "derived",
      "name": "End of the World World Terminus Wonderland Chest",
      "offset": 48143104,
+     "requirements": [
+      "EotW"
+     ],
      "room": 17,
      "roomConfidence": "derived"
     },
@@ -5273,6 +5642,9 @@
      "contentsConfidence": "derived",
      "name": "End of the World World Terminus Olympus Coliseum Chest",
      "offset": 48143104,
+     "requirements": [
+      "EotW"
+     ],
      "room": 18,
      "roomConfidence": "derived"
     },
@@ -5283,6 +5655,9 @@
      "contentsConfidence": "derived",
      "name": "End of the World World Terminus Deep Jungle Chest",
      "offset": 48143104,
+     "requirements": [
+      "EotW"
+     ],
      "room": 19,
      "roomConfidence": "derived"
     },
@@ -5293,6 +5668,9 @@
      "contentsConfidence": "derived",
      "name": "End of the World World Terminus Agrabah Chest",
      "offset": 48143104,
+     "requirements": [
+      "EotW"
+     ],
      "room": 20,
      "roomConfidence": "derived"
     },
@@ -5312,6 +5690,9 @@
      "contentsConfidence": "derived",
      "name": "End of the World World Terminus Halloween Town Chest",
      "offset": 48143108,
+     "requirements": [
+      "EotW"
+     ],
      "room": 22,
      "roomConfidence": "derived"
     },
@@ -5322,6 +5703,9 @@
      "contentsConfidence": "derived",
      "name": "End of the World World Terminus Neverland Chest",
      "offset": 48143108,
+     "requirements": [
+      "EotW"
+     ],
      "room": 23,
      "roomConfidence": "derived"
     },
@@ -5332,6 +5716,9 @@
      "contentsConfidence": "source",
      "name": "End of the World World Terminus 100 Acre Wood Chest",
      "offset": 48143108,
+     "requirements": [
+      "EotW"
+     ],
      "room": 24,
      "roomConfidence": "derived"
     },
@@ -5342,6 +5729,11 @@
      "contentsConfidence": "derived",
      "name": "End of the World World Terminus Hollow Bastion Chest",
      "offset": 48143112,
+     "requirements": [
+      "HB1",
+      "HB2",
+      "EotW"
+     ],
      "room": 25,
      "roomConfidence": "derived"
     },
@@ -5352,6 +5744,11 @@
      "contentsConfidence": "source",
      "name": "End of the World Final Rest Chest",
      "offset": 48143112,
+     "requirements": [
+      "HB1",
+      "HB2",
+      "EotW"
+     ],
      "room": 29,
      "roomConfidence": "derived"
     }

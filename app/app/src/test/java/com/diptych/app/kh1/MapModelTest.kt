@@ -19,6 +19,10 @@ class MapModelTest {
         assertEquals(3, v.chestsOpened); assertEquals(39, v.chestsTotal)
         assertEquals(5, v.roomChests.size)
         assertEquals(3, v.roomChests.count { it.opened == true })
+        assertTrue(v.worlds.first { it.current }.trinitiesTotal >= 0)
+        assertTrue(data.worlds.flatMap { it.chests }.any { it.isTrinity })
+        assertEquals(false, v.isGummi)
+        assertTrue(buildMapView(data, state(15, 6, TestData.partyRegions()).copy(inGummi = true)).isGummi)
         assertEquals(3, v.party.size)
         assertTrue(v.edges.isNotEmpty())
     }

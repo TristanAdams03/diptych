@@ -87,7 +87,7 @@ async def test_no_save_command_and_state():
         await ws.send(json.dumps({"type": "subscribe", "topics": ["spike"], "rateHz": 5}))
         s = (await collect_states(ws, 0.5))[0]
         assert s["saveLoaded"] is False
-        for k in ("ap", "apMax", "rads", "weight", "carryMax", "level", "h2o", "fod", "slp"):
+        for k in ("ap", "apMax", "rads", "weight", "carryMax", "level", "h2o", "fod", "slp", "activeQuest", "snapUs"):
             assert s[k] is None
 
 
@@ -159,9 +159,23 @@ async def test_inventory_and_equip_item():
         inv = await rpc(ws, {"type": "command", "id": "i1", "name": "spike.inventory", "args": {}})
         assert inv["ok"] is True and inv["data"]["caps"] == 482
         assert len(inv["data"]["weapons"]) == 3 and len(inv["data"]["aid"]) == 3
+        assert len(inv["data"]["armor"]) == 2 and len(inv["data"]["ammo"]) == 2 and len(inv["data"]["misc"]) == 2
         sw = await rpc(ws, {"type": "command", "id": "i2", "name": "spike.equipItem", "args": {"formId": "00004347"}})
         assert sw["ok"] is True and sw["data"]["name"] == "10mm Pistol" and sw["data"]["kind"] == "weapon"
+        arm = await rpc(ws, {"type": "command", "id": "i2b", "name": "spike.equipItem", "args": {"formId": "0001CB5D"}})
+        assert arm["ok"] is True and arm["data"]["kind"] == "armor" and arm["data"]["equipped"] is False
         aid = await rpc(ws, {"type": "command", "id": "i3", "name": "spike.equipItem", "args": {"formId": "00015169"}})
         assert aid["ok"] is True and aid["data"]["name"] == "Stimpak" and aid["data"]["kind"] == "aid"
         miss = await rpc(ws, {"type": "command", "id": "i4", "name": "spike.equipItem", "args": {"formId": "DEADBEEF"}})
         assert miss["ok"] is False and miss["error"] == "item not in inventory"
+
+
+async def test_character_quests_and_action():
+    server, url = await start()
+    async with server, connect(url) as ws:
+        ch = await rpc(ws, {"type": "command", "id": "q1", "name": "spike.character", "args": {}})
+        assert ch["ok"] is True and len(ch["data"]["special"]) == 7 and len(ch["data"]["skills"]) == 13
+        qu = await rpc(ws, {"type": "command", "id": "q2", "name": "spike.quests", "args": {}})
+        assert qu["ok"] is True and qu["data"]["activeQuestId"] == "00014E86" and len(qu["data"]["quests"]) == 3
+        ac = await rpc(ws, {"type": "command", "id": "q3", "name": "spike.action", "args": {"action": "quicksave"}})
+        assert ac["ok"] is True and ac["data"]["action"] == "quicksave"

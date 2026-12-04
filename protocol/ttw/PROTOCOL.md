@@ -9,7 +9,7 @@ Example frames for each message are in `fixtures/`.
 | S->C | `welcome` | `plugin:"0.0.1-spike"`, `protocol:0`, `game:string`, `xnvse:string`, `ttw:bool`, `features:["spike"]` | welcome.json |
 | C->S | `subscribe` | `topics:["spike"]`, `rateHz:int 1..10` | subscribe.json |
 | S->C | `state` | `topic:"spike"`, `data:{...}` (below) | state_spike.json |
-| C->S | `command` | `id:string`, `name:"spike.equipFirstWeapon"\|"spike.dumpWorld"\|"spike.inventory"\|"spike.equipItem"`, `args:{...}` | command_equip.json |
+| C->S | `command` | `id:string`, `name:"spike.equipFirstWeapon"\|"spike.dumpWorld"\|"spike.inventory"\|"spike.equipItem"\|"spike.character"\|"spike.quests"\|"spike.action"`, `args:{...}` | command_equip.json |
 | S->C | `result` | `id:string`, `ok:bool`, `error:string\|null`, `data:object\|null` | result_ok.json, result_no_save.json |
 | C->S | `ping` | `t:int` | ping.json |
 | S->C | `pong` | `t:int` | pong.json |
@@ -17,10 +17,10 @@ Example frames for each message are in `fixtures/`.
 
 ## state `spike` data
 
-`frame:int`, `ms:int`, `saveLoaded:bool`, `hp:float|null`, `hpMax:float|null`, `ap:float|null`, `apMax:float|null`,
+`frame:int`, `ms:int`, `snapUs:int|null`, `saveLoaded:bool`, `hp:float|null`, `hpMax:float|null`, `ap:float|null`, `apMax:float|null`,
 `rads:float|null`, `weight:float|null`, `carryMax:float|null`, `level:int|null`, `hardcore:bool|null`,
 `h2o:float|null`, `fod:float|null`, `slp:float|null`, `dt:float|null`, `dr:float|null`, `karma:int|null`,
-`xp:int|null`, `caps:int|null`, `equippedWeapon:string|null`, `gameTime:string|null`,
+`xp:int|null`, `caps:int|null`, `equippedWeapon:string|null`, `activeQuest:string|null`, `gameTime:string|null`,
 `limbs:{head,torso,lArm,rArm,lLeg,rLeg}|null` (each int 0..100),
 `bInDCWasteland:int|null`, `bInNVWasteland:int|null`,
 `worldspace:string|null`, `cell:string|null`, `interior:bool|null`, `colors:{hudMain,hudAlt,terminal,pipboy,menu}|null`
@@ -30,8 +30,11 @@ where each color is `[r,g,b]`. (`h2o`, `fod`, `slp` are non-null only when `hard
 
 - `spike.equipFirstWeapon` ok -> `data:{formId:"XXXXXXXX", name:string}`
 - `spike.dumpWorld` ok -> `data:{worldspace:string|null, parentWorldspace:string|null, cell:string|null, interior:bool, pos:[x,y,z]}`
-- `spike.inventory` ok -> `data:{weapons:[{formId,name,equipped,count}], aid:[{formId,name,count}], caps:int}`
-- `spike.equipItem` (`args:{formId:"XXXXXXXX"}`) ok -> `data:{formId:"XXXXXXXX", name:string, kind:"weapon"|"aid"}`
+- `spike.inventory` ok -> `data:{weapons:[{formId,name,equipped,count}], armor:[{formId,name,equipped,count,dt}], aid:[{formId,name,count}], ammo:[{formId,name,count}], misc:[{formId,name,count}], caps:int}`
+- `spike.equipItem` (`args:{formId:"XXXXXXXX"}`) ok -> `data:{formId:"XXXXXXXX", name:string, kind:"weapon"|"armor"|"aid", equipped?:bool}` (worn armor toggles unequip)
+- `spike.character` ok -> `data:{special:[{name,val,base}], skills:[{name,val,base}], perks:[{name,rank,trait}]}`
+- `spike.quests` ok -> `data:{activeQuestId:string|null, quests:[{formId,name,active,completed,stage,objectives:[{id,text,completed}]}]}`
+- `spike.action` (`args:{action:"quicksave"}`) ok -> `data:{action:string}`
 - Every failed `result` has `ok:false`, `error:<string below>`, `data:null`.
 
 ## Error strings

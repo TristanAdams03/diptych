@@ -62,9 +62,13 @@ data class TtwUi(
     val rttMs: Long? = null,
     val lastResult: String? = null,
     val inventory: TtwInventory? = null,
+    val character: TtwCharacter? = null,
+    val quests: TtwQuestLog? = null,
     val worldDump: TtwWorldDump? = null,
     val actionNote: String? = null,
     val inventorySupported: Boolean = true,
+    val characterSupported: Boolean = true,
+    val questsSupported: Boolean = true,
 )
 
 /**
@@ -153,10 +157,23 @@ class TtwClient(
     /** Asks for the player's worldspace, cell and position; the answer lands in [TtwUi.lastResult] and [TtwUi.worldDump]. */
     fun dumpWorld(): String? = command(CMD_DUMP_WORLD)
 
-    /** Fetches carried weapons, aid items, and caps; lands in [TtwUi.inventory]. */
+    /** Fetches carried weapons, apparel, aid, ammo, misc, and caps; lands in [TtwUi.inventory]. */
     fun fetchInventory(): String? = command(CMD_INVENTORY)
 
-    /** Equips a weapon or consumes an aid item by FormID (`XXXXXXXX`); the plugin validates ownership first. */
+    /** Fetches S.P.E.C.I.A.L., skills, and perks; lands in [TtwUi.character]. */
+    fun fetchCharacter(): String? = command(CMD_CHARACTER)
+
+    /** Fetches live quests & displayed/completed objectives; lands in [TtwUi.quests]. */
+    fun fetchQuests(): String? = command(CMD_QUESTS)
+
+    /** Triggers a named quick action (`quicksave`). */
+    fun runAction(action: String): String? =
+        command(CMD_ACTION, buildJsonObject { put("action", action) })
+
+    /** Triggers a quick save on the current character when gameplay is unblocked. */
+    fun quickSave(): String? = runAction("quicksave")
+
+    /** Equips/unequips a weapon or armor, or consumes an aid item by FormID (`XXXXXXXX`). */
     fun equipItem(formId: String): String? =
         command(CMD_EQUIP_ITEM, buildJsonObject { put("formId", formId) })
 
@@ -216,7 +233,13 @@ class TtwClient(
                 activeSocket.value = null
             }
             updateUiWithLoop(LoopStatus.SocketDead) {
-                it.copy(connected = false, fps = null, inventorySupported = true)
+                it.copy(
+                    connected = false,
+                    fps = null,
+                    inventorySupported = true,
+                    characterSupported = true,
+                    questsSupported = true,
+                )
             }
             pendingCmds.clear()
             autoFetchedForSave = false
@@ -253,12 +276,14 @@ class TtwClient(
                     return
                 }
                 stall.onState(now)
-                val f = fps.onFrame(m.data.frame, now)
+                val f = fps.onFrame(m.data.frame, now)?.let { kotlin.math.round(it * 10.0) / 10.0 }
                 updateUiWithLoop(stall.status(now)) {
                     it.copy(
                         state = m.data,
                         fps = f ?: it.fps,
                         inventory = if (!m.data.saveLoaded) null else it.inventory,
+                        character = if (!m.data.saveLoaded) null else it.character,
+                        quests = if (!m.data.saveLoaded) null else it.quests,
                         worldDump = if (!m.data.saveLoaded) null else it.worldDump,
                     )
                 }
@@ -311,14 +336,33 @@ class TtwClient(
 
     private fun handleResult(cmdName: String?, m: TtwMsg.Result, line: String) {
         var refreshInv = false
+        val isBgFetch = cmdName == CMD_INVENTORY || cmdName == CMD_CHARACTER || cmdName == CMD_QUESTS
         _ui.update { cur ->
-            var next = if (cmdName == CMD_INVENTORY) cur else cur.copy(lastResult = line)
+            var next = if (isBgFetch) cur else cur.copy(lastResult = line)
             when (cmdName) {
                 CMD_INVENTORY -> {
                     if (m.ok) {
                         parseTtwInventory(m.data)?.let { inv -> next = next.copy(inventory = inv, inventorySupported = true) }
                     } else if (m.error == "unknown command") {
                         next = next.copy(inventorySupported = false)
+                    } else {
+                        next = next.copy(actionNote = friendlyTtwError(m.error))
+                    }
+                }
+                CMD_CHARACTER -> {
+                    if (m.ok) {
+                        parseTtwCharacter(m.data)?.let { ch -> next = next.copy(character = ch, characterSupported = true) }
+                    } else if (m.error == "unknown command") {
+                        next = next.copy(characterSupported = false)
+                    } else {
+                        next = next.copy(actionNote = friendlyTtwError(m.error))
+                    }
+                }
+                CMD_QUESTS -> {
+                    if (m.ok) {
+                        parseTtwQuestLog(m.data)?.let { q -> next = next.copy(quests = q, questsSupported = true) }
+                    } else if (m.error == "unknown command") {
+                        next = next.copy(questsSupported = false)
                     } else {
                         next = next.copy(actionNote = friendlyTtwError(m.error))
                     }
@@ -330,11 +374,24 @@ class TtwClient(
                         next = next.copy(actionNote = friendlyTtwError(m.error))
                     }
                 }
+                CMD_ACTION -> {
+                    if (m.ok) {
+                        val act = m.data?.get("action")?.jsonPrimitive?.contentOrNull
+                        next = next.copy(actionNote = if (act == "quicksave") "Quick saved" else "Action done")
+                    } else {
+                        next = next.copy(actionNote = friendlyTtwError(m.error))
+                    }
+                }
                 CMD_EQUIP, CMD_EQUIP_ITEM -> {
                     if (m.ok) {
                         val itemName = m.data?.get("name")?.jsonPrimitive?.contentOrNull ?: "item"
                         val kind = m.data?.get("kind")?.jsonPrimitive?.contentOrNull
-                        val verb = if (kind == "aid") "Used" else "Equipped"
+                        val eqBool = m.data?.get("equipped")?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull()
+                        val verb = when {
+                            kind == "aid" -> "Used"
+                            eqBool == false -> "Unequipped"
+                            else -> "Equipped"
+                        }
                         next = next.copy(actionNote = "$verb $itemName")
                         refreshInv = cur.inventorySupported
                     } else {

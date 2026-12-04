@@ -20,7 +20,11 @@ data class Chest(
     val bit: Int? = null,
     val atLeast: Int? = null,
     val contents: String? = null,
-)
+    val requirements: List<String> = emptyList(),
+) {
+    val isTrinity: Boolean
+        get() = name.contains("Trinity", ignoreCase = true) || requirements.any { it.contains("Trinity", ignoreCase = true) }
+}
 
 @Serializable
 data class StoryStep(

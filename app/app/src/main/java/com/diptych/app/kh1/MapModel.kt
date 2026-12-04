@@ -18,6 +18,8 @@ data class RoomChest(
     val name: String,
     val contents: String?,
     val opened: Boolean?,
+    val requirements: List<String> = emptyList(),
+    val isTrinity: Boolean = false,
 )
 
 data class WorldSummary(
@@ -27,6 +29,8 @@ data class WorldSummary(
     val chestsTotal: Int,
     val chestsOpened: Int? = null,
     val current: Boolean = false,
+    val trinitiesTotal: Int = 0,
+    val trinitiesOpened: Int? = null,
 )
 
 data class MapView(
@@ -47,6 +51,7 @@ data class MapView(
     val actions: ActionState = ActionState(),
     /** Treasures in the player's current room, with live opened status. */
     val roomChests: List<RoomChest> = emptyList(),
+    val isGummi: Boolean = false,
 )
 
 /** The companion's view of one state frame; each learned spell and equipped item carries why it can't act now. */
@@ -63,7 +68,9 @@ private fun buildBaseView(data: Kh1Data, state: SpikeData): MapView {
     val canAct = busyReason == null
     val worldName = world?.name ?: "World ${state.world ?: "?"}"
     if (world == null) {
-        val summaries = data.worlds.map { w -> WorldSummary(w.id, w.name, w.rooms.size, w.chests.size) }
+        val summaries = data.worlds.map { w ->
+            WorldSummary(w.id, w.name, w.rooms.size, w.chests.size, trinitiesTotal = w.chests.count { it.isTrinity })
+        }
         return MapView(
             worldName = worldName,
             roomName = roomLabel(null, state.room),
@@ -77,6 +84,7 @@ private fun buildBaseView(data: Kh1Data, state: SpikeData): MapView {
             busyReason = busyReason,
             worlds = summaries,
             actions = actions,
+            isGummi = state.inGummi == true,
         )
     }
 
@@ -102,8 +110,10 @@ private fun buildBaseView(data: Kh1Data, state: SpikeData): MapView {
         )
     }
     val openedCount = count(states.map { it.second })
+    val trinityStates = states.filter { it.first.isTrinity }
+    val trinitiesOpenedCount = count(trinityStates.map { it.second })
     val currentChests = states.filter { it.first.room == state.room }.map { (c, op) ->
-        RoomChest(c.name, c.contents, op)
+        RoomChest(c.name, c.contents, op, c.requirements, c.isTrinity)
     }
     val summaries = data.worlds.map { w ->
         val isCurrent = w.id == world.id
@@ -114,6 +124,8 @@ private fun buildBaseView(data: Kh1Data, state: SpikeData): MapView {
             chestsTotal = w.chests.size,
             chestsOpened = if (isCurrent) openedCount else null,
             current = isCurrent,
+            trinitiesTotal = w.chests.count { it.isTrinity },
+            trinitiesOpened = if (isCurrent) trinitiesOpenedCount else null,
         )
     }
     return MapView(
@@ -131,6 +143,7 @@ private fun buildBaseView(data: Kh1Data, state: SpikeData): MapView {
         worlds = summaries,
         actions = actions,
         roomChests = currentChests,
+        isGummi = state.inGummi == true,
     )
 }
 

@@ -60,6 +60,8 @@ class TtwProtocolTest {
         assertEquals(12450, d.xp)
         assertEquals(482, d.caps)
         assertEquals("Lincoln's Repeater", d.equippedWeapon)
+        assertEquals("The Power of the Atom", d.activeQuest)
+        assertEquals(180L, d.snapUs)
         assertEquals("14:30 · 08.17.2277", d.gameTime)
         assertEquals(100, d.limbs!!.head)
         assertEquals(92, d.limbs!!.torso)
@@ -98,6 +100,21 @@ class TtwProtocolTest {
         assertFalse(noSave.ok)
         assertEquals("no save loaded", noSave.error)
         assertNull(noSave.data)
+
+        val chObj = Json.parseToJsonElement(
+            """{"special":[{"name":"Strength","val":6,"base":6}],"skills":[{"name":"Guns","val":82,"base":80}],"perks":[{"name":"Educated","rank":1,"trait":false}]}""",
+        ) as kotlinx.serialization.json.JsonObject
+        val ch = parseTtwCharacter(chObj)!!
+        assertEquals(6, ch.special.single().value)
+        assertEquals(82, ch.skills.single().value)
+        assertEquals("Educated", ch.perks.single().name)
+
+        val qObj = Json.parseToJsonElement(
+            """{"activeQuestId":"00014E86","quests":[{"formId":"00014E86","name":"The Power of the Atom","active":true,"completed":false,"stage":20,"objectives":[{"id":20,"text":"Disarm bomb","completed":false}]}]}""",
+        ) as kotlinx.serialization.json.JsonObject
+        val ql = parseTtwQuestLog(qObj)!!
+        assertEquals("00014E86", ql.activeQuestId)
+        assertEquals("Disarm bomb", ql.quests.single().objectives.single().text)
     }
 
     @Test fun pongAndErrorFixturesParse() {

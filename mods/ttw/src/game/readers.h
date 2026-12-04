@@ -43,6 +43,9 @@ public:
     proto::CommandResult dumpWorld() override;
     proto::CommandResult getInventory() override;
     proto::CommandResult equipItem(const std::string& formIdHex) override;
+    proto::CommandResult getCharacter() override;
+    proto::CommandResult getQuests() override;
+    proto::CommandResult runAction(const std::string& action) override;
 
     // Readers that faulted once are switched off for the rest of the session.
     static constexpr uint32_t kHealth = 1u << 0, kHardcore = 1u << 1, kGlobals = 1u << 2,
@@ -51,12 +54,14 @@ public:
                               kDoorWs = 1u << 8, kConsole = 1u << 9, kMenu = 1u << 10,
                               kAp = 1u << 11, kRads = 1u << 12, kWeight = 1u << 13,
                               kLevel = 1u << 14, kNeeds = 1u << 15,
-                              kLimbs = 1u << 16, kStats = 1u << 17, kSnapInv = 1u << 18;
+                              kLimbs = 1u << 16, kStats = 1u << 17, kSnapInv = 1u << 18,
+                              kChar = 1u << 19, kQuests = 1u << 20;
 
 private:
     bool onMainThread() const;
     bool guarded(uint32_t bit, const char* what, void (*fn)(void*), void* ctx);
-    proto::CommandResult runEquipConsole(uint32_t formId, const char* name, const char* kind, bool includeKind);
+    proto::CommandResult runEquipConsole(uint32_t formId, const char* name, const char* kind,
+                                         bool includeKind, bool unequip, bool includeEquipped);
     void dropState(const char* why);
     void scanGlobals();
     // Interior only: worldspace via the last exterior door (low confidence, own fault bit).

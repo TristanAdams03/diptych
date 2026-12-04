@@ -150,6 +150,9 @@ def _chest(c):
     out["contents"] = contents.get("item")
     if out["contents"] is not None:
         out["contentsConfidence"] = conf(contents["confidence"])
+    reqs = [r for r in contents.get("den_requirements", []) if r]
+    if reqs:
+        out["requirements"] = reqs
     out["confidence"] = conf(flag["confidence"])
     # Several candidate rooms means the sub-room is unknown, whatever the draft label says.
     out["roomConfidence"] = "guess" if len(c["room_ids"]) > 1 else conf(c["room_confidence"])

@@ -20,6 +20,15 @@ struct WorldRead {
 void read_world(void* ctx);  // WorldRead*; interiors leave worldspace empty
 void read_door_worldspace(void* ctx);  // WorldRead*; low confidence, own fault bit
 
+// Lightweight 5Hz snapshot read (avoids full inventory list copy and sort on the main thread).
+struct InvSummaryRead {
+    bool ok = false;
+    int32_t caps = 0;
+    bool capsSeen = false;
+    char equippedWeapon[96] = {};
+};
+void read_inv_summary(void* ctx);  // InvSummaryRead*
+
 inline constexpr size_t kMaxInvItems = 48;
 
 struct InvEntry {
@@ -27,24 +36,84 @@ struct InvEntry {
     char name[96] = {};
     int32_t count = 0;
     bool equipped = false;
+    float dt = 0.0f;
 };
 
 struct InventoryRead {
     bool ok = false;
-    uint32_t entries = 0, weaponTotal = 0, aidTotal = 0;
+    uint32_t entries = 0, weaponTotal = 0, armorTotal = 0, aidTotal = 0, ammoTotal = 0, miscTotal = 0;
     InvEntry weapons[kMaxInvItems] = {};
     uint32_t weaponCount = 0;
+    InvEntry armor[kMaxInvItems] = {};
+    uint32_t armorCount = 0;
     InvEntry aid[kMaxInvItems] = {};
     uint32_t aidCount = 0;
+    InvEntry ammo[kMaxInvItems] = {};
+    uint32_t ammoCount = 0;
+    InvEntry misc[kMaxInvItems] = {};
+    uint32_t miscCount = 0;
     int32_t caps = 0;
     bool capsSeen = false;
     char equippedWeapon[96] = {};
     uint32_t targetFormId = 0;  // optional lookup target
     bool targetFound = false;
     bool targetIsAid = false;
+    bool targetIsArmor = false;
+    bool targetEquipped = false;
     char targetName[96] = {};
 };
 void read_inventory(void* ctx);  // InventoryRead*
+
+inline constexpr size_t kMaxPerks = 96;
+
+struct CharStatEntry {
+    const char* name = nullptr;
+    float val = 0.0f;
+    float base = 0.0f;
+};
+
+struct PerkEntry {
+    char name[96] = {};
+    uint8_t rank = 0;
+    bool isTrait = false;
+};
+
+struct CharacterRead {
+    bool ok = false;
+    CharStatEntry special[7] = {};
+    CharStatEntry skills[13] = {};
+    PerkEntry perks[kMaxPerks] = {};
+    uint32_t perkCount = 0;
+};
+void read_character(void* ctx);  // CharacterRead*
+
+inline constexpr size_t kMaxQuests = 64;
+inline constexpr size_t kMaxQuestObjectives = 128;
+
+struct ObjectiveEntry {
+    uint32_t questFormId = 0;
+    uint32_t objId = 0;
+    char text[160] = {};
+    bool completed = false;
+};
+
+struct QuestEntry {
+    uint32_t formId = 0;
+    char name[96] = {};
+    bool running = false;
+    bool completed = false;
+    uint8_t stage = 0;
+};
+
+struct QuestsRead {
+    bool ok = false;
+    uint32_t activeQuestId = 0;
+    QuestEntry quests[kMaxQuests] = {};
+    uint32_t questCount = 0;
+    ObjectiveEntry objectives[kMaxQuestObjectives] = {};
+    uint32_t objectiveCount = 0;
+};
+void read_quests(void* ctx);  // QuestsRead*
 
 struct ConsoleRun {
     NVSEConsoleInterface* console = nullptr;

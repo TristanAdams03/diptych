@@ -118,13 +118,14 @@ TEST_CASE("globals_absent_reports_null") {
 
 TEST_CASE("state_json matches fixture") {
     SpikeSnapshot s;
-    s.frame = 12345; s.ms = 205750; s.saveLoaded = true;
+    s.frame = 12345; s.ms = 205750; s.snapUs = 180; s.saveLoaded = true;
     s.hp = 245.0f; s.hpMax = 280.0f;
     s.ap = 85.0f; s.apMax = 85.0f;
     s.rads = 12.0f; s.weight = 142.0f; s.carryMax = 230.0f; s.level = 14;
     s.hardcore = false;
     s.dt = 14.0f; s.dr = 0.0f; s.karma = 150; s.xp = 12450; s.caps = 482;
     s.equippedWeapon = "Lincoln's Repeater";
+    s.activeQuest = "The Power of the Atom";
     s.gameTime = "14:30 \xC2\xB7 08.17.2277";
     s.limbs = LimbState{100, 92, 100, 100, 88, 100};
     s.inDC = 1; s.inNV = 0; s.worldspace = "Wasteland"; s.cell = "Megaton"; s.interior = false;
@@ -170,6 +171,22 @@ TEST_CASE("classify preserves command args and dispatches spike.inventory and sp
     json bad = json::parse(run_command(g, "c8", "spike.equipItem", {}));
     CHECK(bad["ok"] == false);
     CHECK(bad["error"] == "bad command");
+
+    json ch = json::parse(run_command(g, "c9", "spike.character"));
+    CHECK(ch["ok"] == true);
+    CHECK(ch["data"]["special"][0]["name"] == "Strength");
+
+    json qu = json::parse(run_command(g, "c10", "spike.quests"));
+    CHECK(qu["ok"] == true);
+    CHECK(qu["data"]["activeQuestId"] == "00014E86");
+
+    json ac = json::parse(run_command(g, "c11", "spike.action", {{"action", "quicksave"}}));
+    CHECK(ac["ok"] == true);
+    CHECK(g.lastAction == "quicksave");
+
+    json badAct = json::parse(run_command(g, "c12", "spike.action", {}));
+    CHECK(badAct["ok"] == false);
+    CHECK(badAct["error"] == "bad command");
 }
 
 TEST_CASE("subscribe clamps rate") {

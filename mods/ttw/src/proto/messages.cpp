@@ -42,6 +42,7 @@ std::string state_json(const SpikeSnapshot& s) {
     }
     json data = {{"frame", s.frame},
                  {"ms", s.ms},
+                 {"snapUs", opt(s.snapUs)},
                  {"saveLoaded", s.saveLoaded},
                  {"hp", opt(s.hp)},
                  {"hpMax", opt(s.hpMax)},
@@ -61,6 +62,7 @@ std::string state_json(const SpikeSnapshot& s) {
                  {"xp", opt(s.xp)},
                  {"caps", opt(s.caps)},
                  {"equippedWeapon", opt(s.equippedWeapon)},
+                 {"activeQuest", opt(s.activeQuest)},
                  {"gameTime", opt(s.gameTime)},
                  {"limbs", limbs},
                  {"bInDCWasteland", opt(s.inDC)},

@@ -60,6 +60,11 @@ class TtwUiLogicTest {
         assertEquals("+150", karmaText(150))
         assertEquals("-40", karmaText(-40))
         assertEquals("-", karmaText(null))
+        assertEquals("180us", snapLatencyText(180))
+        assertEquals("2.4ms", snapLatencyText(2400))
+        assertEquals("-", snapLatencyText(null))
+        assertEquals("STR", specialCode("Strength"))
+        assertEquals("LCK", specialCode("Luck"))
         val inv = TtwInventory(
             aid = listOf(
                 TtwInventoryItem("01", "Purified Water", count = 4),

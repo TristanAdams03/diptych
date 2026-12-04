@@ -73,24 +73,37 @@ std::string run_command(IGame& game, const std::string& id, const std::string& n
         const bool isDumpWorld = name == "spike.dumpWorld";
         const bool isInventory = name == "spike.inventory";
         const bool isEquipItem = name == "spike.equipItem";
-        if (!isEquipFirst && !isDumpWorld && !isInventory && !isEquipItem) {
+        const bool isCharacter = name == "spike.character";
+        const bool isQuests = name == "spike.quests";
+        const bool isAction = name == "spike.action";
+        if (!isEquipFirst && !isDumpWorld && !isInventory && !isEquipItem && !isCharacter && !isQuests && !isAction) {
             r.error = "unknown command";
         } else if (!game.saveLoaded()) {
             r.error = "no save loaded";
-        } else if (isEquipFirst || isEquipItem) {
+        } else if (isEquipFirst || isEquipItem || isAction) {
             if (const char* blocked = game.blockedReason()) {
                 r.error = blocked;
             } else if (isEquipFirst) {
                 r = game.equipFirstWeapon();
-            } else {
+            } else if (isEquipItem) {
                 auto f = args.find("formId");
                 if (!args.is_object() || f == args.end() || !f->is_string())
                     r.error = "bad command";
                 else
                     r = game.equipItem(f->get<std::string>());
+            } else {
+                auto a = args.find("action");
+                if (!args.is_object() || a == args.end() || !a->is_string())
+                    r.error = "bad command";
+                else
+                    r = game.runAction(a->get<std::string>());
             }
         } else if (isInventory) {
             r = game.getInventory();
+        } else if (isCharacter) {
+            r = game.getCharacter();
+        } else if (isQuests) {
+            r = game.getQuests();
         } else {
             r = game.dumpWorld();
         }

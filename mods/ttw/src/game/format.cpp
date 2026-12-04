@@ -32,6 +32,7 @@ bool parse_form_id(const std::string& hex, uint32_t& out) {
 }
 
 std::string equip_line(uint32_t formId) { return "player.equipitem " + hex_form_id(formId) + " 0 1"; }
+std::string unequip_line(uint32_t formId) { return "player.unequipitem " + hex_form_id(formId) + " 0 1"; }
 
 std::array<int, 3> rgb_from_system_color(uint32_t raw) {
     const uint32_t c = raw >> 8;

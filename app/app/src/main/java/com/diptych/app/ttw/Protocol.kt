@@ -2,6 +2,7 @@ package com.diptych.app.ttw
 
 import com.diptych.app.net.ServerMsg
 import com.diptych.app.net.protocolJson
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonObject
@@ -19,6 +20,9 @@ const val CMD_EQUIP = "spike.equipFirstWeapon"
 const val CMD_DUMP_WORLD = "spike.dumpWorld"
 const val CMD_INVENTORY = "spike.inventory"
 const val CMD_EQUIP_ITEM = "spike.equipItem"
+const val CMD_CHARACTER = "spike.character"
+const val CMD_QUESTS = "spike.quests"
+const val CMD_ACTION = "spike.action"
 
 /** Limb condition percentages (0..100). */
 @Serializable
@@ -46,13 +50,61 @@ data class TtwInventoryItem(
     val name: String,
     val count: Int = 1,
     val equipped: Boolean = false,
+    val dt: Double? = null,
 )
 
 @Serializable
 data class TtwInventory(
     val weapons: List<TtwInventoryItem> = emptyList(),
+    val armor: List<TtwInventoryItem> = emptyList(),
     val aid: List<TtwInventoryItem> = emptyList(),
+    val ammo: List<TtwInventoryItem> = emptyList(),
+    val misc: List<TtwInventoryItem> = emptyList(),
     val caps: Int? = null,
+)
+
+@Serializable
+data class TtwStat(
+    val name: String,
+    @SerialName("val") val value: Int,
+    val base: Int = value,
+)
+
+@Serializable
+data class TtwPerk(
+    val name: String,
+    val rank: Int = 1,
+    val trait: Boolean = false,
+)
+
+@Serializable
+data class TtwCharacter(
+    val special: List<TtwStat> = emptyList(),
+    val skills: List<TtwStat> = emptyList(),
+    val perks: List<TtwPerk> = emptyList(),
+)
+
+@Serializable
+data class TtwObjective(
+    val id: Int = 0,
+    val text: String,
+    val completed: Boolean = false,
+)
+
+@Serializable
+data class TtwQuest(
+    val formId: String,
+    val name: String,
+    val active: Boolean = false,
+    val completed: Boolean = false,
+    val stage: Int = 0,
+    val objectives: List<TtwObjective> = emptyList(),
+)
+
+@Serializable
+data class TtwQuestLog(
+    val activeQuestId: String? = null,
+    val quests: List<TtwQuest> = emptyList(),
 )
 
 @Serializable
@@ -82,6 +134,7 @@ data class TtwColors(
 data class TtwState(
     val frame: Long,
     val ms: Long,
+    val snapUs: Long? = null,
     val saveLoaded: Boolean,
     val hp: Double? = null,
     val hpMax: Double? = null,
@@ -101,6 +154,7 @@ data class TtwState(
     val xp: Int? = null,
     val caps: Int? = null,
     val equippedWeapon: String? = null,
+    val activeQuest: String? = null,
     val gameTime: String? = null,
     val limbs: TtwLimbs? = null,
     val bInDCWasteland: Int? = null,
@@ -122,11 +176,6 @@ sealed interface TtwMsg {
         val ttw: Boolean,
         val features: List<String> = emptyList(),
     ) : TtwMsg {
-        /**
-         * The welcome the connection engine and the shell read, in the shape every game's link reports.
-         * `supported` is [ttw]: the plugin says false until DeferredInit has seen TaleOfTwoWastelands.esm, and for
-         * good in a New Vegas without TTW.
-         */
         fun toLink(): ServerMsg.Welcome =
             ServerMsg.Welcome(plugin, protocol, TTW_ID, "$game · xNVSE $xnvse", ttw, features)
     }
@@ -136,7 +185,7 @@ sealed interface TtwMsg {
 
     @Serializable
     data class Result(
-        val id: String = "", // `bad command` for a command without a string id carries no usable id
+        val id: String = "",
         val ok: Boolean,
         val error: String? = null,
         val data: JsonObject? = null,
@@ -185,6 +234,12 @@ fun parseTtwInventory(data: JsonObject?): TtwInventory? = decodeTtwObj(TtwInvent
 
 /** Decodes `spike.dumpWorld` result data, or returns null on mismatch. */
 fun parseTtwWorldDump(data: JsonObject?): TtwWorldDump? = decodeTtwObj(TtwWorldDump.serializer(), data)
+
+/** Decodes `spike.character` result data, or returns null on mismatch. */
+fun parseTtwCharacter(data: JsonObject?): TtwCharacter? = decodeTtwObj(TtwCharacter.serializer(), data)
+
+/** Decodes `spike.quests` result data, or returns null on mismatch. */
+fun parseTtwQuestLog(data: JsonObject?): TtwQuestLog? = decodeTtwObj(TtwQuestLog.serializer(), data)
 
 private fun <T> decodeTtwObj(serializer: kotlinx.serialization.KSerializer<T>, obj: JsonObject?): T? {
     if (obj == null) return null

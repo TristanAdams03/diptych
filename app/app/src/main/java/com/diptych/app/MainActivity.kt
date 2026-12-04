@@ -33,6 +33,7 @@ import com.diptych.app.display.pickCompanionDisplay
 import com.diptych.app.display.relocationTarget
 import com.diptych.app.display.snapshot
 import com.diptych.app.kh1.ui.MapScreen
+import com.diptych.app.notes.FieldNotesStore
 import com.diptych.app.service.ConnectionService
 import com.diptych.app.service.ConnectionSnapshot
 import com.diptych.app.service.shouldAskNotifications
@@ -72,6 +73,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.io.File
 
 class MainActivity : ComponentActivity() {
     private var focusMode: FocusMode? = null
@@ -171,12 +173,17 @@ class MainActivity : ComponentActivity() {
             openUrl = ::openUrl,
             toggleDiagnostics = { showDiagnostics.value = !showDiagnostics.value },
         )
+        val ttwNotesStore = FieldNotesStore(File(filesDir, "notes_ttw.json"))
+        val kh1NotesStore = FieldNotesStore(File(filesDir, "notes_kh1.json"))
+
         setContent {
             val b = service.value
             // A StateFlow hands over its current value on collect, so a rebind shows the true state at once.
             val snap by (b?.state ?: UNBOUND).collectAsState()
             val log by (b?.client?.log ?: NO_LOG).collectAsState()
             val ttwLog by (b?.ttw?.log ?: NO_LOG).collectAsState()
+            val ttwNotes by ttwNotesStore.notes.collectAsState()
+            val kh1Notes by kh1NotesStore.notes.collectAsState()
             val toggleFocus = {
                 focusMode?.toggle()
                 focusOn.value = focusMode?.enabled ?: false
@@ -228,8 +235,6 @@ class MainActivity : ComponentActivity() {
                 },
                 companion = { gameId ->
                     if (gameId == TTW_ID) {
-                        // The two buttons are the only things here that act on the game; the plugin refuses both in
-                        // menus and while loading.
                         TtwScreen(
                             ui = snap.ttw,
                             connection = companionLabel(snap),
@@ -237,6 +242,13 @@ class MainActivity : ComponentActivity() {
                             onDumpWorld = { b?.ttw?.dumpWorld() },
                             onRefreshInventory = { b?.ttw?.fetchInventory() },
                             onEquipItem = { formId -> b?.ttw?.equipItem(formId) },
+                            onRefreshCharacter = { b?.ttw?.fetchCharacter() },
+                            onRefreshQuests = { b?.ttw?.fetchQuests() },
+                            onQuickSave = { b?.ttw?.quickSave() },
+                            notes = ttwNotes,
+                            onAddNote = { text, tag -> ttwNotesStore.add(text, tag) },
+                            onToggleNote = { id -> ttwNotesStore.toggle(id) },
+                            onDeleteNote = { id -> ttwNotesStore.remove(id) },
                         )
                     } else {
                         MapScreen(
@@ -254,6 +266,10 @@ class MainActivity : ComponentActivity() {
                                 shellPrefs.setKh1SpoilersEnabled(next)
                                 kh1Spoilers.value = next
                             },
+                            notes = kh1Notes,
+                            onAddNote = { text, tag -> kh1NotesStore.add(text, tag) },
+                            onToggleNote = { id -> kh1NotesStore.toggle(id) },
+                            onDeleteNote = { id -> kh1NotesStore.remove(id) },
                         )
                     }
                 },

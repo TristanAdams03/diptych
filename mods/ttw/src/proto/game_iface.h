@@ -22,10 +22,11 @@ struct SpikeSnapshot {
     std::optional<float> h2o, fod, slp;
     std::optional<float> dt, dr;
     std::optional<int> karma, xp, caps;
-    std::optional<std::string> equippedWeapon, gameTime;
+    std::optional<std::string> equippedWeapon, activeQuest, gameTime;
     std::optional<LimbState> limbs;
     std::optional<int> inDC, inNV;
     std::optional<std::string> worldspace, cell;
+    std::optional<int64_t> snapUs;
     std::optional<std::array<std::array<int, 3>, 5>> colors;  // hudMain,hudAlt,terminal,pipboy,menu
 };
 
@@ -40,13 +41,16 @@ public:
     virtual ~IGame() = default;
     virtual bool saveLoaded() = 0;
     // Why actions must not run right now ("in menu", "loading"), or nullptr when clear.
-    // Read-only commands (dumpWorld, getInventory) ignore it.
+    // Read-only commands (dumpWorld, getInventory, getCharacter, getQuests) ignore it.
     virtual const char* blockedReason() = 0;
     virtual SpikeSnapshot snapshot(int64_t frame, int64_t ms) = 0;
     virtual CommandResult equipFirstWeapon() = 0;
     virtual CommandResult dumpWorld() = 0;
     virtual CommandResult getInventory() { return {false, "unknown command", nullptr}; }
     virtual CommandResult equipItem(const std::string&) { return {false, "unknown command", nullptr}; }
+    virtual CommandResult getCharacter() { return {false, "unknown command", nullptr}; }
+    virtual CommandResult getQuests() { return {false, "unknown command", nullptr}; }
+    virtual CommandResult runAction(const std::string&) { return {false, "unknown command", nullptr}; }
 };
 
 }  // namespace ttwds::proto

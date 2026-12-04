@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -42,9 +44,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -58,6 +62,7 @@ import com.diptych.app.kh1.PartyMember
 import com.diptych.app.kh1.RoomChest
 import com.diptych.app.kh1.StockItem
 import com.diptych.app.kh1.actNeedsMp
+import com.diptych.app.notes.FieldNote
 
 enum class ConnectionLabel { Connected, Waiting, Unsupported }
 
@@ -81,6 +86,10 @@ fun MapScreen(
     initialTargetPickerSpell: LearnedSpell? = null,
     showSpoilers: Boolean? = null,
     onToggleSpoilers: (() -> Unit)? = null,
+    notes: List<FieldNote> = emptyList(),
+    onAddNote: (String, String?) -> Unit = { _, _ -> },
+    onToggleNote: (Long) -> Unit = {},
+    onDeleteNote: (Long) -> Unit = {},
 ) {
     Box(Modifier.fillMaxSize().background(Kh1Colors.Ground)) {
         when {
@@ -98,6 +107,10 @@ fun MapScreen(
                 initialTargetPickerSpell = initialTargetPickerSpell,
                 controlledSpoilers = showSpoilers,
                 onControlledToggleSpoilers = onToggleSpoilers,
+                notes = notes,
+                onAddNote = onAddNote,
+                onToggleNote = onToggleNote,
+                onDeleteNote = onDeleteNote,
             )
         }
     }
@@ -122,6 +135,10 @@ private fun MapLayout(
     initialTargetPickerSpell: LearnedSpell?,
     controlledSpoilers: Boolean?,
     onControlledToggleSpoilers: (() -> Unit)?,
+    notes: List<FieldNote>,
+    onAddNote: (String, String?) -> Unit,
+    onToggleNote: (Long) -> Unit,
+    onDeleteNote: (Long) -> Unit,
 ) {
     var activeTab by remember { mutableStateOf(initialTab) }
     var localSpoilers by remember { mutableStateOf(true) }
@@ -174,7 +191,14 @@ private fun MapLayout(
                         onUseItem = if (onUseItem != null && !actionBusy) triggerItem else null,
                     )
                     Kh1Tab.Party -> PartyTabContent(view = view, onReport = onReport)
-                    Kh1Tab.Journal -> JournalTabContent(view = view, showSpoilers = showSpoilers)
+                    Kh1Tab.Journal -> JournalTabContent(
+                        view = view,
+                        showSpoilers = showSpoilers,
+                        notes = notes,
+                        onAddNote = onAddNote,
+                        onToggleNote = onToggleNote,
+                        onDeleteNote = onDeleteNote,
+                    )
                 }
             }
             Tabs(activeTab = activeTab, onSelect = { activeTab = it })
@@ -249,6 +273,11 @@ private fun Header(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 buildAnnotatedString {
+                    if (view.isGummi) {
+                        withStyle(SpanStyle(color = Kh1Colors.Gold, fontWeight = FontWeight.W700)) {
+                            append("GUMMI SHIP · ")
+                        }
+                    }
                     append(view.worldName.uppercase())
                     withStyle(SpanStyle(color = Kh1Colors.Muted, fontWeight = FontWeight.W600)) {
                         append(" · ${view.roomName.uppercase()}")
@@ -777,27 +806,43 @@ private fun EmptyNote(text: String) {
 
 @Composable
 private fun PartyTabContent(view: MapView, onReport: () -> Unit) {
+    val shortcuts = shortcutSpells(view)
+    val slotLabels = listOf("Y", "X", "A")
+    val shortcutSummary = shortcuts?.mapIndexed { idx, (_, sp) ->
+        "${slotLabels.getOrElse(idx) { "${idx + 1}" }}:${sp?.name ?: "-"}"
+    }?.joinToString(" · ") ?: "--"
+    val itemBelts = if (view.sora.known) "${view.sora.itemSlots.count { it != null }} / ${view.sora.itemSlots.size.coerceAtLeast(view.sora.items.size)}" else "--"
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(Modifier.weight(1f).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             PartyPanel(view.party, Modifier.weight(1f).fillMaxWidth())
+            if (view.party.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().kh1Panel().padding(horizontal = 10.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    for (m in view.party) {
+                        Text(
+                            "${m.name.take(3).uppercase()} MP ${m.mp ?: "--"}/${m.maxMp ?: "--"}",
+                            color = Kh1Colors.Mp, fontFamily = Nunito, fontWeight = FontWeight.W800, fontSize = 11.sp,
+                        )
+                    }
+                }
+            }
             ReportButton(onReport)
         }
         Column(
-            Modifier.weight(1f).fillMaxSize().kh1Panel().padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            Modifier.weight(1f).fillMaxSize().kh1Panel().padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             Text(
-                "SORA · STATS & GEAR",
+                "SORA · STATS, GEAR & SHORTCUTS",
                 color = Kh1Colors.Muted, fontFamily = Fredoka, fontWeight = FontWeight.W500, fontSize = 12.sp,
                 letterSpacing = 1.5.sp,
             )
             val sora = view.sora
             StatRow("Level", sora.level?.toString() ?: "--", Kh1Colors.Gold)
             StatRow("Keyblade", sora.weapon ?: "--", Kh1Colors.Text)
-            StatRow("Strength", sora.strength?.toString() ?: "--", Kh1Colors.Text)
-            StatRow("Defense", sora.defense?.toString() ?: "--", Kh1Colors.Text)
-            StatRow("Ability Points (AP)", sora.ap?.toString() ?: "--", Kh1Colors.Mp)
-            StatRow("Spells Learned", if (sora.known) "${sora.spells.size} / 7" else "--", Kh1Colors.Gold)
+            StatRow("Str / Def", if (sora.known) "${sora.strength ?: "--"} / ${sora.defense ?: "--"}" else "--", Kh1Colors.Text)
+            StatRow("AP / Spells", if (sora.known) "${sora.ap ?: "--"} AP · ${sora.spells.size}/7" else "--", Kh1Colors.Mp)
+            StatRow("Shortcuts", shortcutSummary, Kh1Colors.ActionSub)
+            StatRow("Item Belt", itemBelts, Kh1Colors.Text)
         }
     }
 }
@@ -807,65 +852,195 @@ private fun StatRow(label: String, value: String, valueColor: Color) {
     val shape = RoundedCornerShape(10.dp)
     Row(
         Modifier.fillMaxWidth().background(Kh1Colors.Room, shape).border(1.dp, Kh1Colors.KeyRim, shape)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 10.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, color = Kh1Colors.Muted, fontFamily = Nunito, fontWeight = FontWeight.W700, fontSize = 13.sp)
-        Text(value, color = valueColor, fontFamily = Fredoka, fontWeight = FontWeight.W600, fontSize = 14.sp)
+        Text(label, color = Kh1Colors.Muted, fontFamily = Nunito, fontWeight = FontWeight.W700, fontSize = 12.sp)
+        Spacer(Modifier.width(8.dp))
+        Text(value, color = valueColor, fontFamily = Fredoka, fontWeight = FontWeight.W600, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
+private enum class RoomChestFilter(val label: String) { All("ALL"), Trinities("TRINITIES"), Unopened("OPEN") }
+
 @Composable
-private fun JournalTabContent(view: MapView, showSpoilers: Boolean) {
+private fun JournalTabContent(
+    view: MapView,
+    showSpoilers: Boolean,
+    notes: List<FieldNote>,
+    onAddNote: (String, String?) -> Unit,
+    onToggleNote: (Long) -> Unit,
+    onDeleteNote: (Long) -> Unit,
+) {
+    var chestFilter by remember { mutableStateOf(RoomChestFilter.All) }
+    var showNotesPane by remember { mutableStateOf(false) }
+    var noteDraft by remember { mutableStateOf("") }
     val totalAllChests = view.worlds.sumOf { it.chestsTotal }
+    val totalTrinities = view.worlds.sumOf { it.trinitiesTotal }
+
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         val openCount = view.roomChests.count { it.opened == true }
+        val filteredChests = remember(view.roomChests, chestFilter) {
+            when (chestFilter) {
+                RoomChestFilter.All -> view.roomChests
+                RoomChestFilter.Trinities -> view.roomChests.filter { it.isTrinity }
+                RoomChestFilter.Unopened -> view.roomChests.filter { it.opened != true }
+            }
+        }
         InfoPanel("THIS ROOM · $openCount / ${view.roomChests.size} CHESTS", Modifier.weight(0.95f)) {
-            if (view.roomChests.isEmpty()) {
-                EmptyNote("No treasure chests tracked in ${view.roomName}.")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (f in RoomChestFilter.entries) {
+                    val active = f == chestFilter
+                    val shape = RoundedCornerShape(7.dp)
+                    Box(
+                        Modifier.background(if (active) Kh1Colors.You else Kh1Colors.Room, shape)
+                            .border(1.dp, if (active) Color.White else Kh1Colors.KeyRim, shape)
+                            .clickable(role = Role.Tab) { chestFilter = f }
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    ) {
+                        Text(f.label, color = if (active) Color.White else Kh1Colors.Muted, fontFamily = Nunito, fontWeight = FontWeight.W800, fontSize = 10.sp)
+                    }
+                }
+            }
+            if (filteredChests.isEmpty()) {
+                val emptyMsg = when (chestFilter) {
+                    RoomChestFilter.All -> "No treasure chests tracked in ${view.roomName}."
+                    RoomChestFilter.Trinities -> "No Trinity chests tracked in ${view.roomName}."
+                    RoomChestFilter.Unopened -> "All chests opened in ${view.roomName}."
+                }
+                EmptyNote(emptyMsg)
             } else {
                 LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(view.roomChests) { chest ->
+                    items(filteredChests) { chest ->
                         RoomChestChip(chest, view.worldName, view.roomName, showSpoilers, Modifier.fillMaxWidth())
                     }
                 }
             }
         }
-        InfoPanel("JIMINY'S JOURNAL · ${view.worlds.size} WORLDS · $totalAllChests TREASURES", Modifier.weight(1.35f)) {
-            LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(view.worlds.chunked(2)) { rowWorlds ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (w in rowWorlds) {
-                            val shape = RoundedCornerShape(9.dp)
-                            val isHere = w.current
-                            Column(
-                                Modifier.weight(1f)
-                                    .background(if (isHere) Kh1Colors.You else Kh1Colors.Room, shape)
-                                    .border(if (isHere) 2.dp else 1.dp, if (isHere) Color.White else Kh1Colors.RoomRim, shape)
-                                    .padding(horizontal = 9.dp, vertical = 6.dp),
-                            ) {
-                                Text(
-                                    w.name,
-                                    color = if (isHere) Color.White else Kh1Colors.Text,
-                                    fontFamily = Nunito, fontWeight = FontWeight.W800, fontSize = 12.sp,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                )
-                                val chestWord = if (w.chestsTotal == 1) "chest" else "chests"
-                                val chestSummary = when {
-                                    w.chestsTotal == 0 -> "${w.roomsTotal} rooms"
-                                    isHere -> "${w.chestsOpened ?: "?"} / ${w.chestsTotal} $chestWord"
-                                    else -> "${w.roomsTotal} rooms · ${w.chestsTotal} $chestWord"
+
+        Column(Modifier.weight(1.35f).fillMaxSize().kh1Panel().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val worldsLabel = "WORLDS · $totalAllChests ($totalTrinities ★)"
+                val notesLabel = "NOTES (${notes.size})"
+                for ((isNotes, lbl) in listOf(false to worldsLabel, true to notesLabel)) {
+                    val active = showNotesPane == isNotes
+                    val shape = RoundedCornerShape(7.dp)
+                    Box(
+                        Modifier.background(if (active) Kh1Colors.You else Kh1Colors.Room, shape)
+                            .border(1.dp, if (active) Color.White else Kh1Colors.KeyRim, shape)
+                            .clickable(role = Role.Tab) { showNotesPane = isNotes }
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                    ) {
+                        Text(lbl, color = if (active) Color.White else Kh1Colors.Muted, fontFamily = Fredoka, fontWeight = FontWeight.W600, fontSize = 11.sp)
+                    }
+                }
+            }
+            if (!showNotesPane) {
+                LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(view.worlds.chunked(2)) { rowWorlds ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for (w in rowWorlds) {
+                                val shape = RoundedCornerShape(9.dp)
+                                val isHere = w.current
+                                Column(
+                                    Modifier.weight(1f)
+                                        .background(if (isHere) Kh1Colors.You else Kh1Colors.Room, shape)
+                                        .border(if (isHere) 2.dp else 1.dp, if (isHere) Color.White else Kh1Colors.RoomRim, shape)
+                                        .padding(horizontal = 9.dp, vertical = 6.dp),
+                                ) {
+                                    Text(
+                                        w.name,
+                                        color = if (isHere) Color.White else Kh1Colors.Text,
+                                        fontFamily = Nunito, fontWeight = FontWeight.W800, fontSize = 12.sp,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    )
+                                    val trinityNote = if (w.trinitiesTotal > 0) " · ${w.trinitiesTotal}★" else ""
+                                    val chestSummary = when {
+                                        w.chestsTotal == 0 -> "${w.roomsTotal} rooms"
+                                        isHere -> "${w.chestsOpened ?: "?"}/${w.chestsTotal} chests$trinityNote"
+                                        else -> "${w.roomsTotal}rm · ${w.chestsTotal}ch$trinityNote"
+                                    }
+                                    Text(
+                                        chestSummary,
+                                        color = if (isHere) Kh1Colors.YouCount else Kh1Colors.Gold,
+                                        fontFamily = Nunito, fontWeight = FontWeight.W700, fontSize = 11.sp,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
+                            }
+                            if (rowWorlds.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            } else {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.weight(1f).height(30.dp).background(Kh1Colors.Ground, RoundedCornerShape(8.dp))
+                            .border(1.dp, Kh1Colors.KeyRim, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (noteDraft.isEmpty()) {
+                            Text("Make a note (Trinity, Dalmatians, chest…)", color = Kh1Colors.Dim, fontFamily = Nunito, fontSize = 11.sp)
+                        }
+                        BasicTextField(
+                            value = noteDraft,
+                            onValueChange = { noteDraft = it },
+                            singleLine = true,
+                            textStyle = TextStyle(color = Kh1Colors.Text, fontFamily = Nunito, fontWeight = FontWeight.W700, fontSize = 12.sp),
+                            cursorBrush = SolidColor(Kh1Colors.Gold),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    Box(
+                        Modifier.height(30.dp).background(Kh1Colors.ActionFill, RoundedCornerShape(8.dp))
+                            .border(1.dp, Kh1Colors.ActionRim, RoundedCornerShape(8.dp))
+                            .clickable(role = Role.Button) {
+                                if (noteDraft.isNotBlank()) {
+                                    onAddNote(noteDraft, null)
+                                    noteDraft = ""
+                                }
+                            }
+                            .padding(horizontal = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("ADD", color = Color.White, fontFamily = Fredoka, fontWeight = FontWeight.W600, fontSize = 11.sp) }
+                    Box(
+                        Modifier.height(30.dp).background(Kh1Colors.Room, RoundedCornerShape(8.dp))
+                            .border(1.dp, Kh1Colors.Gold, RoundedCornerShape(8.dp))
+                            .clickable(role = Role.Button) { onAddNote("${view.worldName} · ${view.roomName}", "ROOM") }
+                            .padding(horizontal = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("+ ROOM", color = Kh1Colors.Gold, fontFamily = Fredoka, fontWeight = FontWeight.W600, fontSize = 10.sp) }
+                }
+                if (notes.isEmpty()) {
+                    EmptyNote("No notes yet. Jot reminders for Trinities or locked rooms.")
+                } else {
+                    LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        items(notes, key = { it.id }) { n ->
+                            Row(
+                                Modifier.fillMaxWidth().background(Kh1Colors.Room, RoundedCornerShape(8.dp))
+                                    .border(1.dp, if (n.done) Kh1Colors.RoomRim else Kh1Colors.KeyRim, RoundedCornerShape(8.dp))
+                                    .clickable(role = Role.Checkbox) { onToggleNote(n.id) }
+                                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(if (n.done) "✓" else "○", color = if (n.done) Kh1Colors.Dim else Kh1Colors.Gold, fontFamily = Fredoka, fontSize = 12.sp)
+                                Spacer(Modifier.width(6.dp))
                                 Text(
-                                    chestSummary,
-                                    color = if (isHere) Kh1Colors.YouCount else Kh1Colors.Gold,
+                                    (n.tag?.let { "[$it] " } ?: "") + n.text,
+                                    Modifier.weight(1f),
+                                    color = if (n.done) Kh1Colors.Dim else Kh1Colors.Text,
                                     fontFamily = Nunito, fontWeight = FontWeight.W700, fontSize = 11.sp,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    textDecoration = if (n.done) TextDecoration.LineThrough else TextDecoration.None,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    "×",
+                                    Modifier.clickable(role = Role.Button) { onDeleteNote(n.id) }.padding(horizontal = 4.dp),
+                                    color = Kh1Colors.Muted, fontFamily = Fredoka, fontSize = 13.sp,
                                 )
                             }
                         }
-                        if (rowWorlds.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
             }
@@ -873,7 +1048,7 @@ private fun JournalTabContent(view: MapView, showSpoilers: Boolean) {
     }
 }
 
-/** Read-only chest card showing live opened state and (when [showSpoilers] is on) reward contents. */
+/** Read-only chest card showing live opened state, optional Trinity/ability requirements, and (when [showSpoilers] is on) reward contents. */
 @Composable
 private fun RoomChestChip(
     chest: RoomChest,
@@ -889,17 +1064,29 @@ private fun RoomChestChip(
         .removePrefix("$roomName ")
         .trim()
         .ifEmpty { chest.name }
+    val reqTag = chest.requirements.firstOrNull()
     Column(
         modifier.background(if (done) Kh1Colors.Room else Kh1Colors.You, shape)
-            .border(1.dp, if (done) Kh1Colors.RoomRim else Kh1Colors.Gold, shape)
+            .border(1.dp, if (done) Kh1Colors.RoomRim else if (chest.isTrinity) Color.White else Kh1Colors.Gold, shape)
             .padding(horizontal = 9.dp, vertical = 6.dp),
     ) {
-        Text(
-            if (done) "$cleanName ✓" else cleanName,
-            color = if (done) Kh1Colors.Dim else Color.White,
-            fontFamily = Nunito, fontWeight = FontWeight.W800, fontSize = 11.sp,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (done) "$cleanName ✓" else cleanName,
+                Modifier.weight(1f),
+                color = if (done) Kh1Colors.Dim else Color.White,
+                fontFamily = Nunito, fontWeight = FontWeight.W800, fontSize = 11.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            if (reqTag != null && !done) {
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    if (chest.isTrinity) "★ $reqTag" else reqTag,
+                    color = Kh1Colors.Gold, fontFamily = Nunito, fontWeight = FontWeight.W800, fontSize = 9.sp,
+                    maxLines = 1,
+                )
+            }
+        }
         val sub = when {
             done -> "Opened"
             showSpoilers && !chest.contents.isNullOrBlank() -> chest.contents

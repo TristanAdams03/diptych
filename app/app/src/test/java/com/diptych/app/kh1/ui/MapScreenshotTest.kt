@@ -87,6 +87,13 @@ class MapScreenshotTest {
         }
     }
 
+    @Test fun partyTab() {
+        val view = buildMapView(TestData.data, safe(3, 2, party()))
+        paparazzi.snapshot {
+            MapScreen(view, ConnectionLabel.Connected, onReport = {}, initialTab = Kh1Tab.Party)
+        }
+    }
+
     @Test fun magicTargetPicker() {
         val view = buildMapView(TestData.data, safe(3, 2, party()))
         val cura = view.sora.spells.first { it.key == "cure" }

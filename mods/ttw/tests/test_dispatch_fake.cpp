@@ -145,6 +145,7 @@ TEST_CASE("format helpers") {
     CHECK(hex_form_id(0x0001A6B9) == "0001A6B9");
     CHECK(hex_form_id(0xFF000ABC) == "FF000ABC");
     CHECK(equip_line(0x0C01A6B9) == "player.equipitem 0C01A6B9 0 1");
+    CHECK(unequip_line(0x0C01A6B9) == "player.unequipitem 0C01A6B9 0 1");
     auto rgb = rgb_from_system_color(0xFFB642FFu);  // JG: GetColor(type) >> 8 == 0xRRGGBB
     CHECK(rgb[0] == 255);
     CHECK(rgb[1] == 182);

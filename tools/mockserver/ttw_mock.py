@@ -31,16 +31,31 @@ class Mock:
         self.t0 = time.monotonic()
         self.hp = 245.0
         self.rads = 12.0
+        self.dt = 14.0
         self.equipped_id = "0001A6B9"
+        self.equipped_armor_id = "0001CB5D"
+        self.active_quest = "The Power of the Atom"
         self.weapons = [
             {"formId": "0001A6B9", "name": "Lincoln's Repeater", "count": 1},
             {"formId": "00004347", "name": "10mm Pistol", "count": 1},
             {"formId": "0000433C", "name": "Hunting Rifle", "count": 1},
         ]
+        self.armor = [
+            {"formId": "0001CB5D", "name": "Leather Armor", "count": 1, "dt": 10.0},
+            {"formId": "00023030", "name": "Armored Vault 101 Jumpsuit", "count": 1, "dt": 6.0},
+        ]
         self.aid = [
             {"formId": "00015169", "name": "Stimpak", "count": 6},
             {"formId": "00015167", "name": "RadAway", "count": 2},
             {"formId": "000151A3", "name": "Purified Water", "count": 3},
+        ]
+        self.ammo = [
+            {"formId": "00004241", "name": "10mm Round", "count": 48},
+            {"formId": "0007EA27", "name": ".44 Magnum Round", "count": 24},
+        ]
+        self.misc = [
+            {"formId": "0000000A", "name": "Bobby Pin", "count": 8},
+            {"formId": "000211DD", "name": "Scrap Metal", "count": 2},
         ]
 
     def elapsed(self):
@@ -58,12 +73,13 @@ class Mock:
         e = self.elapsed()
         w = self.world
         data = {"frame": int(e * FRAME_HZ), "ms": int(e * 1000) + 205750,
+                "snapUs": None if self.no_save else 180,
                 "saveLoaded": not self.no_save}
         if self.no_save:
             data.update(hp=None, hpMax=None, ap=None, apMax=None, rads=None, weight=None,
                         carryMax=None, level=None, hardcore=None, h2o=None, fod=None, slp=None,
                         dt=None, dr=None, karma=None, xp=None, caps=None, equippedWeapon=None,
-                        gameTime=None, limbs=None,
+                        activeQuest=None, gameTime=None, limbs=None,
                         bInDCWasteland=None, bInNVWasteland=None, worldspace=None, cell=None,
                         interior=None, colors=None)
         else:
@@ -71,7 +87,8 @@ class Mock:
             eq_name = next((item["name"] for item in self.weapons if item["formId"] == self.equipped_id), None)
             data.update(hp=self.hp, hpMax=280.0, ap=85.0, apMax=85.0, rads=self.rads, weight=142.0,
                         carryMax=230.0, level=14, hardcore=self.hardcore, **needs,
-                        dt=14.0, dr=0.0, karma=150, xp=12450, caps=482, equippedWeapon=eq_name,
+                        dt=self.dt, dr=0.0, karma=150, xp=12450, caps=482, equippedWeapon=eq_name,
+                        activeQuest=self.active_quest,
                         gameTime="14:30 \xC2\xB7 08.17.2277",
                         limbs={"head": 100, "torso": 92, "lArm": 100, "rArm": 100, "lLeg": 88, "rLeg": 100},
                         bInDCWasteland=w["dc"], bInNVWasteland=w["nv"], worldspace=w["worldspace"],
@@ -83,7 +100,10 @@ class Mock:
         args = msg.get("args") or {}
         def res(ok, error=None, data=None):
             return {"type": "result", "id": cid, "ok": ok, "error": error, "data": data}
-        if name not in ("spike.equipFirstWeapon", "spike.dumpWorld", "spike.inventory", "spike.equipItem"):
+        if name not in (
+            "spike.equipFirstWeapon", "spike.dumpWorld", "spike.inventory",
+            "spike.equipItem", "spike.character", "spike.quests", "spike.action",
+        ):
             return res(False, "unknown command")
         if self.no_save:
             return res(False, "no save loaded")
@@ -92,14 +112,25 @@ class Mock:
         if name == "spike.inventory":
             weapons = [{"formId": x["formId"], "name": x["name"],
                         "equipped": x["formId"] == self.equipped_id, "count": x["count"]} for x in self.weapons]
+            armor = [{"formId": x["formId"], "name": x["name"],
+                      "equipped": x["formId"] == self.equipped_armor_id, "count": x["count"],
+                      "dt": x["dt"]} for x in self.armor]
             aid = [dict(x) for x in self.aid if x["count"] > 0]
-            return res(True, data={"weapons": weapons, "aid": aid, "caps": 482})
+            ammo = [dict(x) for x in self.ammo if x["count"] > 0]
+            misc = [dict(x) for x in self.misc if x["count"] > 0]
+            return res(True, data={"weapons": weapons, "armor": armor, "aid": aid, "ammo": ammo, "misc": misc, "caps": 482})
         if name == "spike.equipItem":
             fid = str(args.get("formId", "")).upper()
             w_match = next((x for x in self.weapons if x["formId"] == fid), None)
             if w_match:
                 self.equipped_id = fid
-                return res(True, data={"formId": fid, "name": w_match["name"], "kind": "weapon"})
+                return res(True, data={"formId": fid, "name": w_match["name"], "kind": "weapon", "equipped": True})
+            ar_match = next((x for x in self.armor if x["formId"] == fid), None)
+            if ar_match:
+                now_worn = self.equipped_armor_id != fid
+                self.equipped_armor_id = fid if now_worn else None
+                self.dt = (4.0 + ar_match["dt"]) if now_worn else 4.0
+                return res(True, data={"formId": fid, "name": ar_match["name"], "kind": "armor", "equipped": now_worn})
             a_match = next((x for x in self.aid if x["formId"] == fid and x["count"] > 0), None)
             if a_match:
                 a_match["count"] -= 1
@@ -109,6 +140,80 @@ class Mock:
                     self.rads = max(0.0, self.rads - 12.0)
                 return res(True, data={"formId": fid, "name": a_match["name"], "kind": "aid"})
             return res(False, "item not in inventory")
+        if name == "spike.character":
+            return res(True, data={
+                "special": [
+                    {"name": "Strength", "val": 6, "base": 6},
+                    {"name": "Perception", "val": 7, "base": 6},
+                    {"name": "Endurance", "val": 7, "base": 7},
+                    {"name": "Charisma", "val": 4, "base": 4},
+                    {"name": "Intelligence", "val": 8, "base": 8},
+                    {"name": "Agility", "val": 7, "base": 7},
+                    {"name": "Luck", "val": 6, "base": 6},
+                ],
+                "skills": [
+                    {"name": "Barter", "val": 42, "base": 40},
+                    {"name": "Energy Weapons", "val": 35, "base": 35},
+                    {"name": "Explosives", "val": 30, "base": 30},
+                    {"name": "Guns", "val": 82, "base": 80},
+                    {"name": "Lockpick", "val": 75, "base": 75},
+                    {"name": "Medicine", "val": 60, "base": 60},
+                    {"name": "Melee Weapons", "val": 28, "base": 28},
+                    {"name": "Repair", "val": 70, "base": 70},
+                    {"name": "Science", "val": 65, "base": 65},
+                    {"name": "Sneak", "val": 68, "base": 65},
+                    {"name": "Speech", "val": 55, "base": 55},
+                    {"name": "Survival", "val": 45, "base": 45},
+                    {"name": "Unarmed", "val": 25, "base": 25},
+                ],
+                "perks": [
+                    {"name": "Educated", "rank": 1, "trait": False},
+                    {"name": "Toughness", "rank": 2, "trait": False},
+                    {"name": "Small Frame", "rank": 1, "trait": True},
+                ],
+            })
+        if name == "spike.quests":
+            return res(True, data={
+                "activeQuestId": "00014E86",
+                "quests": [
+                    {
+                        "formId": "00014E86",
+                        "name": "The Power of the Atom",
+                        "active": True,
+                        "completed": False,
+                        "stage": 20,
+                        "objectives": [
+                            {"id": 10, "text": "Talk to Sheriff Lucas Simms in Megaton", "completed": True},
+                            {"id": 20, "text": "Disarm the unexploded bomb in Megaton", "completed": False},
+                        ],
+                    },
+                    {
+                        "formId": "00014EA3",
+                        "name": "Following in His Footsteps",
+                        "active": True,
+                        "completed": False,
+                        "stage": 10,
+                        "objectives": [
+                            {"id": 10, "text": "Travel to Galaxy News Radio", "completed": False},
+                        ],
+                    },
+                    {
+                        "formId": "00014E83",
+                        "name": "Escape!",
+                        "active": False,
+                        "completed": True,
+                        "stage": 100,
+                        "objectives": [
+                            {"id": 50, "text": "Leave Vault 101", "completed": True},
+                        ],
+                    },
+                ],
+            })
+        if name == "spike.action":
+            action = str(args.get("action", ""))
+            if action != "quicksave":
+                return res(False, "unknown action")
+            return res(True, data={"action": "quicksave"})
         w = self.world
         # Same shape as the plugin (plugin/src/game/commands.cpp NvseGame::dumpWorld).
         return res(True, data={"worldspace": w["worldspace"], "parentWorldspace": None,
