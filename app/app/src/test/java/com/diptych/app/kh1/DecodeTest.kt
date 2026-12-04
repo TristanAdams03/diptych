@@ -127,4 +127,22 @@ class DecodeTest {
         val r = TestData.partyRegions().map { if (it.offset == TestData.PARTY_BASE) it.copy(hex = "ffffffff" + "39000000".repeat(3)) else it }
         assertEquals(Int.MAX_VALUE, decodeParty(data.party, r)[0].hp)
     }
+
+    @Test fun cachedHexDecodeHandlesMutationIsolationUpperCaseAndEviction() {
+        val regions = listOf(RegionHex(200, "0Abf"))
+        assertEquals(0x0A, readU8(regions, 200))
+        assertEquals(0xBF, readU8(regions, 201))
+        val copy = readBytes(regions, 200, 2)!!
+        copy[0] = 0x77
+        copy[1] = 0x77
+        // Mutating readBytes's returned array must not taint cached hex decodes.
+        assertEquals(0x0A, readU8(regions, 200))
+        assertEquals(0xBF, readU8(regions, 201))
+        // Evict more than the 32-slot hex cache, then verify re-decoding still yields the exact bytes.
+        for (i in 0..40) {
+            val hex = String.format("%02x", i)
+            assertEquals(i, readU8(listOf(RegionHex(500, hex)), 500))
+        }
+        assertEquals(0x0A, readU8(regions, 200))
+    }
 }

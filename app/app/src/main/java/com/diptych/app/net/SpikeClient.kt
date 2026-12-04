@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -74,6 +76,8 @@ class SpikeClient(
     override val events: Flow<ServerMsg> = _events
 
     @Volatile private var ws: WebSocket? = null
+    /** Emits the active socket so ping/status loops suspend cleanly with zero wakeups when disconnected. */
+    private val activeSocket = MutableStateFlow<WebSocket?>(null)
     /** The socket of the current attempt from newWebSocket until it closes, so [stop] can cancel a handshake. */
     @Volatile private var dialing: WebSocket? = null
     @Volatile private var stopped = false
@@ -103,6 +107,7 @@ class SpikeClient(
      */
     override fun stop() {
         stopped = true
+        activeSocket.value = null
         ws?.close(1000, "bye")
         ws = null
         dialing?.cancel()
@@ -158,6 +163,7 @@ class SpikeClient(
     }
 
     private fun failPending() {
+        if (pending.isEmpty()) return
         for (id in pending.keys.toList()) {
             pending.remove(id)?.complete(ServerMsg.Result(id, ok = false, error = ERR_DISCONNECTED))
         }
@@ -198,11 +204,11 @@ class SpikeClient(
                     stall.reset(now)
                     fps.reset()
                     ws = webSocket
+                    activeSocket.value = webSocket
                     webSocket.send(encodeClient(ClientMsg.Hello(CLIENT_NAME)))
                     webSocket.send(encodeClient(ClientMsg.Subscribe(listOf(TOPIC), RATE_HZ)))
-                    _ui.update { it.copy(connected = true) }
                     log("connected")
-                    applyLoop(stall.status(now))
+                    updateUiWithLoop(stall.status(now)) { it.copy(connected = true) }
                 }
 
                 override fun onMessage(webSocket: WebSocket, text: String) = handle(text)
@@ -226,11 +232,13 @@ class SpikeClient(
             if (stopped) socket.cancel() // stop() ran between the loop check and here
             closed.await()
             if (dialing === socket) dialing = null
-            if (ws === socket) ws = null
+            if (ws === socket) {
+                ws = null
+                activeSocket.value = null
+            }
             liveWelcome = null
             failPending() // their results can only come on the socket that just went
-            _ui.update { it.copy(connected = false, seqRate = null) }
-            applyLoop(LoopStatus.SocketDead)
+            updateUiWithLoop(LoopStatus.SocketDead) { it.copy(connected = false, seqRate = null) }
             if (opened) {
                 // OkHttp's reader thread delivers frames and then the close (or a read failure), so this follows the
                 // socket's last frame. emit, not tryEmit: a full buffer waits instead of dropping it.
@@ -263,13 +271,12 @@ class SpikeClient(
                 }
                 stall.onState(now)
                 val r = fps.onFrame(m.data.seq, now)
-                _ui.update { it.copy(state = m.data, seqRate = r ?: it.seqRate) }
-                applyLoop(stall.status(now))
+                updateUiWithLoop(stall.status(now)) { it.copy(state = m.data, seqRate = r ?: it.seqRate) }
             }
             is ServerMsg.Pong -> {
                 stall.onPong(now)
-                _ui.update { it.copy(rttMs = (now - m.t).takeIf { d -> d >= 0 }) }
-                applyLoop(stall.status(now))
+                val rtt = (now - m.t).takeIf { d -> d >= 0 }
+                updateUiWithLoop(stall.status(now)) { it.copy(rttMs = rtt) }
             }
             is ServerMsg.Result -> {
                 val lines = if (m.ok) logLines(m.data) else null
@@ -297,16 +304,21 @@ class SpikeClient(
         return arr.map { (it as? JsonPrimitive)?.contentOrNull ?: it.toString() }
     }
 
-    /** Publishes the loop status; logs each transition once. Stalled -> seq rate reads 0; socket dead -> null. */
-    private fun applyLoop(status: LoopStatus) {
+    /** Publishes the loop status (optionally folded with [extra]), logging each transition once. Skips unchanged no-op ticks. */
+    private fun updateUiWithLoop(status: LoopStatus, extra: ((SpikeUi) -> SpikeUi)? = null) {
         val prev = synchronized(loopLock) {
             val p = _ui.value.loop
-            _ui.update {
-                it.copy(loop = status, seqRate = when (status) {
-                    LoopStatus.Alive -> it.seqRate
-                    LoopStatus.SocketDead -> null // no link, no rate: the screens show "-"
-                    LoopStatus.Stalled -> 0.0
-                })
+            if (extra == null && p == status) return
+            _ui.update { cur ->
+                val base = extra?.invoke(cur) ?: cur
+                base.copy(
+                    loop = status,
+                    seqRate = when (status) {
+                        LoopStatus.Alive -> base.seqRate
+                        LoopStatus.SocketDead -> null // no link, no rate: the screens show "-"
+                        LoopStatus.Stalled -> 0.0
+                    },
+                )
             }
             p
         }
@@ -315,21 +327,24 @@ class SpikeClient(
 
     private suspend fun pingLoop() {
         while (scope.isActive) {
-            ws?.send(encodeClient(ClientMsg.Ping(clock())))
+            val socket = activeSocket.filterNotNull().first()
+            if (ws === socket) socket.send(encodeClient(ClientMsg.Ping(clock())))
             delay(PING_MS)
         }
     }
 
-    /** Status depends on elapsed time, so re-evaluate it even when nothing arrives. */
+    /** Status depends on elapsed time, so re-evaluate it while connected even when nothing arrives. */
     private suspend fun statusLoop() {
         while (scope.isActive) {
+            val socket = activeSocket.filterNotNull().first()
             delay(STATUS_TICK_MS)
-            val socket = ws ?: continue
+            if (ws !== socket) continue
             val status = stall.status(clock())
-            applyLoop(status)
+            updateUiWithLoop(status)
             if (status == LoopStatus.SocketDead) {
                 log("no pong for ${stall.socketDeadMs} ms, reconnecting")
                 ws = null
+                activeSocket.value = null
                 socket.cancel()
             }
         }

@@ -59,6 +59,12 @@ class TtwClientTest {
         assertEquals("c1 FAIL no save loaded", c.ui.value.lastResult)
         c.handle("""{"type":"state","topic":"other","data":{"frame":1,"ms":1,"saveLoaded":true}}""")
         assertEquals("Megaton", c.ui.value.state!!.cell) // a frame for another topic changes nothing
+        val beforeCount = c.log.value.count { it.contains("loop SOCKET DEAD -> ALIVE") }
+        now += 100
+        c.handle(fx("state_spike.json"))
+        c.handle("""{"type":"pong","t":1190}""")
+        assertEquals(LoopStatus.Alive, c.ui.value.loop)
+        assertEquals(beforeCount, c.log.value.count { it.contains("loop SOCKET DEAD -> ALIVE") })
         c.stop()
     }
 

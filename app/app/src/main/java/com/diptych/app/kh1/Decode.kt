@@ -4,26 +4,62 @@ import com.diptych.app.net.RegionHex
 
 data class PartyMember(val name: String, val hp: Int?, val maxHp: Int?, val mp: Int?, val maxMp: Int?)
 
-private fun hexBytes(hex: String): ByteArray? {
-    if (hex.length % 2 != 0) return null
-    return ByteArray(hex.length / 2) { i ->
-        val hi = Character.digit(hex[2 * i], 16)
-        val lo = Character.digit(hex[2 * i + 1], 16)
-        if (hi < 0 || lo < 0) return null
-        ((hi shl 4) or lo).toByte()
-    }
+private const val HEX_CACHE_SLOTS = 32
+
+private class HexCache {
+    val keys = arrayOfNulls<String>(HEX_CACHE_SLOTS)
+    val vals = arrayOfNulls<ByteArray>(HEX_CACHE_SLOTS)
+    var next = 0
 }
 
-/** [n] bytes at [offset] from one region that fully covers them; null if uncovered or that region's hex is null. */
-internal fun readBytes(regions: List<RegionHex>, offset: Long, n: Int): ByteArray? {
+private val hexCache = ThreadLocal.withInitial { HexCache() }
+
+private fun hexVal(c: Char): Int = when (c) {
+    in '0'..'9' -> c - '0'
+    in 'a'..'f' -> c - 'a' + 10
+    in 'A'..'F' -> c - 'A' + 10
+    else -> -1
+}
+
+private fun hexBytes(hex: String): ByteArray? {
+    if ((hex.length and 1) != 0) return null
+    val cache = hexCache.get()!!
+    for (i in 0 until HEX_CACHE_SLOTS) {
+        val k = cache.keys[i] ?: continue
+        if (k === hex || k == hex) return cache.vals[i]
+    }
+    val n = hex.length / 2
+    val out = ByteArray(n)
+    for (i in 0 until n) {
+        val hi = hexVal(hex[2 * i])
+        val lo = hexVal(hex[2 * i + 1])
+        if (hi < 0 || lo < 0) return null
+        out[i] = ((hi shl 4) or lo).toByte()
+    }
+    val slot = cache.next
+    cache.keys[slot] = hex
+    cache.vals[slot] = out
+    cache.next = (slot + 1) and (HEX_CACHE_SLOTS - 1)
+    return out
+}
+
+private inline fun <T> withRegionSlice(regions: List<RegionHex>, offset: Long, n: Int, read: (ByteArray, Int) -> T): T? {
     for (r in regions) {
         val bytes = r.hex?.let(::hexBytes) ?: continue
         if (offset >= r.offset && offset + n <= r.offset + bytes.size) {
-            return bytes.copyOfRange((offset - r.offset).toInt(), (offset - r.offset).toInt() + n)
+            return read(bytes, (offset - r.offset).toInt())
         }
     }
     return null
 }
+
+/** [n] bytes at [offset] from one region that fully covers them; null if uncovered or that region's hex is null. */
+internal fun readBytes(regions: List<RegionHex>, offset: Long, n: Int): ByteArray? =
+    withRegionSlice(regions, offset, n) { bytes, start -> bytes.copyOfRange(start, start + n) }
+
+/** One byte (`0..255`) at [offset], or null when uncovered or unreadable; avoids copying a 1-byte slice. */
+internal fun readU8(regions: List<RegionHex>, offset: Long): Int? =
+    withRegionSlice(regions, offset, 1) { bytes, start -> bytes[start].toInt() and 0xFF }
 
 private fun u32(b: ByteArray, at: Int, width: Int): Int? =
     if (width != 4 || at + 4 > b.size) null
@@ -36,28 +72,32 @@ private fun u32(b: ByteArray, at: Int, width: Int): Int? =
  * an id missing from `names` is "Guest". Unreadable slot bytes omit members 1 and 2 (unknown, not empty).
  */
 fun decodeParty(party: PartyConfig, regions: List<RegionHex>): List<PartyMember> {
-    val slots = readBytes(regions, party.slots.offset, party.slots.length)
+    val slotLen = party.slots.length
+    val slotsOffset = party.slots.offset
     val f = party.battleBlock.fields
     val out = mutableListOf<PartyMember>()
     for (i in 0 until party.battleBlock.members) {
         val name = if (i == 0) party.names["0"] ?: "Sora" else {
-            val id = slots?.getOrNull(i - 1)?.toInt()?.and(0xFF) ?: continue
+            val id = if (i - 1 < slotLen) readU8(regions, slotsOffset + (i - 1)) else null
+            if (id == null) continue
             if (id == party.slots.empty) continue
             party.names[id.toString()] ?: "Guest"
         }
-        val b = readBytes(regions, party.battleBlock.offset + i.toLong() * party.battleBlock.stride, party.memberSpan)
-        out += PartyMember(
-            name,
-            b?.let { u32(it, f.hp.at, f.hp.width) }, b?.let { u32(it, f.maxHp.at, f.maxHp.width) },
-            b?.let { u32(it, f.mp.at, f.mp.width) }, b?.let { u32(it, f.maxMp.at, f.maxMp.width) },
-        )
+        val member = withRegionSlice(regions, party.battleBlock.offset + i.toLong() * party.battleBlock.stride, party.memberSpan) { b, start ->
+            PartyMember(
+                name,
+                u32(b, start + f.hp.at, f.hp.width), u32(b, start + f.maxHp.at, f.maxHp.width),
+                u32(b, start + f.mp.at, f.mp.width), u32(b, start + f.maxMp.at, f.maxMp.width),
+            )
+        } ?: PartyMember(name, null, null, null, null)
+        out += member
     }
     return out
 }
 
 /** Null when the chest's byte is not covered by a region with data. */
 fun chestOpened(chest: Chest, regions: List<RegionHex>): Boolean? {
-    val v = (readBytes(regions, chest.offset, 1) ?: return null)[0].toInt() and 0xFF
+    val v = readU8(regions, chest.offset) ?: return null
     return when {
         chest.bit != null -> (v shr chest.bit) and 1 == 1
         chest.atLeast != null -> v >= chest.atLeast
@@ -68,7 +108,7 @@ fun chestOpened(chest: Chest, regions: List<RegionHex>): Boolean? {
 /** First [StoryStep] whose `below` exceeds the world's story progress byte, or null when absent/unreadable/completed. */
 fun decodeStoryStep(story: StoryDef?, regions: List<RegionHex>): StoryStep? {
     if (story == null || story.steps.isEmpty()) return null
-    val v = (readBytes(regions, story.offset, 1) ?: return null)[0].toInt() and 0xFF
+    val v = readU8(regions, story.offset) ?: return null
     return story.steps.firstOrNull { v < it.below }
 }
 
@@ -107,51 +147,63 @@ data class SoraStatus(
     val itemSlots: List<Int?> = emptyList(),
 )
 
-private fun ByteArray.u8(at: Int): Int? = if (at in indices) this[at].toInt() and 0xFF else null
-
 /** Decodes Sora's stats, equipped weapon, unlocked magic tiers, and the items in his equipped slots. */
 fun decodeSoraStatus(party: PartyConfig, regions: List<RegionHex>): SoraStatus {
     val statsDef = party.soraStats ?: return SoraStatus()
-    val stats = readBytes(regions, statsDef.offset, statsDef.length)
-    val level = stats?.u8(statsDef.levelAt)?.takeIf { it > 0 }
-    val ap = stats?.u8(statsDef.apAt)
-    val strength = stats?.u8(statsDef.strengthAt)
-    val defense = stats?.u8(statsDef.defenseAt)
-    val weaponId = stats?.u8(statsDef.weaponAt)
-    val weapon = weaponId?.let { party.inventory?.weapons?.get(it.toString()) }
-
-    val unlockMask = stats?.u8(statsDef.magicUnlockAt)
-    val spells = party.magic?.let { magic ->
-        val mask = unlockMask ?: return@let emptyList()
-        val levels = readBytes(regions, magic.levelsOffset, magic.spells.size)
-        magic.spells.mapNotNull { spell ->
-            if (((mask shr spell.bit) and 1) == 0 || spell.tiers.isEmpty()) return@mapNotNull null
-            val rawTier = levels?.u8(spell.bit) ?: 1
-            val tierIdx = (rawTier - 1).coerceIn(0, spell.tiers.lastIndex)
-            LearnedSpell(spell.key, spell.tiers[tierIdx], spell.mpCost, spell.needsTarget, bit = spell.bit)
-        }
-    }.orEmpty()
-
+    var level: Int? = null
+    var ap: Int? = null
+    var strength: Int? = null
+    var defense: Int? = null
+    var weapon: String? = null
+    var unlockMask: Int? = null
     val equippedCounts = mutableMapOf<Int, Int>()
     val itemSlots = mutableListOf<Int?>()
-    if (stats != null) {
-        val slotCount = (stats.u8(statsDef.itemCountAt) ?: 0).coerceIn(0, statsDef.itemsMax)
+    val known = withRegionSlice(regions, statsDef.offset, statsDef.length) { stats, base ->
+        fun statByte(at: Int): Int? = if (at in 0 until statsDef.length) stats[base + at].toInt() and 0xFF else null
+        level = statByte(statsDef.levelAt)?.takeIf { it > 0 }
+        ap = statByte(statsDef.apAt)
+        strength = statByte(statsDef.strengthAt)
+        defense = statByte(statsDef.defenseAt)
+        weapon = statByte(statsDef.weaponAt)?.let { party.inventory?.weapons?.get(it.toString()) }
+        unlockMask = statByte(statsDef.magicUnlockAt)
+        val slotCount = (statByte(statsDef.itemCountAt) ?: 0).coerceIn(0, statsDef.itemsMax)
         for (i in 0 until slotCount) {
-            val id = stats.u8(statsDef.itemsAt + i)?.takeIf { it in 1..254 }
+            val id = statByte(statsDef.itemsAt + i)?.takeIf { it in 1..254 }
             itemSlots += id
             if (id != null) equippedCounts[id] = (equippedCounts[id] ?: 0) + 1
         }
-    }
+        true
+    } == true
+
+    val spells = party.magic?.let { magic ->
+        val mask = unlockMask ?: return@let emptyList()
+        val levelsSize = magic.spells.size
+        withRegionSlice(regions, magic.levelsOffset, levelsSize) { levels, base ->
+            magic.spells.mapNotNull { spell ->
+                if (((mask shr spell.bit) and 1) == 0 || spell.tiers.isEmpty()) return@mapNotNull null
+                val rawTier = if (spell.bit in 0 until levelsSize) levels[base + spell.bit].toInt() and 0xFF else 1
+                val tierIdx = (rawTier - 1).coerceIn(0, spell.tiers.lastIndex)
+                LearnedSpell(spell.key, spell.tiers[tierIdx], spell.mpCost, spell.needsTarget, bit = spell.bit)
+            }
+        } ?: magic.spells.mapNotNull { spell ->
+            if (((mask shr spell.bit) and 1) == 0 || spell.tiers.isEmpty()) return@mapNotNull null
+            LearnedSpell(spell.key, spell.tiers[0], spell.mpCost, spell.needsTarget, bit = spell.bit)
+        }
+    }.orEmpty()
 
     val items = party.inventory?.let { inv ->
-        val stock = readBytes(regions, inv.offset, inv.length)
-        inv.items.mapNotNull { def ->
-            val stockCount = stock?.u8(def.id) ?: 0
+        val itemsOut = withRegionSlice(regions, inv.offset, inv.length) { stock, base ->
+            inv.items.mapNotNull { def ->
+                val stockCount = if (def.id in 0 until inv.length) stock[base + def.id].toInt() and 0xFF else 0
+                val eqCount = equippedCounts[def.id] ?: 0
+                val total = maxOf(stockCount, eqCount)
+                if (eqCount <= 0 || total <= 0) null
+                else StockItem(def.id, def.name, total, eqCount > 0, def.needsTarget)
+            }
+        }
+        itemsOut ?: inv.items.mapNotNull { def ->
             val eqCount = equippedCounts[def.id] ?: 0
-            val total = maxOf(stockCount, eqCount)
-            // Only Sora's equipped slots (spec §7): stocked-only and save-point items (Tent etc.) are left out.
-            if (eqCount <= 0 || total <= 0) null
-            else StockItem(def.id, def.name, total, eqCount > 0, def.needsTarget)
+            if (eqCount <= 0) null else StockItem(def.id, def.name, eqCount, true, def.needsTarget)
         }
     }.orEmpty()
 
@@ -163,7 +215,7 @@ fun decodeSoraStatus(party: PartyConfig, regions: List<RegionHex>): SoraStatus {
         weapon = weapon,
         spells = spells,
         items = items,
-        known = stats != null,
+        known = known,
         itemSlots = itemSlots,
     )
 }
@@ -184,15 +236,16 @@ data class ActionState(
 fun decodeActionState(party: PartyConfig, regions: List<RegionHex>): ActionState {
     val spellCount = party.magic?.spells?.size ?: 7
     val shortcuts = party.shortcuts?.let { def ->
-        readBytes(regions, def.offset, def.length)?.map { b ->
-            (b.toInt() and 0xFF).takeIf { it != def.empty && it in 0 until spellCount }
+        withRegionSlice(regions, def.offset, def.length) { b, start ->
+            List(def.length) { i ->
+                (b[start + i].toInt() and 0xFF).takeIf { it != def.empty && it in 0 until spellCount }
+            }
         }
     }
-    val swap = party.swap?.let { readBytes(regions, it.offset, 1)?.u8(0) }?.takeIf { it == 0 || it == 1 }
+    val swap = party.swap?.let { readU8(regions, it.offset) }?.takeIf { it == 0 || it == 1 }
     val menu = party.commandMenu?.let { m ->
-        val type = readBytes(regions, m.typeOffset, 1)?.u8(0) ?: return@let null
-        fun at(o: Long) = readBytes(regions, o, 1)?.u8(0)
-        CommandMenuState(type, at(m.cursorOffset), at(m.partyHoverOffset), at(m.itemHoverOffset))
+        val type = readU8(regions, m.typeOffset) ?: return@let null
+        CommandMenuState(type, readU8(regions, m.cursorOffset), readU8(regions, m.partyHoverOffset), readU8(regions, m.itemHoverOffset))
     }
     return ActionState(shortcuts, swap, menu)
 }

@@ -99,7 +99,9 @@ class Kh1Session(
 
     private fun publish() {
         val s = lastState ?: return
-        val kept = s.regions?.filter { it.offset in sentOffsets }
-        _view.value = buildMapView(data, s.copy(regions = kept))
+        val rawRegions = s.regions
+        val effective = if (rawRegions == null || rawRegions.all { it.offset in sentOffsets }) s
+        else s.copy(regions = rawRegions.filter { it.offset in sentOffsets })
+        _view.value = buildMapView(data, effective)
     }
 }

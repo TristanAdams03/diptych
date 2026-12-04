@@ -41,4 +41,18 @@ class SpikeClientResultTest {
         assertNull(c.ui.value.state!!.soraHp)
         c.stop()
     }
+
+    @Test fun loopTransitionLoggedOnceAcrossRepeatedStateAndPongFrames() {
+        var now = 1_000L
+        val c = SpikeClient(clock = { now })
+        c.handle("""{"type":"pong","t":990}""")
+        c.handle(Fixtures.load("state_spike.json"))
+        now += 100
+        c.handle(Fixtures.load("state_spike.json"))
+        now += 100
+        c.handle("""{"type":"pong","t":1190}""")
+        assertEquals(LoopStatus.Alive, c.ui.value.loop)
+        assertEquals(1, c.log.value.count { it.contains("loop STALLED -> ALIVE") })
+        c.stop()
+    }
 }
