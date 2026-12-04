@@ -48,6 +48,9 @@ class TtwScreenshotTest {
         ammo = listOf(
             TtwInventoryItem("00004241", "10mm Round", count = 48),
         ),
+        misc = listOf(
+            TtwInventoryItem("0000000A", "Bobby Pin", count = 14),
+        ),
         caps = 482,
     )
     private val sampleChar = TtwCharacter(

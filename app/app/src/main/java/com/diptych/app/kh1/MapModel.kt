@@ -1,7 +1,9 @@
 package com.diptych.app.kh1
 
+import androidx.compose.runtime.Immutable
 import com.diptych.app.net.SpikeData
 
+@Immutable
 data class RoomView(
     val id: Int,
     val label: String,
@@ -14,6 +16,7 @@ data class RoomView(
     val locked: Boolean = false,
 )
 
+@Immutable
 data class RoomChest(
     val name: String,
     val contents: String?,
@@ -22,6 +25,7 @@ data class RoomChest(
     val isTrinity: Boolean = false,
 )
 
+@Immutable
 data class WorldSummary(
     val id: Int,
     val name: String,
@@ -33,6 +37,7 @@ data class WorldSummary(
     val trinitiesOpened: Int? = null,
 )
 
+@Immutable
 data class MapView(
     val worldName: String,
     val roomName: String,

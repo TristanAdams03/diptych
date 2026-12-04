@@ -134,4 +134,13 @@ class TtwClientTest {
             assertFalse(c.ui.value.connected)
         }
     }
+
+    @Test fun steadyStripsOnlyTelemetryFields() {
+        val a = (parseTtw(fx("state_spike.json")) as TtwMsg.State).data
+        val b = a.copy(frame = a.frame + 12, ms = a.ms + 200, snapUs = 95L)
+        assertEquals(a.steady(), b.steady())
+        assertEquals(0L, a.steady().frame)
+        assertNull(a.steady().snapUs)
+        assertEquals(a.hp, a.steady().hp)
+    }
 }

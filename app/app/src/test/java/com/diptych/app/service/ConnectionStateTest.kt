@@ -7,6 +7,7 @@ import com.diptych.app.kh1.buildMapView
 import com.diptych.app.net.PressSequenceArgs
 import com.diptych.app.net.ServerMsg
 import com.diptych.app.shell.FakePrefs
+import com.diptych.app.ttw.TtwState
 import com.diptych.app.ttw.TtwUi
 import com.diptych.app.shell.SeenRecord
 import com.diptych.app.shell.SeenStore
@@ -248,6 +249,22 @@ class ConnectionStateTest {
         ttw.ui.value = TtwUi(connected = true, rttMs = 4)
         dispatcher.runAll()
         assertEquals(TtwUi(connected = true, rttMs = 4), core.state.value.ttw)
+    }
+
+    @Test fun stationaryTtwTelemetryUpdatesDoNotReemitSnapshot() {
+        core.open(); dispatcher.runAll()
+        val base = TtwState(frame = 100L, ms = 1_000L, snapUs = 70L, saveLoaded = true, hp = 200.0, hpMax = 200.0)
+        ttw.ui.value = TtwUi(connected = true, state = base)
+        dispatcher.runAll()
+        val firstSnap = core.state.value
+
+        ttw.ui.value = TtwUi(connected = true, state = base.copy(frame = 112L, ms = 1_200L, snapUs = 64L))
+        dispatcher.runAll()
+        assertSame(firstSnap, core.state.value)
+
+        ttw.ui.value = TtwUi(connected = true, state = base.copy(frame = 124L, ms = 1_400L, snapUs = 62L, hp = 185.0))
+        dispatcher.runAll()
+        assertEquals(185.0, core.state.value.ttw.state?.hp)
     }
 
     @Test fun closeStopsTheLinkAndNeverReopens() {

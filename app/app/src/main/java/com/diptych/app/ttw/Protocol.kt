@@ -1,5 +1,6 @@
 package com.diptych.app.ttw
 
+import androidx.compose.runtime.Immutable
 import com.diptych.app.net.ServerMsg
 import com.diptych.app.net.protocolJson
 import kotlinx.serialization.SerialName
@@ -25,6 +26,7 @@ const val CMD_QUESTS = "spike.quests"
 const val CMD_ACTION = "spike.action"
 
 /** Limb condition percentages (0..100). */
+@Immutable
 @Serializable
 data class TtwLimbs(
     val head: Int = 100,
@@ -44,6 +46,7 @@ data class TtwLimbs(
     )
 }
 
+@Immutable
 @Serializable
 data class TtwInventoryItem(
     val formId: String,
@@ -53,6 +56,7 @@ data class TtwInventoryItem(
     val dt: Double? = null,
 )
 
+@Immutable
 @Serializable
 data class TtwInventory(
     val weapons: List<TtwInventoryItem> = emptyList(),
@@ -63,6 +67,7 @@ data class TtwInventory(
     val caps: Int? = null,
 )
 
+@Immutable
 @Serializable
 data class TtwStat(
     val name: String,
@@ -70,6 +75,7 @@ data class TtwStat(
     val base: Int = value,
 )
 
+@Immutable
 @Serializable
 data class TtwPerk(
     val name: String,
@@ -77,6 +83,7 @@ data class TtwPerk(
     val trait: Boolean = false,
 )
 
+@Immutable
 @Serializable
 data class TtwCharacter(
     val special: List<TtwStat> = emptyList(),
@@ -84,6 +91,7 @@ data class TtwCharacter(
     val perks: List<TtwPerk> = emptyList(),
 )
 
+@Immutable
 @Serializable
 data class TtwObjective(
     val id: Int = 0,
@@ -91,6 +99,7 @@ data class TtwObjective(
     val completed: Boolean = false,
 )
 
+@Immutable
 @Serializable
 data class TtwQuest(
     val formId: String,
@@ -101,12 +110,14 @@ data class TtwQuest(
     val objectives: List<TtwObjective> = emptyList(),
 )
 
+@Immutable
 @Serializable
 data class TtwQuestLog(
     val activeQuestId: String? = null,
     val quests: List<TtwQuest> = emptyList(),
 )
 
+@Immutable
 @Serializable
 data class TtwWorldDump(
     val worldspace: String? = null,
@@ -117,6 +128,7 @@ data class TtwWorldDump(
 )
 
 /** The game's HUD colours, each `[r,g,b]`. */
+@Immutable
 @Serializable
 data class TtwColors(
     val hudMain: List<Int>,
@@ -130,6 +142,7 @@ data class TtwColors(
 }
 
 /** `state` topic `spike` data. Everything after [saveLoaded] is null with no save loaded or when its reader faulted. */
+@Immutable
 @Serializable
 data class TtwState(
     val frame: Long,
@@ -163,7 +176,10 @@ data class TtwState(
     val cell: String? = null,
     val interior: Boolean? = null,
     val colors: TtwColors? = null,
-)
+) {
+    /** Clears per-frame telemetry fields (`frame`, `ms`, `snapUs`) so stationary snapshots compare equal. */
+    fun steady(): TtwState = copy(frame = 0L, ms = 0L, snapUs = null)
+}
 
 /** Plugin -> app frames. The client -> plugin frames are the shared [com.diptych.app.net.ClientMsg]. */
 sealed interface TtwMsg {

@@ -90,6 +90,7 @@ fun MapScreen(
     onAddNote: (String, String?) -> Unit = { _, _ -> },
     onToggleNote: (Long) -> Unit = {},
     onDeleteNote: (Long) -> Unit = {},
+    onClearDoneNotes: () -> Unit = {},
 ) {
     Box(Modifier.fillMaxSize().background(Kh1Colors.Ground)) {
         when {
@@ -111,6 +112,7 @@ fun MapScreen(
                 onAddNote = onAddNote,
                 onToggleNote = onToggleNote,
                 onDeleteNote = onDeleteNote,
+                onClearDoneNotes = onClearDoneNotes,
             )
         }
     }
@@ -139,6 +141,7 @@ private fun MapLayout(
     onAddNote: (String, String?) -> Unit,
     onToggleNote: (Long) -> Unit,
     onDeleteNote: (Long) -> Unit,
+    onClearDoneNotes: () -> Unit,
 ) {
     var activeTab by remember { mutableStateOf(initialTab) }
     var localSpoilers by remember { mutableStateOf(true) }
@@ -198,6 +201,7 @@ private fun MapLayout(
                         onAddNote = onAddNote,
                         onToggleNote = onToggleNote,
                         onDeleteNote = onDeleteNote,
+                        onClearDoneNotes = onClearDoneNotes,
                     )
                 }
             }
@@ -806,11 +810,12 @@ private fun EmptyNote(text: String) {
 
 @Composable
 private fun PartyTabContent(view: MapView, onReport: () -> Unit) {
-    val shortcuts = shortcutSpells(view)
-    val slotLabels = listOf("Y", "X", "A")
-    val shortcutSummary = shortcuts?.mapIndexed { idx, (_, sp) ->
-        "${slotLabels.getOrElse(idx) { "${idx + 1}" }}:${sp?.name ?: "-"}"
-    }?.joinToString(" · ") ?: "--"
+    val shortcutSummary = remember(view.actions.shortcuts, view.sora.spells) {
+        val slotLabels = listOf("Y", "X", "A")
+        shortcutSpells(view)?.mapIndexed { idx, (_, sp) ->
+            "${slotLabels.getOrElse(idx) { "${idx + 1}" }}:${sp?.name ?: "-"}"
+        }?.joinToString(" · ") ?: "--"
+    }
     val itemBelts = if (view.sora.known) "${view.sora.itemSlots.count { it != null }} / ${view.sora.itemSlots.size.coerceAtLeast(view.sora.items.size)}" else "--"
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(Modifier.weight(1f).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -872,6 +877,7 @@ private fun JournalTabContent(
     onAddNote: (String, String?) -> Unit,
     onToggleNote: (Long) -> Unit,
     onDeleteNote: (Long) -> Unit,
+    onClearDoneNotes: () -> Unit,
 ) {
     var chestFilter by remember { mutableStateOf(RoomChestFilter.All) }
     var showNotesPane by remember { mutableStateOf(false) }
@@ -1011,6 +1017,15 @@ private fun JournalTabContent(
                             .padding(horizontal = 8.dp),
                         contentAlignment = Alignment.Center,
                     ) { Text("+ ROOM", color = Kh1Colors.Gold, fontFamily = Fredoka, fontWeight = FontWeight.W600, fontSize = 10.sp) }
+                    if (notes.any { it.done }) {
+                        Box(
+                            Modifier.height(30.dp).background(Kh1Colors.Room, RoundedCornerShape(8.dp))
+                                .border(1.dp, Kh1Colors.KeyRim, RoundedCornerShape(8.dp))
+                                .clickable(role = Role.Button, onClick = onClearDoneNotes)
+                                .padding(horizontal = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) { Text("CLEAR", color = Kh1Colors.Muted, fontFamily = Fredoka, fontWeight = FontWeight.W600, fontSize = 10.sp) }
+                    }
                 }
                 if (notes.isEmpty()) {
                     EmptyNote("No notes yet. Jot reminders for Trinities or locked rooms.")

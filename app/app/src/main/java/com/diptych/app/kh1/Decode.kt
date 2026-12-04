@@ -1,7 +1,9 @@
 package com.diptych.app.kh1
 
+import androidx.compose.runtime.Immutable
 import com.diptych.app.net.RegionHex
 
+@Immutable
 data class PartyMember(val name: String, val hp: Int?, val maxHp: Int?, val mp: Int?, val maxMp: Int?)
 
 private const val HEX_CACHE_SLOTS = 32
@@ -112,6 +114,7 @@ fun decodeStoryStep(story: StoryDef?, regions: List<RegionHex>): StoryStep? {
     return story.steps.firstOrNull { v < it.below }
 }
 
+@Immutable
 data class LearnedSpell(
     val key: String,
     val name: String,
@@ -125,6 +128,7 @@ data class LearnedSpell(
     val actionReason: String? = null,
 )
 
+@Immutable
 data class StockItem(
     val id: Int,
     val name: String,
@@ -137,6 +141,7 @@ data class StockItem(
     val actionReason: String? = null,
 )
 
+@Immutable
 data class SoraStatus(
     val level: Int? = null,
     val ap: Int? = null,
@@ -225,9 +230,11 @@ fun decodeSoraStatus(party: PartyConfig, regions: List<RegionHex>): SoraStatus {
 }
 
 /** The command menu's bytes (inferred layout): [type] 0 is the top level. */
+@Immutable
 data class CommandMenuState(val type: Int, val cursor: Int?, val partyHover: Int?, val itemHover: Int?)
 
 /** What actions are planned from. Each field is null when its bytes are not watched or unreadable (unknown). */
+@Immutable
 data class ActionState(
     /** One entry per shortcut slot: the spell bit (0..6), or null for an empty slot. Null when unreadable. */
     val shortcuts: List<Int?>? = null,

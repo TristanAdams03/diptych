@@ -1,5 +1,6 @@
 package com.diptych.app.ttw
 
+import androidx.compose.runtime.Immutable
 import com.diptych.app.FpsMeter
 import com.diptych.app.LoopStatus
 import com.diptych.app.StallDetector
@@ -52,6 +53,7 @@ internal fun friendlyTtwError(error: String?): String = when (error) {
 }
 
 /** Everything the TTW screens show: the plugin's handshake, the last `spike` frame, and the link's health. */
+@Immutable
 data class TtwUi(
     val connected: Boolean = false,
     val welcome: TtwMsg.Welcome? = null,
@@ -69,7 +71,10 @@ data class TtwUi(
     val inventorySupported: Boolean = true,
     val characterSupported: Boolean = true,
     val questsSupported: Boolean = true,
-)
+) {
+    /** Strips per-frame telemetry (`frame`, `ms`, `snapUs`) so idle 5Hz frames don't trigger dashboard recompositions. */
+    fun steady(): TtwUi = copy(state = state?.steady())
+}
 
 /**
  * WebSocket client for the TTW xNVSE plugin: hello -> subscribe{spike, 5}; ping every 1 s; reconnects forever with
@@ -113,6 +118,7 @@ class TtwClient(
     private var job: Job? = null
     private val pendingCmds = ConcurrentHashMap<String, String>()
     @Volatile private var autoFetchedForSave = false
+    private val noteSeq = AtomicInteger(0)
 
     override fun log(line: String) {
         val stamped = "${synchronized(timeFmt) { timeFmt.format(Date(clock())) }} $line"
@@ -336,6 +342,7 @@ class TtwClient(
 
     private fun handleResult(cmdName: String?, m: TtwMsg.Result, line: String) {
         var refreshInv = false
+        var scheduleNoteClear = false
         val isBgFetch = cmdName == CMD_INVENTORY || cmdName == CMD_CHARACTER || cmdName == CMD_QUESTS
         _ui.update { cur ->
             var next = if (isBgFetch) cur else cur.copy(lastResult = line)
@@ -347,6 +354,7 @@ class TtwClient(
                         next = next.copy(inventorySupported = false)
                     } else {
                         next = next.copy(actionNote = friendlyTtwError(m.error))
+                        scheduleNoteClear = true
                     }
                 }
                 CMD_CHARACTER -> {
@@ -356,6 +364,7 @@ class TtwClient(
                         next = next.copy(characterSupported = false)
                     } else {
                         next = next.copy(actionNote = friendlyTtwError(m.error))
+                        scheduleNoteClear = true
                     }
                 }
                 CMD_QUESTS -> {
@@ -365,6 +374,7 @@ class TtwClient(
                         next = next.copy(questsSupported = false)
                     } else {
                         next = next.copy(actionNote = friendlyTtwError(m.error))
+                        scheduleNoteClear = true
                     }
                 }
                 CMD_DUMP_WORLD -> {
@@ -373,6 +383,7 @@ class TtwClient(
                     } else {
                         next = next.copy(actionNote = friendlyTtwError(m.error))
                     }
+                    scheduleNoteClear = true
                 }
                 CMD_ACTION -> {
                     if (m.ok) {
@@ -381,6 +392,7 @@ class TtwClient(
                     } else {
                         next = next.copy(actionNote = friendlyTtwError(m.error))
                     }
+                    scheduleNoteClear = true
                 }
                 CMD_EQUIP, CMD_EQUIP_ITEM -> {
                     if (m.ok) {
@@ -397,12 +409,23 @@ class TtwClient(
                     } else {
                         next = next.copy(actionNote = friendlyTtwError(m.error))
                     }
+                    scheduleNoteClear = true
                 }
                 else -> if (!m.ok && m.error != null) {
                     next = next.copy(actionNote = friendlyTtwError(m.error))
+                    scheduleNoteClear = true
                 }
             }
             next
+        }
+        if (scheduleNoteClear) {
+            val seq = noteSeq.incrementAndGet()
+            scope.launch {
+                delay(ACTION_NOTE_MS)
+                if (noteSeq.get() == seq) {
+                    _ui.update { it.copy(actionNote = null) }
+                }
+            }
         }
         if (refreshInv && ws != null) fetchInventory()
     }
@@ -440,5 +463,6 @@ class TtwClient(
         const val BACKOFF_START_MS = 500L
         const val BACKOFF_CAP_MS = 3000L
         const val LOG_LINES = 50
+        const val ACTION_NOTE_MS = 4000L
     }
 }

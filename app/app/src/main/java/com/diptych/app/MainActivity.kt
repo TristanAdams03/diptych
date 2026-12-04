@@ -180,10 +180,6 @@ class MainActivity : ComponentActivity() {
             val b = service.value
             // A StateFlow hands over its current value on collect, so a rebind shows the true state at once.
             val snap by (b?.state ?: UNBOUND).collectAsState()
-            val log by (b?.client?.log ?: NO_LOG).collectAsState()
-            val ttwLog by (b?.ttw?.log ?: NO_LOG).collectAsState()
-            val ttwNotes by ttwNotesStore.notes.collectAsState()
-            val kh1Notes by kh1NotesStore.notes.collectAsState()
             val toggleFocus = {
                 focusMode?.toggle()
                 focusOn.value = focusMode?.enabled ?: false
@@ -211,8 +207,10 @@ class MainActivity : ComponentActivity() {
                 diagnostics = {
                     // One diagnostics screen per link; the game that is (or was last) talking gets it.
                     if (diagnosticsGame(snap) == TTW_ID) {
+                        val liveTtw by (b?.ttw?.ui ?: NO_TTW).collectAsState()
+                        val ttwLog by (b?.ttw?.log ?: NO_LOG).collectAsState()
                         TtwDiagnostics(
-                            ui = snap.ttw,
+                            ui = if (b != null) liveTtw else snap.ttw,
                             log = ttwLog,
                             focusOn = focusOn.value,
                             onEquip = { b?.ttw?.equipFirstWeapon() },
@@ -221,6 +219,7 @@ class MainActivity : ComponentActivity() {
                             onCopyReport = { copyTtwReport() },
                         )
                     } else {
+                        val log by (b?.client?.log ?: NO_LOG).collectAsState()
                         SpikeScreen(
                             ui = snap.ui,
                             log = log,
@@ -235,6 +234,7 @@ class MainActivity : ComponentActivity() {
                 },
                 companion = { gameId ->
                     if (gameId == TTW_ID) {
+                        val ttwNotes by ttwNotesStore.notes.collectAsState()
                         TtwScreen(
                             ui = snap.ttw,
                             connection = companionLabel(snap),
@@ -249,8 +249,11 @@ class MainActivity : ComponentActivity() {
                             onAddNote = { text, tag -> ttwNotesStore.add(text, tag) },
                             onToggleNote = { id -> ttwNotesStore.toggle(id) },
                             onDeleteNote = { id -> ttwNotesStore.remove(id) },
+                            onClearDoneNotes = { ttwNotesStore.clearCompleted() },
+                            liveUiFlow = b?.ttw?.ui,
                         )
                     } else {
+                        val kh1Notes by kh1NotesStore.notes.collectAsState()
                         MapScreen(
                             view = snap.view,
                             connection = companionLabel(snap),
@@ -270,6 +273,7 @@ class MainActivity : ComponentActivity() {
                             onAddNote = { text, tag -> kh1NotesStore.add(text, tag) },
                             onToggleNote = { id -> kh1NotesStore.toggle(id) },
                             onDeleteNote = { id -> kh1NotesStore.remove(id) },
+                            onClearDoneNotes = { kh1NotesStore.clearCompleted() },
                         )
                     }
                 },
@@ -493,3 +497,4 @@ class MainActivity : ComponentActivity() {
 /** What the screens show in the moment before the service connects. */
 private val UNBOUND: StateFlow<ConnectionSnapshot> = MutableStateFlow(ConnectionSnapshot()).asStateFlow()
 private val NO_LOG: StateFlow<List<String>> = MutableStateFlow(emptyList<String>()).asStateFlow()
+private val NO_TTW: StateFlow<com.diptych.app.ttw.TtwUi> = MutableStateFlow(com.diptych.app.ttw.TtwUi()).asStateFlow()

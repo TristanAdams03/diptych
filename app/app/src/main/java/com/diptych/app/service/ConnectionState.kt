@@ -1,5 +1,6 @@
 package com.diptych.app.service
 
+import androidx.compose.runtime.Immutable
 import com.diptych.app.SpikeUi
 import com.diptych.app.kh1.CastOutcome
 import com.diptych.app.kh1.Kh1Data
@@ -22,6 +23,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -40,6 +43,7 @@ const val KH1_ID = "kh1"
  * - [live]: every link's live welcome by game id, in the order they went live. [welcome] is its first supported value,
  *   or its first value when none is supported.
  */
+@Immutable
 data class ConnectionSnapshot(
     val ui: SpikeUi = SpikeUi(),
     val view: MapView? = null,
@@ -170,7 +174,11 @@ class ConnectionCore<L : Kh1GameLink>(
         newTtw?.invoke()?.let { t ->
             ttw = t
             follow(TTW_ID, t)
-            scope.launch(start = CoroutineStart.UNDISPATCHED) { t.ui.collect { u -> _state.update { it.copy(ttw = u) } } }
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                t.ui.map { it.steady() }.distinctUntilChanged().collect { u ->
+                    _state.update { it.copy(ttw = u) }
+                }
+            }
             t.start()
         }
         l.start()
