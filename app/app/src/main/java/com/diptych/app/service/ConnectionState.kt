@@ -167,7 +167,9 @@ class ConnectionCore<L : Kh1GameLink>(
         val s = Kh1Session(RelayLink(l, forSession.receiveAsFlow()), data, scope, l::log)
         session = s
         follow(KH1_ID, l) { forSession.trySend(it) }
-        scope.launch(start = CoroutineStart.UNDISPATCHED) { l.ui.collect { u -> _state.update { it.copy(ui = u) } } }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            l.ui.map { it.steady() }.distinctUntilChanged().collect { u -> _state.update { it.copy(ui = u) } }
+        }
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             s.view.collect { v -> _state.update { it.copy(view = v) } }
         }

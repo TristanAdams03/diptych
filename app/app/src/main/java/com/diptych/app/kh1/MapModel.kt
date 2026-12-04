@@ -56,6 +56,8 @@ data class MapView(
     val actions: ActionState = ActionState(),
     /** Treasures in the player's current room, with live opened status. */
     val roomChests: List<RoomChest> = emptyList(),
+    /** Treasures grouped by room id across the current world, with live opened status. */
+    val worldChests: Map<Int, List<RoomChest>> = emptyMap(),
     val isGummi: Boolean = false,
 )
 
@@ -117,9 +119,10 @@ private fun buildBaseView(data: Kh1Data, state: SpikeData): MapView {
     val openedCount = count(states.map { it.second })
     val trinityStates = states.filter { it.first.isTrinity }
     val trinitiesOpenedCount = count(trinityStates.map { it.second })
-    val currentChests = states.filter { it.first.room == state.room }.map { (c, op) ->
+    val byRoomChests = states.groupBy({ it.first.room }) { (c, op) ->
         RoomChest(c.name, c.contents, op, c.requirements, c.isTrinity)
     }
+    val currentChests = byRoomChests[state.room].orEmpty()
     val summaries = data.worlds.map { w ->
         val isCurrent = w.id == world.id
         WorldSummary(
@@ -148,6 +151,7 @@ private fun buildBaseView(data: Kh1Data, state: SpikeData): MapView {
         worlds = summaries,
         actions = actions,
         roomChests = currentChests,
+        worldChests = byRoomChests,
         isGummi = state.inGummi == true,
     )
 }

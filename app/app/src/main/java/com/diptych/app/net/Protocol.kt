@@ -1,5 +1,6 @@
 package com.diptych.app.net
 
+import androidx.compose.runtime.Immutable
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
@@ -20,6 +21,7 @@ val protocolJson = Json {
 }
 
 /** `state` topic `kh1.spike` data. Every field but [seq] and [ms] is null when unsupported or its reader faulted. */
+@Immutable
 @Serializable
 data class SpikeData(
     val seq: Long,
@@ -35,14 +37,19 @@ data class SpikeData(
     val inputBytes: String? = null,
     /** Present only while a `kh1.watch` is set: one entry per watched region, in watch order. */
     val regions: List<RegionHex>? = null,
-)
+) {
+    /** Clears per-frame counters (`seq`, `ms`) so stationary 5Hz frames compare equal. */
+    fun steady(): SpikeData = copy(seq = 0L, ms = 0L)
+}
 
 /** One watched region's bytes as hex, or null when the read failed. */
+@Immutable
 @Serializable
 data class RegionHex(val offset: Long, val hex: String?)
 
 /** Server -> client messages. */
 sealed interface ServerMsg {
+    @Immutable
     @Serializable
     data class Welcome(
         val plugin: String,

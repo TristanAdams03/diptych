@@ -131,6 +131,8 @@ void WsServer::stop() {
     {
         std::lock_guard<std::mutex> lk(clientsMx_);
         gone.swap(clients_);
+        anySub_.store(false, std::memory_order_relaxed);
+        spikeRateHz_.store(0, std::memory_order_relaxed);
     }
     for (auto& c : gone)
         if (c->s != INVALID_SOCKET) closesocket(c->s);
@@ -141,6 +143,7 @@ void WsServer::stop() {
     {
         std::lock_guard<std::mutex> lk(cmdMx_);
         commands_.clear();
+        hasCmd_.store(false, std::memory_order_relaxed);
     }
     port_ = 0;
     if (wsaStarted_) {
@@ -152,10 +155,15 @@ void WsServer::stop() {
 uint16_t WsServer::port() const { return port_; }
 
 bool WsServer::pollCommand(PendingCommand& out) {
+    if (!hasCmd_.load(std::memory_order_acquire)) return false;
     std::lock_guard<std::mutex> lk(cmdMx_);
-    if (commands_.empty()) return false;
+    if (commands_.empty()) {
+        hasCmd_.store(false, std::memory_order_release);
+        return false;
+    }
     out = std::move(commands_.front());
     commands_.pop_front();
+    hasCmd_.store(!commands_.empty(), std::memory_order_release);
     return true;
 }
 
@@ -209,7 +217,29 @@ void WsServer::setInfo(proto::Info info) {
 
 void WsServer::setEventLog(std::function<void(const std::string&)> fn) { eventLog_ = std::move(fn); }
 
+void WsServer::updateSubCacheLocked() {
+    bool any = false;
+    int spikeBest = 0;
+    const std::string spikeTopic(proto::kSpikeTopic);
+    for (const auto& c : clients_) {
+        if (!c->open) continue;
+        if (!c->sub.topics.empty()) any = true;
+        if (proto::subscribed(c->sub, spikeTopic)) {
+            spikeBest = std::max(spikeBest, std::max(1, c->sub.rateHz));
+        }
+    }
+    anySub_.store(any, std::memory_order_release);
+    spikeRateHz_.store(spikeBest, std::memory_order_release);
+}
+
 bool WsServer::hasSubscriber(const std::string& topic, int& rateHz) const {
+    if (!anySub_.load(std::memory_order_acquire)) return false;
+    if (topic == proto::kSpikeTopic) {
+        const int cached = spikeRateHz_.load(std::memory_order_acquire);
+        if (cached <= 0) return false;
+        rateHz = cached;
+        return true;
+    }
     std::lock_guard<std::mutex> lk(clientsMx_);
     bool any = false;
     int best = 0;
@@ -256,6 +286,7 @@ void WsServer::beginClose(Client& c, uint16_t code) {
     std::lock_guard<std::mutex> lk(clientsMx_);
     c.open = false;
     c.queue.clear();
+    updateSubCacheLocked();
 }
 
 void WsServer::handleText(Client& c, const std::string& text) {
@@ -273,13 +304,17 @@ void WsServer::handleText(Client& c, const std::string& text) {
     {
         std::lock_guard<std::mutex> lk(clientsMx_);
         c.sub = sub;
+        updateSubCacheLocked();
     }
     if (in.route == proto::Route::MainThread) {
         bool full = false;
         {
             std::lock_guard<std::mutex> lk(cmdMx_);
             full = commands_.size() >= kMaxQueuedCommands;
-            if (!full) commands_.push_back({in.commandId, in.commandName, std::move(in.commandArgs), c.id});
+            if (!full) {
+                commands_.push_back({in.commandId, in.commandName, std::move(in.commandArgs), c.id});
+                hasCmd_.store(true, std::memory_order_release);
+            }
         }
         if (!full) return;
         in.reply = proto::result_json(in.commandId, {false, "busy", nullptr});
@@ -448,6 +483,7 @@ void WsServer::runLoop_() {
                                             [](const std::unique_ptr<Client>& c) { return !c->dead; });
             gone.assign(std::make_move_iterator(it), std::make_move_iterator(clients_.end()));
             clients_.erase(it, clients_.end());
+            if (!gone.empty()) updateSubCacheLocked();
         }
         for (auto& c : gone) closesocket(c->s);
         gone.clear();

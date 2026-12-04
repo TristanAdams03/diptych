@@ -3,6 +3,7 @@ package com.diptych.app.kh1.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -33,6 +35,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.diptych.app.kh1.MapView
 import com.diptych.app.kh1.RoomView
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 // Grid geometry in dp. The title and key bar are their own layout slots, so the grid only needs a small margin.
@@ -110,16 +114,43 @@ internal fun centeredPan(target: Offset?, cw: Float, ch: Float, vw: Float, vh: F
     if (target == null) Offset.Zero
     else Offset(clampPan(vw / 2 - target.x, cw, vw), clampPan(vh / 2 - target.y, ch, vh))
 
-/** The map panel: title, pannable room grid, key bar; or "No map for this world yet". */
+/** The map panel: title, pannable room grid, optional room peek & recenter, key bar; or "No map for this world yet". */
 @Composable
-fun RoomMap(view: MapView, modifier: Modifier = Modifier, showSpoilers: Boolean = true) {
+fun RoomMap(
+    view: MapView,
+    modifier: Modifier = Modifier,
+    showSpoilers: Boolean = true,
+    inspectedRoomId: Int? = null,
+    onSelectRoom: ((Int?) -> Unit)? = null,
+    onInspectInJournal: ((Int) -> Unit)? = null,
+) {
+    var recenterTick by remember { mutableIntStateOf(0) }
+    var pannedAway by remember(view.worldName) { mutableStateOf(false) }
+
     Column(modifier.kh1Panel().padding(2.dp).clip(RoundedCornerShape(12.dp))) {
-        Text(
-            if (view.chestsTotal == 0) "ROOMS" else "ROOMS · CHESTS ${view.chestsOpened ?: "?"} / ${view.chestsTotal}",
-            Modifier.fillMaxWidth().padding(start = 10.dp, top = 4.dp, bottom = 2.dp),
-            color = Kh1Colors.Muted, fontFamily = Fredoka, fontWeight = FontWeight.W500, fontSize = 12.sp,
-            letterSpacing = 1.5.sp,
-        )
+        Row(
+            Modifier.fillMaxWidth().padding(start = 10.dp, end = 8.dp, top = 4.dp, bottom = 2.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                if (view.chestsTotal == 0) "ROOMS" else "ROOMS · CHESTS ${view.chestsOpened ?: "?"} / ${view.chestsTotal}",
+                color = Kh1Colors.Muted, fontFamily = Fredoka, fontWeight = FontWeight.W500, fontSize = 12.sp,
+                letterSpacing = 1.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (pannedAway && view.rooms.any { it.here }) {
+                Text(
+                    "CENTER",
+                    Modifier.clip(RoundedCornerShape(6.dp))
+                        .background(Kh1Colors.Room)
+                        .border(1.dp, Kh1Colors.Gold, RoundedCornerShape(6.dp))
+                        .clickable(role = Role.Button) { recenterTick++ }
+                        .padding(horizontal = 7.dp, vertical = 1.dp),
+                    color = Kh1Colors.Gold, fontFamily = Fredoka, fontWeight = FontWeight.W600, fontSize = 10.sp,
+                )
+            }
+        }
         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
             if (view.rooms.isEmpty()) {
                 Text(
@@ -129,15 +160,80 @@ fun RoomMap(view: MapView, modifier: Modifier = Modifier, showSpoilers: Boolean 
                     textAlign = TextAlign.Center,
                 )
             } else {
-                PannableGrid(view, showSpoilers)
+                PannableGrid(
+                    view = view,
+                    showSpoilers = showSpoilers,
+                    inspectedRoomId = inspectedRoomId,
+                    recenterTick = recenterTick,
+                    onPannedAway = { pannedAway = it },
+                    onSelectRoom = onSelectRoom,
+                )
             }
+        }
+        val peekRoom = inspectedRoomId?.let { rid -> view.rooms.firstOrNull { it.id == rid } }
+        if (peekRoom != null) {
+            RoomPeekBar(
+                room = peekRoom,
+                trinities = view.worldChests[peekRoom.id]?.count { it.isTrinity } ?: 0,
+                onOpenJournal = if (onInspectInJournal != null) ({ onInspectInJournal(peekRoom.id) }) else null,
+                onDismiss = { onSelectRoom?.invoke(null) },
+            )
         }
         if (view.rooms.isNotEmpty()) KeyBar(showSpoilers, Modifier)
     }
 }
 
 @Composable
-private fun PannableGrid(view: MapView, showSpoilers: Boolean) {
+private fun RoomPeekBar(
+    room: RoomView,
+    trinities: Int,
+    onOpenJournal: (() -> Unit)?,
+    onDismiss: () -> Unit,
+) {
+    val shape = RoundedCornerShape(8.dp)
+    val countStr = chestText(room.opened, room.total)
+    val trinityStr = if (trinities > 0) " · ${trinities}★" else ""
+    Row(
+        Modifier.padding(start = 8.dp, end = 8.dp, bottom = 4.dp).fillMaxWidth()
+            .background(Kh1Colors.Ground, shape).border(1.dp, Kh1Colors.Mp, shape)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            "${room.label} · $countStr$trinityStr",
+            Modifier.weight(1f),
+            color = Kh1Colors.Text, fontFamily = Nunito, fontWeight = FontWeight.W800, fontSize = 11.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        if (onOpenJournal != null) {
+            Text(
+                "OPEN CHESTS",
+                Modifier.clip(RoundedCornerShape(6.dp))
+                    .background(Kh1Colors.You)
+                    .border(1.dp, Color.White, RoundedCornerShape(6.dp))
+                    .clickable(role = Role.Button, onClick = onOpenJournal)
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                color = Color.White, fontFamily = Fredoka, fontWeight = FontWeight.W600, fontSize = 10.sp,
+            )
+        }
+        Text(
+            "×",
+            Modifier.clickable(role = Role.Button, onClick = onDismiss).padding(horizontal = 4.dp),
+            color = Kh1Colors.Muted, fontFamily = Fredoka, fontSize = 13.sp,
+        )
+    }
+}
+
+@Composable
+private fun PannableGrid(
+    view: MapView,
+    showSpoilers: Boolean,
+    inspectedRoomId: Int?,
+    recenterTick: Int,
+    onPannedAway: (Boolean) -> Unit,
+    onSelectRoom: ((Int?) -> Unit)?,
+) {
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val px = with(density) { 1.dp.toPx() }
@@ -149,17 +245,23 @@ private fun PannableGrid(view: MapView, showSpoilers: Boolean) {
         val cw = m.contentWidth(cols) * px
         val ch = m.contentHeight(rows) * px
         val here = view.rooms.firstOrNull { it.here }
-        // Re-center on world change, viewport change, or when the current room first becomes known; drags move it after that.
-        var pan by remember(view.worldName, vw, vh, here != null) {
+        val basePan = remember(view.worldName, vw, vh, here?.id) {
             val target = here?.let { Offset((m.boxX(it.col) + m.boxW / 2) * px, (m.boxY(it.row) + m.boxH / 2) * px) }
-            mutableStateOf(centeredPan(target, cw, ch, vw, vh))
+            centeredPan(target, cw, ch, vw, vh)
         }
-        val byId = view.rooms.associateBy { it.id }
+        // Re-center on world change, viewport change, current room change, or explicit Center tap; drags move it after that.
+        var pan by remember(view.worldName, vw, vh, here != null, recenterTick) {
+            onPannedAway(false)
+            mutableStateOf(basePan)
+        }
+        val byId = remember(view.rooms) { view.rooms.associateBy { it.id } }
         Box(
-            Modifier.fillMaxSize().pointerInput(view.worldName, cw, ch, vw, vh) {
+            Modifier.fillMaxSize().pointerInput(view.worldName, cw, ch, vw, vh, basePan) {
                 detectDragGestures { change, drag ->
                     change.consume()
-                    pan = Offset(clampPan(pan.x + drag.x, cw, vw), clampPan(pan.y + drag.y, ch, vh))
+                    val next = Offset(clampPan(pan.x + drag.x, cw, vw), clampPan(pan.y + drag.y, ch, vh))
+                    pan = next
+                    onPannedAway(abs(next.x - basePan.x) > 8f || abs(next.y - basePan.y) > 8f)
                 }
             },
         ) {
@@ -174,11 +276,16 @@ private fun PannableGrid(view: MapView, showSpoilers: Boolean) {
                 }
             }
             for (r in view.rooms) {
+                val isInspected = inspectedRoomId != null && r.id == inspectedRoomId && !r.here
                 RoomBox(
-                    r, m, showSpoilers,
-                    Modifier.offset {
+                    r = r,
+                    m = m,
+                    showSpoilers = showSpoilers,
+                    inspected = isInspected,
+                    modifier = Modifier.offset {
                         IntOffset((m.boxX(r.col) * px + pan.x).roundToInt(), (m.boxY(r.row) * px + pan.y).roundToInt())
                     },
+                    onClick = if (onSelectRoom != null) ({ onSelectRoom(if (inspectedRoomId == r.id) null else r.id) }) else null,
                 )
             }
         }
@@ -188,26 +295,37 @@ private fun PannableGrid(view: MapView, showSpoilers: Boolean) {
 private val RoomShape = RoundedCornerShape(9.dp)
 
 @Composable
-private fun RoomBox(r: RoomView, m: GridMetrics, showSpoilers: Boolean, modifier: Modifier) {
+private fun RoomBox(
+    r: RoomView,
+    m: GridMetrics,
+    showSpoilers: Boolean,
+    inspected: Boolean,
+    modifier: Modifier,
+    onClick: (() -> Unit)? = null,
+) {
     val isNext = showSpoilers && r.next && !r.here
     val isLocked = showSpoilers && r.locked && !r.here && !isNext
     val fill = if (r.here) Kh1Colors.You else Kh1Colors.Room
     val borderMod = when {
         r.here -> Modifier.border(2.dp, Color.White, RoomShape)
+        inspected -> Modifier.border(2.dp, Kh1Colors.Mp, RoomShape)
         isNext -> Modifier.border(2.dp, Kh1Colors.Gold, RoomShape)
         isLocked -> Modifier.dashedBorder(1.5.dp, Kh1Colors.LockedRim, 9.dp)
         else -> Modifier.border(1.5.dp, Kh1Colors.RoomRim, RoomShape)
     }
     val titleColor = when {
         r.here -> Color.White
+        inspected -> Kh1Colors.Mp
         isNext -> Kh1Colors.Gold
         isLocked -> Kh1Colors.Dim
         else -> Kh1Colors.Text
     }
     Box(
         modifier.requiredSize(m.boxW.dp, m.boxH.dp)
+            .clip(RoomShape)
             .background(fill, RoomShape)
             .then(borderMod)
+            .let { mod -> if (onClick != null) mod.clickable(role = Role.Button, onClick = onClick) else mod }
             .padding(horizontal = m.innerPad.dp, vertical = if (m.boxH < FIT_BOX_H) 2.dp else 3.dp),
         contentAlignment = Alignment.Center,
     ) {

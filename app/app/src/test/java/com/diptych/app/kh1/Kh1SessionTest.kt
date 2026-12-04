@@ -16,6 +16,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 private class FakeLink : Kh1Link {
@@ -223,5 +224,19 @@ class Kh1SessionTest {
         val st = parseServer(Fixtures.load("state_watch.json")) as ServerMsg.State
         assertNotNull(st.data.regions)
         assertNull(st.data.regions!![1].hex)
+    }
+
+    @Test fun stationaryFramesWithChangingSeqAndMsReuseMapView() {
+        welcome()
+        val regions = TestData.partyRegions() + TestData.hbRegions()
+        link.bus.tryEmit(ServerMsg.State("kh1.spike", state(15, 6, regions).copy(seq = 1L, ms = 100L)))
+        val first = session.view.value
+        assertNotNull(first)
+        // Only seq and ms advance: Kh1Session skips decoding + building a fresh MapView.
+        link.bus.tryEmit(ServerMsg.State("kh1.spike", state(15, 6, regions).copy(seq = 2L, ms = 300L)))
+        assertSame(first, session.view.value)
+        // Room change breaks the cache and emits a new MapView.
+        link.bus.tryEmit(ServerMsg.State("kh1.spike", state(15, 5, regions).copy(seq = 3L, ms = 500L)))
+        assertTrue(first !== session.view.value)
     }
 }

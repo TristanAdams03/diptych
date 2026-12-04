@@ -85,12 +85,16 @@ private:
     void beginClose(Client& c, uint16_t code);
     void flushQueue(Client& c);
     bool flushOut(Client& c);
+    void updateSubCacheLocked();
 
     mutable std::mutex infoMx_;
     proto::Info info_;
     std::function<void(const std::string&)> eventLog_;
     std::atomic<bool> stop_{false};
     std::atomic<uint16_t> port_{0};
+    std::atomic<bool> hasCmd_{false};
+    std::atomic<bool> anySub_{false};
+    std::atomic<int> spikeRateHz_{0};
     std::thread thread_;
     uintptr_t listen_ = ~uintptr_t(0);  // SOCKET, kept opaque so callers need no winsock2.h
     bool wsaStarted_ = false;

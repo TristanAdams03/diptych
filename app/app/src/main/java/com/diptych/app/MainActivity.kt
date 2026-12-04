@@ -219,9 +219,10 @@ class MainActivity : ComponentActivity() {
                             onCopyReport = { copyTtwReport() },
                         )
                     } else {
+                        val liveKh1 by (b?.client?.ui ?: NO_KH1).collectAsState()
                         val log by (b?.client?.log ?: NO_LOG).collectAsState()
                         SpikeScreen(
-                            ui = snap.ui,
+                            ui = if (b != null) liveKh1 else snap.ui,
                             log = log,
                             focusOn = focusOn.value,
                             onFetchModLog = { b?.client?.fetchModLog() },
@@ -497,4 +498,5 @@ class MainActivity : ComponentActivity() {
 /** What the screens show in the moment before the service connects. */
 private val UNBOUND: StateFlow<ConnectionSnapshot> = MutableStateFlow(ConnectionSnapshot()).asStateFlow()
 private val NO_LOG: StateFlow<List<String>> = MutableStateFlow(emptyList<String>()).asStateFlow()
+private val NO_KH1: StateFlow<SpikeUi> = MutableStateFlow(SpikeUi()).asStateFlow()
 private val NO_TTW: StateFlow<com.diptych.app.ttw.TtwUi> = MutableStateFlow(com.diptych.app.ttw.TtwUi()).asStateFlow()

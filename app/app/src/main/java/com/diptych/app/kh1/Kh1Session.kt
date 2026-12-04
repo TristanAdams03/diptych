@@ -44,6 +44,7 @@ class Kh1Session(
     private var hasWatch = false // a watch for [watchedWorld] was accepted by the link
     private var sentOffsets: Set<Long> = emptySet()
     private var lastState: SpikeData? = null
+    private var lastPublishedKey: SpikeData? = null
 
     init {
         scope.launch { link.events.collect(::onMsg) }
@@ -112,6 +113,9 @@ class Kh1Session(
         val rawRegions = s.regions
         val effective = if (rawRegions == null || rawRegions.all { it.offset in sentOffsets }) s
         else s.copy(regions = rawRegions.filter { it.offset in sentOffsets })
+        val key = effective.steady()
+        if (key == lastPublishedKey && _view.value != null) return
+        lastPublishedKey = key
         _view.value = buildMapView(data, effective)
     }
 }

@@ -270,7 +270,7 @@ class SpikeClient(
                     return
                 }
                 stall.onState(now)
-                val r = fps.onFrame(m.data.seq, now)
+                val r = fps.onFrame(m.data.seq, now)?.let { kotlin.math.round(it * 10.0) / 10.0 }
                 updateUiWithLoop(stall.status(now)) { it.copy(state = m.data, seqRate = r ?: it.seqRate) }
             }
             is ServerMsg.Pong -> {

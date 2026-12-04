@@ -148,6 +148,7 @@ private fun MapLayout(
     val showSpoilers = controlledSpoilers ?: localSpoilers
     val toggleSpoilers = onControlledToggleSpoilers ?: { localSpoilers = !localSpoilers }
     var pickingTarget by remember { mutableStateOf<TargetPick?>(initialTargetPickerSpell?.let { TargetPick.Spell(it) }) }
+    var inspectedRoomId by remember(view.worldName) { mutableStateOf<Int?>(null) }
     val actionBusy = pendingSpellBit != null || pendingItemId != null
 
     LaunchedEffect(view.canAct, actionBusy) {
@@ -181,6 +182,12 @@ private fun MapLayout(
                         pendingSpellBit = pendingSpellBit,
                         actionNote = actionNote,
                         pickingSpell = (pickingTarget as? TargetPick.Spell)?.spell,
+                        inspectedRoomId = inspectedRoomId,
+                        onSelectRoom = { inspectedRoomId = it },
+                        onInspectInJournal = { rid ->
+                            inspectedRoomId = rid
+                            activeTab = Kh1Tab.Journal
+                        },
                         onCast = if (onCastShortcut != null && !actionBusy) triggerSpell else null,
                         onReport = onReport,
                     )
@@ -197,6 +204,8 @@ private fun MapLayout(
                     Kh1Tab.Journal -> JournalTabContent(
                         view = view,
                         showSpoilers = showSpoilers,
+                        inspectedRoomId = inspectedRoomId,
+                        onSelectRoom = { inspectedRoomId = it },
                         notes = notes,
                         onAddNote = onAddNote,
                         onToggleNote = onToggleNote,
@@ -242,11 +251,21 @@ private fun MapTabContent(
     pendingSpellBit: Int?,
     actionNote: String?,
     pickingSpell: LearnedSpell?,
+    inspectedRoomId: Int?,
+    onSelectRoom: (Int?) -> Unit,
+    onInspectInJournal: (Int) -> Unit,
     onCast: ((LearnedSpell) -> Unit)?,
     onReport: () -> Unit,
 ) {
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        RoomMap(view, Modifier.weight(1f).fillMaxSize(), showSpoilers = showSpoilers)
+        RoomMap(
+            view = view,
+            modifier = Modifier.weight(1f).fillMaxSize(),
+            showSpoilers = showSpoilers,
+            inspectedRoomId = inspectedRoomId,
+            onSelectRoom = onSelectRoom,
+            onInspectInJournal = onInspectInJournal,
+        )
         Column(Modifier.width(196.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             PartyPanel(view.party, Modifier.fillMaxWidth())
             QuickMagicPanel(
@@ -493,9 +512,19 @@ private fun QuickMagicPanel(
                             .padding(horizontal = 8.dp)
                         Row(
                             rowMod,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            val keyCap = listOf("Y", "X", "A").getOrNull(slot)
+                            if (keyCap != null) {
+                                Text(
+                                    keyCap,
+                                    Modifier.border(1.dp, if (enabled || isPicking || isPending) Kh1Colors.Gold else Kh1Colors.LockedRim, RoundedCornerShape(4.dp))
+                                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                                    color = if (enabled || isPicking || isPending) Kh1Colors.Gold else Kh1Colors.Dim,
+                                    fontFamily = Fredoka, fontWeight = FontWeight.W700, fontSize = 10.sp, lineHeight = 12.sp,
+                                )
+                            }
                             Text(
                                 spell.name,
                                 color = if (enabled || isPicking || isPending) Color.White else Kh1Colors.Dim,
@@ -729,7 +758,7 @@ private fun TargetPickerOverlay(
                         isLowest -> Kh1Colors.HpLow
                         else -> Kh1Colors.ActionRim
                     }
-                    val colMod = Modifier.weight(1f).height(64.dp)
+                    val colMod = Modifier.weight(1f).height(72.dp)
                         .clip(btnShape)
                         .background(if (selectable) Kh1Colors.ActionFill else Kh1Colors.Room, btnShape)
                         .let { m ->
@@ -737,6 +766,7 @@ private fun TargetPickerOverlay(
                             else m.dashedBorder(2.dp, rimColor, 14.dp)
                         }
                         .let { m -> if (selectable) m.clickable(role = Role.Button) { onPick(idx) } else m }
+                        .padding(horizontal = 10.dp)
                     Column(
                         colMod,
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -765,6 +795,12 @@ private fun TargetPickerOverlay(
                             fontFamily = Nunito, fontWeight = FontWeight.W800, fontSize = 12.sp,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
+                        Spacer(Modifier.height(3.dp))
+                        Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Kh1Colors.Ground)) {
+                            if (frac != null && frac > 0f) {
+                                Box(Modifier.fillMaxWidth(frac).height(4.dp).background(if (isLowest) Kh1Colors.HpLow else hpColor(frac)))
+                            }
+                        }
                     }
                 }
             }
@@ -873,6 +909,8 @@ private enum class RoomChestFilter(val label: String) { All("ALL"), Trinities("T
 private fun JournalTabContent(
     view: MapView,
     showSpoilers: Boolean,
+    inspectedRoomId: Int?,
+    onSelectRoom: (Int?) -> Unit,
     notes: List<FieldNote>,
     onAddNote: (String, String?) -> Unit,
     onToggleNote: (Long) -> Unit,
@@ -882,44 +920,101 @@ private fun JournalTabContent(
     var chestFilter by remember { mutableStateOf(RoomChestFilter.All) }
     var showNotesPane by remember { mutableStateOf(false) }
     var noteDraft by remember { mutableStateOf("") }
-    val totalAllChests = view.worlds.sumOf { it.chestsTotal }
-    val totalTrinities = view.worlds.sumOf { it.trinitiesTotal }
+    val totalAllChests = remember(view.worlds) { view.worlds.sumOf { it.chestsTotal } }
+    val totalTrinities = remember(view.worlds) { view.worlds.sumOf { it.trinitiesTotal } }
+
+    val chestRooms = remember(view.rooms, view.worldChests) {
+        view.rooms.filter { it.here || !view.worldChests[it.id].isNullOrEmpty() }
+    }
+    val hereRoom = remember(view.rooms) { view.rooms.firstOrNull { it.here } }
+    val inspectedRoom = remember(view.rooms, inspectedRoomId, hereRoom) {
+        inspectedRoomId?.let { id -> view.rooms.firstOrNull { it.id == id } } ?: hereRoom
+    }
+    val activeRoomChests = remember(view.worldChests, view.roomChests, inspectedRoom) {
+        if (inspectedRoom != null && view.worldChests.isNotEmpty()) {
+            view.worldChests[inspectedRoom.id].orEmpty()
+        } else {
+            view.roomChests
+        }
+    }
+    val activeRoomName = inspectedRoom?.label ?: view.roomName
+    val viewingOtherRoom = inspectedRoom != null && hereRoom != null && inspectedRoom.id != hereRoom.id
 
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        val openCount = view.roomChests.count { it.opened == true }
-        val filteredChests = remember(view.roomChests, chestFilter) {
+        val openCount = activeRoomChests.count { it.opened == true }
+        val filteredChests = remember(activeRoomChests, chestFilter) {
             when (chestFilter) {
-                RoomChestFilter.All -> view.roomChests
-                RoomChestFilter.Trinities -> view.roomChests.filter { it.isTrinity }
-                RoomChestFilter.Unopened -> view.roomChests.filter { it.opened != true }
+                RoomChestFilter.All -> activeRoomChests
+                RoomChestFilter.Trinities -> activeRoomChests.filter { it.isTrinity }
+                RoomChestFilter.Unopened -> activeRoomChests.filter { it.opened != true }
             }
         }
-        InfoPanel("THIS ROOM · $openCount / ${view.roomChests.size} CHESTS", Modifier.weight(0.95f)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        val panelHeading = if (viewingOtherRoom) {
+            "${activeRoomName.uppercase()} · $openCount / ${activeRoomChests.size}"
+        } else {
+            "THIS ROOM · $openCount / ${activeRoomChests.size} CHESTS"
+        }
+        InfoPanel(panelHeading, Modifier.weight(1.0f)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
                 for (f in RoomChestFilter.entries) {
                     val active = f == chestFilter
-                    val shape = RoundedCornerShape(7.dp)
+                    val shape = RoundedCornerShape(6.dp)
                     Box(
                         Modifier.background(if (active) Kh1Colors.You else Kh1Colors.Room, shape)
                             .border(1.dp, if (active) Color.White else Kh1Colors.KeyRim, shape)
                             .clickable(role = Role.Tab) { chestFilter = f }
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                            .padding(horizontal = 5.dp, vertical = 3.dp),
                     ) {
-                        Text(f.label, color = if (active) Color.White else Kh1Colors.Muted, fontFamily = Nunito, fontWeight = FontWeight.W800, fontSize = 10.sp)
+                        Text(f.label, color = if (active) Color.White else Kh1Colors.Muted, fontFamily = Nunito, fontWeight = FontWeight.W800, fontSize = 9.sp, maxLines = 1, softWrap = false)
                     }
+                }
+                Spacer(Modifier.weight(1f))
+                if (chestRooms.size > 1) {
+                    val curIdx = chestRooms.indexOfFirst { it.id == inspectedRoom?.id }.coerceAtLeast(0)
+                    val btnShape = RoundedCornerShape(6.dp)
+                    if (viewingOtherRoom) {
+                        Box(
+                            Modifier.background(Kh1Colors.Room, btnShape).border(1.dp, Kh1Colors.Gold, btnShape)
+                                .clickable(role = Role.Button) { onSelectRoom(null) }
+                                .padding(horizontal = 5.dp, vertical = 2.dp),
+                        ) { Text("YOU", color = Kh1Colors.Gold, fontFamily = Nunito, fontWeight = FontWeight.W800, fontSize = 9.sp, maxLines = 1, softWrap = false) }
+                    }
+                    Box(
+                        Modifier.background(Kh1Colors.Room, btnShape).border(1.dp, Kh1Colors.KeyRim, btnShape)
+                            .clickable(role = Role.Button) {
+                                val prev = chestRooms[(curIdx - 1 + chestRooms.size) % chestRooms.size]
+                                onSelectRoom(if (prev.id == hereRoom?.id) null else prev.id)
+                            }
+                            .padding(horizontal = 5.dp, vertical = 2.dp),
+                    ) { Text("<", color = Kh1Colors.Text, fontFamily = Fredoka, fontWeight = FontWeight.W700, fontSize = 10.sp) }
+                    Box(
+                        Modifier.background(Kh1Colors.Room, btnShape).border(1.dp, Kh1Colors.KeyRim, btnShape)
+                            .clickable(role = Role.Button) {
+                                val next = chestRooms[(curIdx + 1) % chestRooms.size]
+                                onSelectRoom(if (next.id == hereRoom?.id) null else next.id)
+                            }
+                            .padding(horizontal = 5.dp, vertical = 2.dp),
+                    ) { Text(">", color = Kh1Colors.Text, fontFamily = Fredoka, fontWeight = FontWeight.W700, fontSize = 10.sp) }
                 }
             }
             if (filteredChests.isEmpty()) {
                 val emptyMsg = when (chestFilter) {
-                    RoomChestFilter.All -> "No treasure chests tracked in ${view.roomName}."
-                    RoomChestFilter.Trinities -> "No Trinity chests tracked in ${view.roomName}."
-                    RoomChestFilter.Unopened -> "All chests opened in ${view.roomName}."
+                    RoomChestFilter.All -> "No treasure chests tracked in $activeRoomName."
+                    RoomChestFilter.Trinities -> "No Trinity chests tracked in $activeRoomName."
+                    RoomChestFilter.Unopened -> "All chests opened in $activeRoomName."
                 }
                 EmptyNote(emptyMsg)
             } else {
                 LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(filteredChests) { chest ->
-                        RoomChestChip(chest, view.worldName, view.roomName, showSpoilers, Modifier.fillMaxWidth())
+                        RoomChestChip(
+                            chest = chest,
+                            worldName = view.worldName,
+                            roomName = activeRoomName,
+                            showSpoilers = showSpoilers,
+                            onPinNote = { line, tag -> onAddNote(line, tag) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 }
             }
@@ -1070,6 +1165,7 @@ private fun RoomChestChip(
     worldName: String,
     roomName: String,
     showSpoilers: Boolean,
+    onPinNote: ((String, String?) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(9.dp)
@@ -1099,6 +1195,21 @@ private fun RoomChestChip(
                     if (chest.isTrinity) "★ $reqTag" else reqTag,
                     color = Kh1Colors.Gold, fontFamily = Nunito, fontWeight = FontWeight.W800, fontSize = 9.sp,
                     maxLines = 1,
+                )
+            }
+            if (!done && onPinNote != null) {
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    "+NOTE",
+                    Modifier.clip(RoundedCornerShape(4.dp))
+                        .background(Kh1Colors.Ground)
+                        .border(1.dp, Kh1Colors.KeyRim, RoundedCornerShape(4.dp))
+                        .clickable(role = Role.Button) {
+                            val loot = if (showSpoilers && !chest.contents.isNullOrBlank()) " (${chest.contents})" else ""
+                            onPinNote("$worldName · $roomName: $cleanName$loot", if (chest.isTrinity) "TRINITY" else "CHEST")
+                        }
+                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                    color = Kh1Colors.Gold, fontFamily = Fredoka, fontWeight = FontWeight.W600, fontSize = 8.sp,
                 )
             }
         }

@@ -195,6 +195,21 @@ class ConnectionStateTest {
         assertEquals(SpikeUi(connected = true, rttMs = 3), core.state.value.ui)
     }
 
+    @Test fun stationaryKh1TelemetryUpdatesDoNotReemitSnapshot() {
+        core.open(); dispatcher.runAll()
+        link.ui.value = SpikeUi(connected = true, rttMs = 3, state = TestData.state(15, 6, null).copy(seq = 1L, ms = 100L))
+        dispatcher.runAll()
+        val first = core.state.value
+        // 5 Hz ticks advancing only seq and ms collapse via SpikeUi.steady().
+        link.ui.value = SpikeUi(connected = true, rttMs = 3, state = TestData.state(15, 6, null).copy(seq = 2L, ms = 300L))
+        dispatcher.runAll()
+        assertSame(first, core.state.value)
+        // A real state change (room transition) re-emits the snapshot.
+        link.ui.value = SpikeUi(connected = true, rttMs = 3, state = TestData.state(15, 5, null).copy(seq = 3L, ms = 500L))
+        dispatcher.runAll()
+        assertEquals(5, core.state.value.ui.state?.room)
+    }
+
     @Test fun everyWelcomeWritesASeenRecordForKh1() {
         core.open(); dispatcher.runAll()
         emit(WELCOME)

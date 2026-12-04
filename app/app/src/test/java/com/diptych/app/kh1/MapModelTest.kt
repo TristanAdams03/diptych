@@ -151,4 +151,15 @@ class MapModelTest {
         // Cutscene-only world (Disney Castle) has no story table.
         assertNull(buildMapView(data, state(2, 0, emptyList())).nextHint)
     }
+
+    @Test fun worldChestsMapsOpenedStateAcrossRooms() {
+        val v = buildMapView(data, state(15, 5, TestData.hbRegions() + TestData.partyRegions()))
+        // Room 6 (Lift Stop) is not the current room (we're in room 5 Library), yet worldChests has its live chests.
+        val liftChests = v.worldChests[6]!!
+        assertEquals(5, liftChests.size)
+        assertEquals(3, liftChests.count { it.opened == true })
+        assertEquals(2, liftChests.count { it.opened == false })
+        // Empty world returns empty worldChests.
+        assertTrue(buildMapView(data, state(99, 0, emptyList())).worldChests.isEmpty())
+    }
 }
