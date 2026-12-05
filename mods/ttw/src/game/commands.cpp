@@ -368,7 +368,7 @@ void read_reputations(void* ctx) {
     DataHandler* dh = DataHandler::Get();
     if (!dh) return;
     using RepPctFn = double(__thiscall*)(void*, UInt32);
-    static constexpr RepPctFn kGetRepPct = reinterpret_cast<RepPctFn>(0x616A60);
+    static const RepPctFn kGetRepPct = reinterpret_cast<RepPctFn>(0x616A60);
     r->ok = true;
     uint32_t n = 0;
     for (auto it = dh->reputationList.Begin(); !it.End() && n < 256; ++it, ++n) {
@@ -418,7 +418,7 @@ void read_map_markers(void* ctx) {
         if (!seh_copy_cstr(xm->data->fullName.name.m_data, mName, sizeof mName) || !mName[0]) continue;
         if (!std::isfinite(ref->posX) || !std::isfinite(ref->posY)) continue;
         if (r->count < kMaxMapMarkers) {
-            MapMarkerEntry& me = r->entries[r->count++];
+            MapMarkerEntry& me = r->markers[r->count++];
             std::memcpy(me.name, mName, sizeof me.name);
             me.type = xm->data->type;
             me.x = ref->posX;
@@ -718,7 +718,7 @@ proto::CommandResult NvseGame::dumpWorld() {
     if (guarded(kMarkers, "map markers", engine::read_map_markers, &mr) && mr.ok) {
         std::vector<const engine::MapMarkerEntry*> ms;
         ms.reserve(mr.count);
-        for (uint32_t i = 0; i < mr.count; ++i) ms.push_back(&mr.entries[i]);
+        for (uint32_t i = 0; i < mr.count; ++i) ms.push_back(&mr.markers[i]);
         auto dist2 = [&](const engine::MapMarkerEntry* e) {
             const float dx = e->x - w.pos[0], dy = e->y - w.pos[1];
             return dx * dx + dy * dy;
