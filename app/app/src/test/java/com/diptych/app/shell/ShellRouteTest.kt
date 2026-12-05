@@ -77,9 +77,11 @@ class ShellRouteTest {
         assertEquals(SHELF, nextRoute(KH1, SHELF, UNSUPPORTED, 0))
     }
 
-    @Test fun anotherGamesWelcomeDoesNotOpenTheKh1Companion() {
-        val other = ConnectionSnapshot(welcome = WELCOME.copy(gameId = "kh2"))
-        assertEquals(SHELF, nextRoute(SHELF, SHELF, other, 0))
+    @Test fun anotherGamesWelcomeOpensItsOwnCompanionWhileUnknownStaysOnShelf() {
+        val kh2 = ConnectionSnapshot(welcome = WELCOME.copy(gameId = "kh2"))
+        assertEquals(Route.Companion("kh2"), nextRoute(SHELF, SHELF, kh2, 0))
+        val unlinked = ConnectionSnapshot(welcome = WELCOME.copy(gameId = "bbs"))
+        assertEquals(SHELF, nextRoute(SHELF, SHELF, unlinked, 0))
     }
 
     // --- the hinge button: the user left a live companion ---

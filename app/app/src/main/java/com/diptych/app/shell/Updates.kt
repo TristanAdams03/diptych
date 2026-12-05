@@ -31,6 +31,7 @@ data class ReleaseSnapshot(
 
 private val ModPrefixes = mapOf(
     "kh1" to "Diptych-KH1-mod-",
+    "kh2" to "Diptych-KH1-mod-",
     "ttw" to "Diptych-TTW-mod-",
 )
 

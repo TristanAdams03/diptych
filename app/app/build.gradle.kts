@@ -15,8 +15,8 @@ android {
         applicationId = "com.diptych.app"
         minSdk = 30
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.6.1"
+        versionCode = 10
+        versionName = "0.7.0"
     }
 
     buildTypes {
@@ -48,10 +48,11 @@ android {
 }
 
 // protocol/<game>/fixtures are the single source of truth; copy them into test resources: KH1's at /fixtures
-// (where they have always been), TTW's at /fixtures/ttw.
+// (where they have always been), TTW's at /fixtures/ttw, KH2's at /fixtures/kh2.
 val copyProtocolFixtures by tasks.registering(Copy::class) {
     from(rootProject.file("../protocol/kh1/fixtures"))
     from(rootProject.file("../protocol/ttw/fixtures")) { into("ttw") }
+    from(rootProject.file("../protocol/kh2/fixtures")) { into("kh2") }
     into(layout.buildDirectory.dir("generated/protocolFixtures/fixtures"))
 }
 tasks.matching { it.name.startsWith("process") && it.name.endsWith("UnitTestJavaRes") }

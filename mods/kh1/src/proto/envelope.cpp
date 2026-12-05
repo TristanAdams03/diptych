@@ -63,10 +63,11 @@ Inbound classifyParsed(json& j, const Info& info, Subscription& sub) {
     }
     if (type == "subscribe") {
         bool spike = false;
+        const std::string_view wantTopic = info.spikeTopic.empty() ? kSpikeTopic : std::string_view(info.spikeTopic);
         auto tp = j.find("topics");
         if (tp != j.end() && tp->is_array())
             for (const auto& e : *tp)
-                if (e.is_string() && e.get_ref<const std::string&>() == kSpikeTopic) spike = true;
+                if (e.is_string() && e.get_ref<const std::string&>() == wantTopic) spike = true;
         sub.spike = spike;
         auto r = j.find("rateHz");
         if (r != j.end() && r->is_number()) {
@@ -99,7 +100,9 @@ Inbound classifyParsed(json& j, const Info& info, Subscription& sub) {
 
 }  // namespace
 
-bool subscribed(const Subscription& sub, std::string_view topic) { return topic == kSpikeTopic && sub.spike; }
+bool subscribed(const Subscription& sub, std::string_view topic) {
+    return sub.spike && (topic == kSpikeTopic || topic == kKh2SpikeTopic);
+}
 
 std::string welcome_json(const Info& info) {
     return dump(json{{"type", "welcome"},
@@ -108,7 +111,7 @@ std::string welcome_json(const Info& info) {
                      {"gameId", info.gameId},
                      {"gameBuild", info.gameBuild},
                      {"supported", info.supported},
-                     {"features", json::array({"spike", "watch", "sequence"})}});
+                     {"features", info.features}});
 }
 
 std::string result_json(const std::string& id, const CommandResult& r) {

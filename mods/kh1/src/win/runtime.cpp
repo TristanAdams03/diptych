@@ -40,7 +40,7 @@ void Runtime::log_pinned_(const std::string& s) {
 }
 
 proto::Info Runtime::info_() const {
-    return {kPluginVersion, "kh1", core::build_name(build_), supported_()};
+    return {kPluginVersion, o_.gameId, buildName_, supported_(), o_.spikeTopic, o_.features};
 }
 
 void Runtime::run(const std::atomic<bool>& stop) {
@@ -81,7 +81,7 @@ void Runtime::step(int64_t now) {
     if (o_.onStep) o_.onStep(now);
     classify_(now);
     serve_(now);
-    if (supported_()) {
+    if (supported_() && o_.enableHooks) {
         hook_();
         // Safety reads go through guarded_; a sequence's conditions read raw memory (app-chosen offsets
         // must never turn off a safety-gate reader).
@@ -91,7 +91,7 @@ void Runtime::step(int64_t now) {
     }
     commands_(now);
     state_(now);
-    if (supported_() && now >= nextRaw_) {
+    if (supported_() && o_.enableHooks && now >= nextRaw_) {
         nextRaw_ = now + kRawWatchMs;
         for (auto& l : raw_.poll(guarded_)) log_(l);
     }
@@ -112,24 +112,37 @@ void Runtime::step(int64_t now) {
 void Runtime::classify_(int64_t now) {
     if (!classifying_ || now < nextClassify_) return;
     nextClassify_ = now + o_.classifyEveryMs;
+    std::string bn = "unknown";
+    bool sup = false;
     core::Build b = core::Build::Unknown;
     try {
-        b = o_.classify ? o_.classify() : core::Build::Unknown;
+        if (o_.classifyBuild) {
+            bn = o_.classifyBuild(sup);
+        } else if (o_.classify) {
+            b = o_.classify();
+            bn = core::build_name(b);
+            sup = (b == core::Build::Steam1002);
+        }
     } catch (...) {
+        bn = "unknown";
+        sup = false;
+        b = core::Build::Unknown;
     }
-    if (!classifiedOnce_ || b != build_) {
+    if (!classifiedOnce_ || bn != buildName_ || sup != buildSupported_ || b != build_) {
         classifiedOnce_ = true;
         build_ = b;
-        log_pinned_(std::string("build ") + core::build_name(b) + (supported_() ? " supported" : " not supported"));
+        buildName_ = bn;
+        buildSupported_ = sup;
+        log_pinned_("build " + buildName_ + (supported_() ? " supported" : " not supported"));
         if (serverUp_) {
             const proto::Info info = info_();
             server_.setInfo(info);
             server_.sendToAll(proto::welcome_json(info));
         }
     }
-    if (b != core::Build::Unknown || now >= o_.classifyForMs) {
+    if (buildName_ != "unknown" || now >= o_.classifyForMs) {
         classifying_ = false;
-        log_pinned_(std::string("build classification final: ") + core::build_name(b) +
+        log_pinned_("build classification final: " + buildName_ +
                     (o_.moduleId.empty() ? "" : " (" + o_.moduleId + ")"));
     }
 }
@@ -176,7 +189,9 @@ void Runtime::commands_(int64_t now) {
         // safety check reads guarded_, like the press ticks, so a disabled gate reader refuses it.
         // Watch reads, like probes, go to raw memory (SEH-guarded, image-bounded) at state time.
         std::optional<core::WatchSet> watch;
-        std::string reply = core::run_kh1_command(*o_.mem, supported_(), cmd.id, cmd.name, cmd.args, press_, o_.ring,
+        std::string reply =
+            o_.runCommand ? o_.runCommand(supported_(), cmd.id, cmd.name, cmd.args, &watch)
+                          : core::run_kh1_command(*o_.mem, supported_(), cmd.id, cmd.name, cmd.args, press_, o_.ring,
                                                   &guarded_, &watch);
         if (watch) {
             if (watch->regions.empty())
@@ -190,7 +205,7 @@ void Runtime::commands_(int64_t now) {
             log_("command " + cmd.name.substr(0, 64) + " started");
             continue;
         }
-        if (cmd.name != "kh1.log") {
+        if (cmd.name != o_.gameId + ".log") {
             const bool ok = reply.find("\"ok\":true") != std::string::npos;
             log_("command " + cmd.name.substr(0, 64) + (ok ? " ok" : " failed: " + reply.substr(0, 160)));
         }
@@ -201,15 +216,18 @@ void Runtime::commands_(int64_t now) {
 void Runtime::state_(int64_t now) {
     if (!serverUp_) return;
     int rate = 0;
-    if (!server_.hasSubscriber(std::string(proto::kSpikeTopic), rate)) {
+    if (!server_.hasSubscriber(o_.spikeTopic, rate)) {
         nextState_ = now;  // the first frame goes out as soon as someone subscribes
         return;
     }
     if (now < nextState_) return;
     rate = std::clamp(rate, 1, 10);
     nextState_ = now + 1000 / rate;
-    const std::string topic(proto::kSpikeTopic);
-    json data = core::kh1_spike_state(guarded_, seq_++, now, supported_());
+    auto frame = [&](const json& d) {
+        return json{{"type", "state"}, {"topic", o_.spikeTopic}, {"data", d}}.dump();
+    };
+    json data = o_.buildState ? o_.buildState(guarded_, seq_++, now, supported_())
+                              : core::kh1_spike_state(guarded_, seq_++, now, supported_());
     std::unordered_map<server::ClientId, std::string> perClient;
     bool allWatched = false;
     if (!watches_.empty()) {
@@ -221,18 +239,18 @@ void Runtime::state_(int64_t now) {
                 json d = allWatched ? std::move(data) : data;
                 // Raw memory, not guarded_: a faulting watch region must never disable a safety-gate reader.
                 d["regions"] = core::read_watch(*o_.mem, w);
-                perClient.emplace(id, core::spike_state_frame(d));
+                perClient.emplace(id, frame(d));
             } else {
                 for (const auto& [id, w] : watches_) {
                     json d = data;
                     // Raw memory, not guarded_: a faulting watch region must never disable a safety-gate reader.
                     d["regions"] = core::read_watch(*o_.mem, w);
-                    perClient.emplace(id, core::spike_state_frame(d));
+                    perClient.emplace(id, frame(d));
                 }
             }
         }
     }
-    server_.sendToSubscribers(topic, allWatched ? std::string() : core::spike_state_frame(data), perClient);
+    server_.sendToSubscribers(o_.spikeTopic, allWatched ? std::string() : frame(data), perClient);
 }
 
 // Forgets the watches of clients that disconnected or are closing (ids are never reused).

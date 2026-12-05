@@ -3,19 +3,23 @@
 // (hello, ping, subscribe, malformed frames) and what it hands to the runtime (commands).
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
 namespace diptych::proto {
 
 inline constexpr std::string_view kSpikeTopic = "kh1.spike";
+inline constexpr std::string_view kKh2SpikeTopic = "kh2.spike";
 
 // What `welcome` reports.
 struct Info {
     std::string plugin;     // "0.2.0"
-    std::string gameId;     // "kh1"
-    std::string gameBuild;  // "steam-1.0.0.2" | "egs-1.0.0.10" | "unknown"
+    std::string gameId;     // "kh1" | "kh2"
+    std::string gameBuild;  // "steam-1.0.0.2" | "steam-1.0.0.10" | "egs-1.0.0.10" | "unknown"
     bool supported = false;
+    std::string spikeTopic = std::string(kSpikeTopic);
+    std::vector<std::string> features = {"spike", "watch", "sequence"};
 };
 
 enum class Route { NetThread, MainThread };

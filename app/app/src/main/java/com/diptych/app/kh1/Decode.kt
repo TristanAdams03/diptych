@@ -23,7 +23,7 @@ private fun hexVal(c: Char): Int = when (c) {
     else -> -1
 }
 
-private fun hexBytes(hex: String): ByteArray? {
+fun hexBytes(hex: String): ByteArray? {
     if ((hex.length and 1) != 0) return null
     val cache = hexCache.get()!!
     for (i in 0 until HEX_CACHE_SLOTS) {

@@ -15,6 +15,9 @@ import com.diptych.app.R
 import com.diptych.app.kh1.Kh1Data
 import com.diptych.app.kh1.WorldDef
 import com.diptych.app.kh1.loadKh1Data
+import com.diptych.app.kh2.Kh2Client
+import com.diptych.app.kh2.Kh2Data
+import com.diptych.app.kh2.loadKh2Data
 import com.diptych.app.net.SpikeClient
 import com.diptych.app.shell.SEEN_PREFS
 import com.diptych.app.shell.SeenStore
@@ -35,14 +38,16 @@ import kotlinx.coroutines.flow.StateFlow
 class ConnectionService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private lateinit var kh1Data: Kh1Data
+    private lateinit var kh2Data: Kh2Data
     private lateinit var core: ConnectionCore<SpikeClient>
     private var binder: LocalBinder? = null
     /** Created (never started) here; the core starts it with the KH1 link on the first open. */
     private val ttwClient = TtwClient()
+    private val kh2Client = Kh2Client()
 
     val state: StateFlow<ConnectionSnapshot> get() = core.state
 
-    inner class LocalBinder(val client: SpikeClient, val ttw: TtwClient) : Binder() {
+    inner class LocalBinder(val client: SpikeClient, val ttw: TtwClient, val kh2: Kh2Client) : Binder() {
         val state: StateFlow<ConnectionSnapshot> get() = this@ConnectionService.state
         val running: Boolean get() = ConnectionService.running
         fun castShortcut(spellBit: Int, targetIdx: Int?) = core.castShortcut(spellBit, targetIdx)
@@ -53,12 +58,15 @@ class ConnectionService : Service() {
     override fun onCreate() {
         super.onCreate()
         kh1Data = loadKh1Data(assets)
+        kh2Data = loadKh2Data(assets)
         core = ConnectionCore(
             newLink = { SpikeClient() },
             data = kh1Data,
             scope = scope,
             seen = SeenStore(getSharedPreferences(SEEN_PREFS, Context.MODE_PRIVATE)),
             newTtw = { ttwClient },
+            newKh2 = { kh2Client },
+            kh2Data = kh2Data,
         )
     }
 
@@ -69,7 +77,8 @@ class ConnectionService : Service() {
         return START_STICKY
     }
 
-    override fun onBind(intent: Intent): IBinder = binder ?: LocalBinder(core.open(), ttwClient).also { binder = it }
+    override fun onBind(intent: Intent): IBinder =
+        binder ?: LocalBinder(core.open(), ttwClient, kh2Client).also { binder = it }
 
     override fun onDestroy() {
         running = false

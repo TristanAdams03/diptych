@@ -59,7 +59,7 @@ void log_line(std::string_view msg, bool pin) {
     L.ring.add(std::move(line), pin);
 }
 
-void enable_file_log() {
+void enable_file_log(std::wstring_view filename) {
     Logger& L = logger();
     std::lock_guard<std::mutex> lk(L.fileMu);
     if (L.fileTried) return;
@@ -75,7 +75,7 @@ void enable_file_log() {
     path.resize(n);
     auto slash = path.find_last_of(L"\\/");
     path.resize(slash == std::wstring::npos ? 0 : slash + 1);
-    path += L"diptych_kh1.log";
+    path.append(filename.empty() ? std::wstring_view(L"diptych_kh1.log") : filename);
 
     // One previous session is kept as diptych_kh1.log.1; this session starts a fresh file.
     // Failures (no old log, read-only folder) are ignored: the ring still records everything.

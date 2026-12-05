@@ -1,14 +1,18 @@
-// DllMain for the dinput8.dll proxy. Nothing here blocks or waits: in KINGDOM HEARTS FINAL MIX.exe
-// it starts the runtime thread and returns; in every other process it does nothing at all.
+// DllMain for the dinput8.dll proxy. Nothing here blocks or waits: in supported ReMIX executables
+// (KINGDOM HEARTS FINAL MIX.exe / KINGDOM HEARTS II FINAL MIX.exe) it starts the runtime thread
+// and returns; in every other process it does nothing at all.
 #include <windows.h>
 
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 
+#include "core/kh2_commands.h"
+#include "core/kh2_fields.h"
 #include "core/process_gate.h"
 #include "core/version_gate.h"
 #include "win/log.h"
@@ -36,11 +40,16 @@ DWORD WINAPI runtime_start(LPVOID) {
     return 0;
 }
 
+// Set once in DllMain before CreateThread spawns the runtime thread.
+std::atomic<diptych::core::RemixGame> g_game{diptych::core::RemixGame::None};
+
 // Runs forever unless the runtime goes inert (Runtime::run returns instead of throwing).
 void runtime_body() {
     using namespace diptych;
-    win::enable_file_log();
-    win::log_line(std::string("diptych_kh1 ") + win::kPluginVersion + " loaded", true);
+    const core::RemixGame game = g_game.load(std::memory_order_relaxed);
+    const bool isKh2 = game == core::RemixGame::Kh2;
+    win::enable_file_log(isKh2 ? L"diptych_kh2.log" : L"diptych_kh1.log");
+    win::log_line(std::string(isKh2 ? "diptych_kh2 " : "diptych_kh1 ") + win::kPluginVersion + " loaded", true);
 
     // Ask for 1 ms timer resolution so the 1 kHz press tick (and the 10 ms idle sleep) is not
     // stuck at the default 15.6 ms.
@@ -80,15 +89,37 @@ void runtime_body() {
 
     win::RuntimeOptions o;
     o.mem = mem;
-    // A fresh guarded reader per attempt: a fault in one attempt must not poison the next.
-    o.classify = [base] { return core::classify_build(win::module_byte_reader(base)); };
     o.log = [](const std::string& s) { win::log_line(s); };
     o.logPinned = [](const std::string& s) { win::log_line(s, true); };
     o.ring = &win::log_ring();
     o.moduleId = peId;
-    // Ruling W: installed by the runtime (this thread) once the build is supported; never in DllMain.
-    o.installInputHook = [base](std::string& line) { return win::install_xinput_hook(base, line); };
-    o.inject = &win::xinput_inject_state();
+    if (isKh2) {
+        auto kh2Build = std::make_shared<core::Kh2Build>(core::Kh2Build::Unknown);
+        o.port = core::kKh2Port;
+        o.gameId = "kh2";
+        o.spikeTopic = "kh2.spike";
+        o.features = {"spike", "watch"};
+        o.enableHooks = false;
+        o.classifyBuild = [base, kh2Build](bool& sup) {
+            const core::Kh2Build b = core::classify_kh2_build(win::module_byte_reader(base));
+            *kh2Build = b;
+            sup = (b != core::Kh2Build::Unknown);
+            return std::string(core::kh2_build_name(b));
+        };
+        o.buildState = [kh2Build](core::IMemory& m, uint64_t seq, int64_t ms, bool sup) {
+            return core::kh2_spike_state(m, *kh2Build, seq, ms, sup);
+        };
+        o.runCommand = [mem](bool sup, const std::string& id, const std::string& name, const nlohmann::json& args,
+                             std::optional<core::WatchSet>* watch) {
+            return core::run_kh2_command(*mem, sup, id, name, args, &win::log_ring(), watch);
+        };
+    } else {
+        // A fresh guarded reader per attempt: a fault in one attempt must not poison the next.
+        o.classify = [base] { return core::classify_build(win::module_byte_reader(base)); };
+        // Ruling W: installed by the runtime (this thread) once the build is supported; never in DllMain.
+        o.installInputHook = [base](std::string& line) { return win::install_xinput_hook(base, line); };
+        o.inject = &win::xinput_inject_state();
+    }
     auto* rt = new win::Runtime(std::move(o));
     static std::atomic<bool> never{false};
     rt->run(never);
@@ -104,7 +135,11 @@ BOOL WINAPI DllMain(HINSTANCE hinst, DWORD reason, LPVOID) {
         DisableThreadLibraryCalls(hinst);
         const DWORD cap = static_cast<DWORD>(sizeof g_exePath / sizeof g_exePath[0]);
         const DWORD n = GetModuleFileNameW(nullptr, g_exePath, cap);
-        if (n > 0 && n < cap && diptych::core::is_kh1_process(std::wstring_view(g_exePath, n))) {
+        const diptych::core::RemixGame game =
+            (n > 0 && n < cap) ? diptych::core::detect_remix_process(std::wstring_view(g_exePath, n))
+                               : diptych::core::RemixGame::None;
+        if (game != diptych::core::RemixGame::None) {
+            g_game.store(game, std::memory_order_relaxed);
             // Pin this DLL so a stray FreeLibrary can never unmap code our threads are running.
             // Takes no new lock beyond the loader lock we already hold; it does not load anything.
             HMODULE self = nullptr;

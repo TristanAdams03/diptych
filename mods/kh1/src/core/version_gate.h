@@ -22,4 +22,14 @@ Build classify_build(const ByteReader& readByte);
 // "steam-1.0.0.2" / "egs-1.0.0.10" / "unknown".
 const char* build_name(Build b);
 
+// Builds of KINGDOM HEARTS II FINAL MIX.exe, identified as in KH2-Lua-Library (`kh2lib.lua`).
+enum class Kh2Build { Steam10010, Egs10010, Unknown };
+
+inline constexpr uintptr_t kKh2SteamGlobal10010Offset = 0x660EF4;
+inline constexpr uintptr_t kKh2SteamJp10010Offset = 0x660E74;
+inline constexpr uintptr_t kKh2Egs10010Offset = 0x660E44;
+
+Kh2Build classify_kh2_build(const ByteReader& readByte);
+const char* kh2_build_name(Kh2Build b);
+
 }  // namespace diptych::core

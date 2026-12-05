@@ -39,16 +39,19 @@ class ShellLogicTest {
     @Test fun aLiveWelcomeOnlyCountsForTheGameItNames() {
         val games = shelfGames(emptyMap(), WELCOME).associate { it.entry.id to it.status.status }
         assertEquals(GameStatus.Ready, games["kh1"])
-        assertEquals(GameStatus.Soon, games["kh2"])
+        assertEquals(GameStatus.SetUp, games["kh2"])
         assertEquals(GameStatus.SetUp, games["ttw"])
     }
 
     @Test fun everyLiveWelcomeCountsForItsOwnGame() {
         val ttw = ServerMsg.Welcome("0.0.1-spike", 0, "ttw", "FalloutNV 1.4.0.525", true)
-        val games = shelfGames(emptyMap(), listOf(WELCOME, ttw)).associate { it.entry.id to it.status.status }
+        val kh2 = ServerMsg.Welcome("0.2.0", 0, "kh2", "steam-1.0.0.10", true)
+        val games = shelfGames(emptyMap(), listOf(WELCOME, ttw, kh2)).associate { it.entry.id to it.status.status }
         assertEquals(GameStatus.Ready, games["kh1"])
         assertEquals(GameStatus.Ready, games["ttw"])
+        assertEquals(GameStatus.Ready, games["kh2"])
         assertEquals("2 of 3 ready", readyLine(shelfGames(emptyMap(), listOf(WELCOME, ttw))))
+        assertEquals("3 of 3 ready", readyLine(shelfGames(emptyMap(), listOf(WELCOME, ttw, kh2))))
     }
 
     @Test fun ttwHasItsOwnSetupSteps() {

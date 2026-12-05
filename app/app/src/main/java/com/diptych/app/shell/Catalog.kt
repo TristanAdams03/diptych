@@ -1,5 +1,6 @@
 package com.diptych.app.shell
 
+import com.diptych.app.kh2.KH2_PORT
 import com.diptych.app.ttw.TTW_NOT_LOADED
 import com.diptych.app.ttw.TTW_PORT
 
@@ -80,15 +81,20 @@ val CATALOG: List<GameEntry> = listOf(
         id = "kh2",
         title = "Kingdom Hearts II Final Mix",
         ribbonName = "KH2",
-        tagline = "Minimap · party HP · drive gauge",
-        requiredBuild = "",
+        tagline = "Room maps · chests · Drive forms · Proofs · notes",
+        requiredBuild = "Steam / EGS 1.0.0.10 · GameNative 1.3.0+",
         coverAppIds = listOf(2552430),
         heroAppId = 2552430,
         accent = 0xFFB5523BL,
-        port = null,
-        modAsset = null,
-        guideUrl = null,
-        changelogUrl = null,
-        companionSummary = "Bottom · minimap, party, drive",
+        port = KH2_PORT,
+        modAsset = RELEASES,
+        guideUrl = "https://gitea.fantastictwo.net/joe/diptych/src/branch/main/protocol/kh2/PROTOCOL.md",
+        changelogUrl = RELEASES,
+        unsupportedReason = "This KH2 build isn't supported yet (needs Steam/EGS 1.0.0.10)",
+        setupSteps = listOf(
+            "Uses the same `dinput8.dll` ReMIX mod as KH1 in `KINGDOM HEARTS -HD 1.5+2.5 ReMIX-`",
+            "Add `WINEDLLOVERRIDES` = `dinput8=n,b` in Environment",
+        ),
+        companionSummary = "Bottom · map, Drive forms, chests, notes",
     ),
 )

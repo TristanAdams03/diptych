@@ -22,13 +22,15 @@ class StatusTest {
         assertEquals(listOf("ttw", "kh1", "kh2"), CATALOG.map { it.id })
         assertEquals(7970, kh1.port)
         assertEquals(7960, ttw.port)
+        assertEquals(7971, kh2.port)
         assertEquals(listOf(22370, 22380), ttw.coverAppIds)
         assertEquals("0.1", MIN_PLUGIN)
     }
 
     @Test fun portlessIsSoon() {
-        assertEquals(StatusInfo(GameStatus.Soon, "Coming later"), statusOf(kh2, null, null))
-        assertEquals(GameStatus.Soon, statusOf(kh2, seen(), welcome()).status)
+        val soon = kh2.copy(port = null)
+        assertEquals(StatusInfo(GameStatus.Soon, "Coming later"), statusOf(soon, null, null))
+        assertEquals(GameStatus.Soon, statusOf(soon, seen(), welcome()).status)
     }
 
     // --- TTW: its own minimum plugin and its own "unsupported" ---

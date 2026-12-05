@@ -33,6 +33,11 @@ import com.diptych.app.display.pickCompanionDisplay
 import com.diptych.app.display.relocationTarget
 import com.diptych.app.display.snapshot
 import com.diptych.app.kh1.ui.MapScreen
+import com.diptych.app.kh2.KH2_ID
+import com.diptych.app.kh2.Kh2Diagnostics
+import com.diptych.app.kh2.Kh2Screen
+import com.diptych.app.kh2.Kh2Ui
+import com.diptych.app.kh2.buildKh2Report
 import com.diptych.app.notes.FieldNotesStore
 import com.diptych.app.service.ConnectionService
 import com.diptych.app.service.ConnectionSnapshot
@@ -175,6 +180,7 @@ class MainActivity : ComponentActivity() {
         )
         val ttwNotesStore = FieldNotesStore(File(filesDir, "notes_ttw.json"))
         val kh1NotesStore = FieldNotesStore(File(filesDir, "notes_kh1.json"))
+        val kh2NotesStore = FieldNotesStore(File(filesDir, "notes_kh2.json"))
 
         setContent {
             val b = service.value
@@ -206,77 +212,107 @@ class MainActivity : ComponentActivity() {
                 showDiagnostics = showDiagnostics.value,
                 diagnostics = {
                     // One diagnostics screen per link; the game that is (or was last) talking gets it.
-                    if (diagnosticsGame(snap) == TTW_ID) {
-                        val liveTtw by (b?.ttw?.ui ?: NO_TTW).collectAsState()
-                        val ttwLog by (b?.ttw?.log ?: NO_LOG).collectAsState()
-                        TtwDiagnostics(
-                            ui = if (b != null) liveTtw else snap.ttw,
-                            log = ttwLog,
-                            focusOn = focusOn.value,
-                            onEquip = { b?.ttw?.equipFirstWeapon() },
-                            onDumpWorld = { b?.ttw?.dumpWorld() },
-                            onToggleFocus = toggleFocus,
-                            onCopyReport = { copyTtwReport() },
-                        )
-                    } else {
-                        val liveKh1 by (b?.client?.ui ?: NO_KH1).collectAsState()
-                        val log by (b?.client?.log ?: NO_LOG).collectAsState()
-                        SpikeScreen(
-                            ui = if (b != null) liveKh1 else snap.ui,
-                            log = log,
-                            focusOn = focusOn.value,
-                            onFetchModLog = { b?.client?.fetchModLog() },
-                            onTestJump = { b?.client?.testPress(0x20, 150) },
-                            onTestCast = { b?.client?.testPress(0x14, 300) },
-                            onToggleFocus = toggleFocus,
-                            onCopyReport = { copyReport() },
-                        )
+                    when (diagnosticsGame(snap)) {
+                        TTW_ID -> {
+                            val liveTtw by (b?.ttw?.ui ?: NO_TTW).collectAsState()
+                            val ttwLog by (b?.ttw?.log ?: NO_LOG).collectAsState()
+                            TtwDiagnostics(
+                                ui = if (b != null) liveTtw else snap.ttw,
+                                log = ttwLog,
+                                focusOn = focusOn.value,
+                                onEquip = { b?.ttw?.equipFirstWeapon() },
+                                onDumpWorld = { b?.ttw?.dumpWorld() },
+                                onToggleFocus = toggleFocus,
+                                onCopyReport = { copyTtwReport() },
+                            )
+                        }
+                        KH2_ID -> {
+                            val liveKh2 by (b?.kh2?.ui ?: NO_KH2).collectAsState()
+                            val kh2Log by (b?.kh2?.log ?: NO_LOG).collectAsState()
+                            Kh2Diagnostics(
+                                ui = if (b != null) liveKh2 else snap.kh2,
+                                log = kh2Log,
+                                focusOn = focusOn.value,
+                                onFetchModLog = { b?.kh2?.fetchModLog() },
+                                onToggleFocus = toggleFocus,
+                                onCopyReport = { copyKh2Report() },
+                            )
+                        }
+                        else -> {
+                            val liveKh1 by (b?.client?.ui ?: NO_KH1).collectAsState()
+                            val log by (b?.client?.log ?: NO_LOG).collectAsState()
+                            SpikeScreen(
+                                ui = if (b != null) liveKh1 else snap.ui,
+                                log = log,
+                                focusOn = focusOn.value,
+                                onFetchModLog = { b?.client?.fetchModLog() },
+                                onTestJump = { b?.client?.testPress(0x20, 150) },
+                                onTestCast = { b?.client?.testPress(0x14, 300) },
+                                onToggleFocus = toggleFocus,
+                                onCopyReport = { copyReport() },
+                            )
+                        }
                     }
                 },
                 companion = { gameId ->
-                    if (gameId == TTW_ID) {
-                        val ttwNotes by ttwNotesStore.notes.collectAsState()
-                        TtwScreen(
-                            ui = snap.ttw,
-                            connection = companionLabel(snap),
-                            onEquip = { b?.ttw?.equipFirstWeapon() },
-                            onDumpWorld = { b?.ttw?.dumpWorld() },
-                            onRefreshInventory = { b?.ttw?.fetchInventory() },
-                            onEquipItem = { formId -> b?.ttw?.equipItem(formId) },
-                            onRefreshCharacter = { b?.ttw?.fetchCharacter() },
-                            onRefreshQuests = { b?.ttw?.fetchQuests() },
-                            onQuickSave = { b?.ttw?.quickSave() },
-                            notes = ttwNotes,
-                            onAddNote = { text, tag -> ttwNotesStore.add(text, tag) },
-                            onToggleNote = { id -> ttwNotesStore.toggle(id) },
-                            onDeleteNote = { id -> ttwNotesStore.remove(id) },
-                            onClearDoneNotes = { ttwNotesStore.clearCompleted() },
-                            liveUiFlow = b?.ttw?.ui,
-                        )
-                    } else {
-                        val kh1Notes by kh1NotesStore.notes.collectAsState()
-                        MapScreen(
-                            view = snap.view,
-                            connection = companionLabel(snap),
-                            onReport = ::reportWrong,
-                            pendingSpellBit = snap.pendingSpellBit,
-                            pendingItemId = snap.pendingItemId,
-                            actionNote = snap.actionNote,
-                            onCastShortcut = { spellBit, targetIdx -> b?.castShortcut(spellBit, targetIdx) },
-                            onUseItem = { itemId, targetIdx -> b?.useItem(itemId, targetIdx) },
-                            showSpoilers = kh1Spoilers.value,
-                            onToggleSpoilers = {
-                                val next = !kh1Spoilers.value
-                                shellPrefs.setKh1SpoilersEnabled(next)
-                                kh1Spoilers.value = next
-                            },
-                            notes = kh1Notes,
-                            onAddNote = { text, tag -> kh1NotesStore.add(text, tag) },
-                            onToggleNote = { id -> kh1NotesStore.toggle(id) },
-                            onDeleteNote = { id -> kh1NotesStore.remove(id) },
-                            onClearDoneNotes = { kh1NotesStore.clearCompleted() },
-                            worldGuide = { id -> b?.worldDef(id) },
-                        )
+                    when (gameId) {
+                        TTW_ID -> {
+                            val ttwNotes by ttwNotesStore.notes.collectAsState()
+                            TtwScreen(
+                                ui = snap.ttw,
+                                connection = companionLabel(snap),
+                                onEquip = { b?.ttw?.equipFirstWeapon() },
+                                onDumpWorld = { b?.ttw?.dumpWorld() },
+                                onRefreshInventory = { b?.ttw?.fetchInventory() },
+                                onEquipItem = { formId -> b?.ttw?.equipItem(formId) },
+                                onRefreshCharacter = { b?.ttw?.fetchCharacter() },
+                                onRefreshQuests = { b?.ttw?.fetchQuests() },
+                                onQuickSave = { b?.ttw?.quickSave() },
+                                notes = ttwNotes,
+                                onAddNote = { text, tag -> ttwNotesStore.add(text, tag) },
+                                onToggleNote = { id -> ttwNotesStore.toggle(id) },
+                                onDeleteNote = { id -> ttwNotesStore.remove(id) },
+                                onClearDoneNotes = { ttwNotesStore.clearCompleted() },
+                                liveUiFlow = b?.ttw?.ui,
+                            )
+                        }
+                        KH2_ID -> {
+                            val kh2Notes by kh2NotesStore.notes.collectAsState()
+                            Kh2Screen(
+                                view = snap.kh2View,
+                                connection = companionLabel(snap),
+                                notes = kh2Notes,
+                                onAddNote = { text, tag -> kh2NotesStore.add(text, tag) },
+                                onToggleNote = { id -> kh2NotesStore.toggle(id) },
+                                onDeleteNote = { id -> kh2NotesStore.remove(id) },
+                                onClearDoneNotes = { kh2NotesStore.clearCompleted() },
+                            )
+                        }
+                        else -> {
+                            val kh1Notes by kh1NotesStore.notes.collectAsState()
+                            MapScreen(
+                                view = snap.view,
+                                connection = companionLabel(snap),
+                                onReport = ::reportWrong,
+                                pendingSpellBit = snap.pendingSpellBit,
+                                pendingItemId = snap.pendingItemId,
+                                actionNote = snap.actionNote,
+                                onCastShortcut = { spellBit, targetIdx -> b?.castShortcut(spellBit, targetIdx) },
+                                onUseItem = { itemId, targetIdx -> b?.useItem(itemId, targetIdx) },
+                                showSpoilers = kh1Spoilers.value,
+                                onToggleSpoilers = {
+                                    val next = !kh1Spoilers.value
+                                    shellPrefs.setKh1SpoilersEnabled(next)
+                                    kh1Spoilers.value = next
+                                },
+                                notes = kh1Notes,
+                                onAddNote = { text, tag -> kh1NotesStore.add(text, tag) },
+                                onToggleNote = { id -> kh1NotesStore.toggle(id) },
+                                onDeleteNote = { id -> kh1NotesStore.remove(id) },
+                                onClearDoneNotes = { kh1NotesStore.clearCompleted() },
+                                worldGuide = { id -> b?.worldDef(id) },
+                            )
+                        }
                     }
                 },
                 clock = SystemClock::elapsedRealtime, // monotonic: the 10 s grace and the idle dim
@@ -482,6 +518,14 @@ class MainActivity : ComponentActivity() {
         client.log("report copied (${report.length} chars)")
     }
 
+    private fun copyKh2Report() {
+        val client = service.value?.kh2 ?: return
+        val report = buildKh2Report(client.ui.value, client.log.value, deviceLine, displayManager.snapshot())
+        getSystemService(ClipboardManager::class.java)
+            .setPrimaryClip(ClipData.newPlainText("Diptych KH2 report", report))
+        client.log("report copied (${report.length} chars)")
+    }
+
     private fun reportWrong() {
         val copied = copyReport()
         Toast.makeText(this, if (copied) "Copied: paste it to Claude" else "Not connected yet", Toast.LENGTH_SHORT).show()
@@ -501,3 +545,4 @@ private val UNBOUND: StateFlow<ConnectionSnapshot> = MutableStateFlow(Connection
 private val NO_LOG: StateFlow<List<String>> = MutableStateFlow(emptyList<String>()).asStateFlow()
 private val NO_KH1: StateFlow<SpikeUi> = MutableStateFlow(SpikeUi()).asStateFlow()
 private val NO_TTW: StateFlow<com.diptych.app.ttw.TtwUi> = MutableStateFlow(com.diptych.app.ttw.TtwUi()).asStateFlow()
+private val NO_KH2: StateFlow<Kh2Ui> = MutableStateFlow(Kh2Ui()).asStateFlow()

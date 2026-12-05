@@ -2,6 +2,7 @@ package com.diptych.app.ttw
 
 import com.diptych.app.display.DisplayInfo
 import com.diptych.app.display.pickCompanionDisplay
+import com.diptych.app.kh2.KH2_ID
 import com.diptych.app.service.ConnectionSnapshot
 import com.diptych.app.service.KH1_ID
 import java.util.Locale
@@ -58,7 +59,12 @@ fun buildTtwReport(ui: TtwUi, log: List<String>, device: String, displays: List<
  * one that is open. Otherwise KH1's, as before TTW had a link.
  */
 fun diagnosticsGame(snapshot: ConnectionSnapshot): String = when {
-    snapshot.welcome != null -> if (snapshot.welcome.gameId == TTW_ID) TTW_ID else KH1_ID
+    snapshot.welcome != null -> when (snapshot.welcome.gameId) {
+        TTW_ID -> TTW_ID
+        KH2_ID -> KH2_ID
+        else -> KH1_ID
+    }
     snapshot.ttw.connected && !snapshot.ui.connected -> TTW_ID
+    snapshot.kh2.connected && !snapshot.ui.connected -> KH2_ID
     else -> KH1_ID
 }

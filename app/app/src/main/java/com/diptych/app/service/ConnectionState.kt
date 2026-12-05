@@ -8,6 +8,11 @@ import com.diptych.app.kh1.Kh1Link
 import com.diptych.app.kh1.Kh1Session
 import com.diptych.app.kh1.MapView
 import com.diptych.app.kh1.Region
+import com.diptych.app.kh2.Kh2Data
+import com.diptych.app.kh2.Kh2Link
+import com.diptych.app.kh2.Kh2MapView
+import com.diptych.app.kh2.Kh2Session
+import com.diptych.app.kh2.Kh2Ui
 import com.diptych.app.net.PressSequenceArgs
 import com.diptych.app.net.ServerMsg
 import com.diptych.app.shell.SeenRecord
@@ -49,6 +54,8 @@ data class ConnectionSnapshot(
     val view: MapView? = null,
     val welcome: ServerMsg.Welcome? = null,
     val ttw: TtwUi = TtwUi(),
+    val kh2: Kh2Ui = Kh2Ui(),
+    val kh2View: Kh2MapView? = null,
     val live: Map<String, ServerMsg.Welcome> = emptyMap(),
     val pendingSpellBit: Int? = null,
     val pendingItemId: Int? = null,
@@ -115,6 +122,12 @@ interface TtwGameLink : GameLink {
     val ui: StateFlow<TtwUi>
 }
 
+/** KH2's link; implemented by Kh2Client. */
+interface Kh2GameLink : GameLink, Kh2Link {
+    override val events: Flow<ServerMsg>
+    val ui: StateFlow<Kh2Ui>
+}
+
 /**
  * The game links for one service lifetime: one client per game, one KH1 session, one snapshot. Plain JVM, so tests
  * drive it. [open] creates and starts the links on its first call and returns the same KH1 link on every later call,
@@ -142,6 +155,8 @@ class ConnectionCore<L : Kh1GameLink>(
     private val seen: SeenStore,
     private val clock: () -> Long = System::currentTimeMillis,
     private val newTtw: (() -> TtwGameLink)? = null,
+    private val newKh2: (() -> Kh2GameLink)? = null,
+    private val kh2Data: Kh2Data? = null,
     private val noteDelay: suspend () -> Unit = { delay(ACTION_NOTE_TIMEOUT_MS) },
 ) {
     private val _state = MutableStateFlow(ConnectionSnapshot())
@@ -149,7 +164,9 @@ class ConnectionCore<L : Kh1GameLink>(
 
     private var link: L? = null
     private var ttw: TtwGameLink? = null
+    private var kh2: Kh2GameLink? = null
     private var session: Kh1Session? = null
+    private var kh2Session: Kh2Session? = null
     private var casting = false
     private var noteSeq = 0L
     private var closed = false
@@ -182,6 +199,26 @@ class ConnectionCore<L : Kh1GameLink>(
                 }
             }
             t.start()
+        }
+        newKh2?.invoke()?.let { k ->
+            kh2 = k
+            val forKh2Session = Channel<ServerMsg>(Channel.UNLIMITED)
+            val ks = kh2Data?.let { kd ->
+                Kh2Session(Kh2RelayLink(k, forKh2Session.receiveAsFlow()), k.ui, kd, scope, k::log)
+            }
+            kh2Session = ks
+            follow(com.diptych.app.kh2.KH2_ID, k) { forKh2Session.trySend(it) }
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                k.ui.map { it.steady() }.distinctUntilChanged().collect { u ->
+                    _state.update { it.copy(kh2 = u) }
+                }
+            }
+            if (ks != null) {
+                scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    ks.view.collect { v -> _state.update { it.copy(kh2View = v) } }
+                }
+            }
+            k.start()
         }
         l.start()
         return l
@@ -279,6 +316,7 @@ class ConnectionCore<L : Kh1GameLink>(
         closed = true
         link?.stop()
         ttw?.stop()
+        kh2?.stop()
     }
 }
 
@@ -286,4 +324,8 @@ class ConnectionCore<L : Kh1GameLink>(
 private class RelayLink(private val link: Kh1Link, override val events: Flow<ServerMsg>) : Kh1Link {
     override fun watch(regions: List<Region>): String? = link.watch(regions)
     override suspend fun pressSequence(args: PressSequenceArgs): ServerMsg.Result? = link.pressSequence(args)
+}
+
+private class Kh2RelayLink(private val link: Kh2Link, override val events: Flow<ServerMsg>) : Kh2Link {
+    override fun watch(regions: List<Region>): String? = link.watch(regions)
 }

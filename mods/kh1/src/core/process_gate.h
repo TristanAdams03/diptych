@@ -3,9 +3,13 @@
 
 namespace diptych::core {
 
-// True only when the basename of exePath (after the last '\' or '/') equals
-// "KINGDOM HEARTS FINAL MIX.exe", ignoring ASCII case. The launcher, KH2, BBS and ReCoM share
-// the folder and also load dinput8.dll; for them the mod must stay a pure passthrough.
+enum class RemixGame { None, Kh1, Kh2 };
+
+// Which supported HD 1.5+2.5 ReMIX executable is hosting this dinput8.dll (by basename, ignoring
+// ASCII case). Other executables sharing the folder (launcher, BBS, ReCoM) return None.
+RemixGame detect_remix_process(std::wstring_view exePath);
+
+// True only when the basename of exePath equals "KINGDOM HEARTS FINAL MIX.exe".
 bool is_kh1_process(std::wstring_view exePath);
 
 }  // namespace diptych::core

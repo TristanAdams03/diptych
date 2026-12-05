@@ -8,7 +8,11 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
+#include <vector>
+
+#include <nlohmann/json.hpp>
 
 #include "core/kh1_commands.h"
 #include "core/kh1_fields.h"
@@ -34,6 +38,15 @@ struct RuntimeOptions {
     // Appended to the "build classification final" line, e.g. the main module's PE TimeDateStamp
     // and SizeOfImage. Log only: it does not affect the gate.
     std::string moduleId;
+    std::string gameId = "kh1";
+    std::string spikeTopic = "kh1.spike";
+    std::vector<std::string> features = {"spike", "watch", "sequence"};
+    bool enableHooks = true;
+    std::function<std::string(bool& supported)> classifyBuild;
+    std::function<nlohmann::json(core::IMemory& mem, uint64_t seq, int64_t now, bool supported)> buildState;
+    std::function<std::string(bool supported, const std::string& id, const std::string& name,
+                              const nlohmann::json& args, std::optional<core::WatchSet>* watch)>
+        runCommand;
     // Ruling O: classify every classifyEveryMs until the build is recognised or classifyForMs pass.
     int classifyEveryMs = 500;
     int classifyForMs = 30000;
@@ -86,7 +99,7 @@ private:
     void send_press_result_();
     void hook_();
     void go_inert_() noexcept;
-    bool supported_() const { return build_ == core::Build::Steam1002; }
+    bool supported_() const { return o_.classifyBuild ? buildSupported_ : (build_ == core::Build::Steam1002); }
     proto::Info info_() const;
 
     RuntimeOptions o_;
@@ -100,6 +113,8 @@ private:
 
     std::atomic<bool> inert_{false};
     core::Build build_ = core::Build::Unknown;
+    std::string buildName_ = "unknown";
+    bool buildSupported_ = false;
     bool classifying_ = true;
     bool classifiedOnce_ = false;
     bool hookTried_ = false;

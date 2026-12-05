@@ -1,9 +1,9 @@
 #include "core/kh1_commands.h"
 
-#include <limits>
 #include <utility>
 
 #include "core/command_args.h"
+#include "core/common_commands.h"
 #include "proto/envelope.h"
 
 namespace diptych::core {
@@ -13,21 +13,6 @@ using nlohmann::json;
 // ---- commands ---------------------------------------------------------------------------------
 
 namespace {
-proto::CommandResult probe(IMemory& mem, const json& args) {
-    const int64_t offset = int_arg(args, "offset", 0, std::numeric_limits<int64_t>::max());
-    const int64_t length = int_arg(args, "length", 1, 256);
-    const uint64_t size = mem.image_size();
-    if (static_cast<uint64_t>(offset) >= size || static_cast<uint64_t>(length) > size - static_cast<uint64_t>(offset))
-        throw Fail{"out of range"};
-    std::optional<std::vector<uint8_t>> b;
-    try {
-        b = mem.bytes(static_cast<uintptr_t>(offset), static_cast<size_t>(length));
-    } catch (...) {
-    }
-    if (!b || b->size() != static_cast<size_t>(length)) throw Fail{"out of range"};
-    return {true, "", json{{"offset", offset}, {"hex", to_hex(*b)}}};
-}
-
 proto::CommandResult press_input(IMemory& gate, const json& args, SequenceScheduler& press) {
     const int64_t byteIndex = int_arg(args, "byteIndex", 0, 1);
     const int64_t mask = int_arg(args, "mask", 0, 255);
@@ -52,14 +37,6 @@ void press_sequence(IMemory& mem, IMemory& gate, const std::string& id, const js
     press.start_sequence(id, std::move(seq));
 }
 
-proto::CommandResult log_lines(const LogRing* log) {
-    json lines = json::array();
-    if (log) {
-        for (auto& l : log->pinned()) lines.push_back(std::move(l));
-        for (auto& l : log->last(kLogLines)) lines.push_back(std::move(l));
-    }
-    return {true, "", json{{"lines", std::move(lines)}}};
-}
 }  // namespace
 
 std::string run_kh1_command(IMemory& mem, bool supported, const std::string& id, const std::string& name,
@@ -73,7 +50,7 @@ std::string run_kh1_command(IMemory& mem, bool supported, const std::string& id,
         if (!isProbe && !isPress && !isLog && !isWatch && !isSequence) throw Fail{"unknown command"};
         if (!args.is_object()) throw Fail{"bad command"};
         if (isLog) {
-            r = log_lines(log);
+            r = log_lines_result(log, kLogLines);
         } else {
             if (!supported) throw Fail{"unsupported build"};
             if (isSequence) {
@@ -87,7 +64,7 @@ std::string run_kh1_command(IMemory& mem, bool supported, const std::string& id,
                 *watch = std::move(w);
                 r = {true, "", json{{"count", count}}};
             } else {
-                r = isProbe ? probe(mem, args) : press_input(gate ? *gate : mem, args, press);
+                r = isProbe ? probe_memory(mem, args) : press_input(gate ? *gate : mem, args, press);
             }
         }
     } catch (const Fail& f) {

@@ -66,6 +66,7 @@ import com.diptych.app.kh1.StockItem
 import com.diptych.app.kh1.WorldDef
 import com.diptych.app.kh1.actNeedsMp
 import com.diptych.app.notes.FieldNote
+import com.diptych.app.ui.KeepAliveTabSlot
 
 enum class ConnectionLabel { Connected, Waiting, Unsupported }
 
@@ -268,17 +269,6 @@ private fun MapLayout(
             null -> Unit
         }
     }
-}
-
-/** Keeps a visited tab's Compose SlotTable and scroll/pan state warm while skipping measure, draw, touch, and semantics when hidden. */
-@Composable
-private fun KeepAliveTabSlot(active: Boolean, content: @Composable () -> Unit) {
-    val mod = if (active) {
-        Modifier.fillMaxSize()
-    } else {
-        Modifier.fillMaxSize().clearAndSetSemantics {}.layout { _, _ -> layout(0, 0) {} }
-    }
-    Box(mod) { content() }
 }
 
 @Composable

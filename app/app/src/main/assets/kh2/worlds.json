@@ -1,0 +1,5361 @@
+{
+ "version": 1,
+ "chestWatchStart": 9120,
+ "chestWatchLength": 64,
+ "sources": [
+  "World IDs & Room IDs (Now+0x00, Now+0x01): OpenKH kh2/worlds (00place.bin / place.bin index table)",
+  "Chest Save+offset & bit flags (Save+0x23A0..0x23DF): ArchipelagoMW/Archipelago worlds/kh2/WorldLocations.py & LocationName.py (MIT)",
+  "Steam 1.0.0.10 & EGS 1.0.0.10 base pointers: gaithern/KH2-Lua-Library SteamShared-1_0_0_10.lua, GoA ROM.lua, kh2memaddresses.json"
+ ],
+ "worlds": [
+  {
+   "id": 1,
+   "code": "ES",
+   "name": "End of Sea",
+   "rooms": [
+    {
+     "id": 0,
+     "code": "es00",
+     "name": "The Dark Margin",
+     "col": 0,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 1,
+     "code": "es01",
+     "name": "The Dark Margin (Demo)",
+     "primary": false,
+     "aliasOf": 0
+    }
+   ],
+   "edges": [],
+   "chests": []
+  },
+  {
+   "id": 2,
+   "code": "TT",
+   "name": "Twilight Town",
+   "rooms": [
+    {
+     "id": 0,
+     "code": "tt00",
+     "name": "The Empty Realm",
+     "col": 0,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 1,
+     "code": "tt01",
+     "name": "Roxas's Room",
+     "col": 1,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 2,
+     "code": "tt02",
+     "name": "The Usual Spot",
+     "col": 1,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 3,
+     "code": "tt03",
+     "name": "Back Alley",
+     "col": 2,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 4,
+     "code": "tt04",
+     "name": "Sandlot",
+     "col": 3,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 5,
+     "code": "tt05",
+     "name": "Sandlot (Struggle)",
+     "primary": false,
+     "aliasOf": 4
+    },
+    {
+     "id": 6,
+     "code": "tt06",
+     "name": "Market Street: Station Heights",
+     "col": 2,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 7,
+     "code": "tt07",
+     "name": "Market Street: Tram Common",
+     "col": 3,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 8,
+     "code": "tt08",
+     "name": "Station Plaza",
+     "col": 1,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 9,
+     "code": "tt09",
+     "name": "Central Station",
+     "col": 0,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 10,
+     "code": "tt10",
+     "name": "Sunset Terrace",
+     "col": 4,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 11,
+     "code": "tt11",
+     "name": "Sunset Station",
+     "col": 5,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 12,
+     "code": "tt12",
+     "name": "Sunset Hill",
+     "col": 6,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 13,
+     "code": "tt13",
+     "name": "The Woods",
+     "col": 4,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 14,
+     "code": "tt14",
+     "name": "The Old Mansion",
+     "col": 5,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 15,
+     "code": "tt15",
+     "name": "Mansion: Foyer",
+     "col": 6,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 16,
+     "code": "tt16",
+     "name": "Mansion: Dining Room",
+     "col": 7,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 17,
+     "code": "tt17",
+     "name": "Mansion: Library",
+     "col": 6,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 18,
+     "code": "tt18",
+     "name": "Mansion: The White Room",
+     "col": 7,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 19,
+     "code": "tt19",
+     "name": "Mansion: Basement Hall",
+     "col": 8,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 20,
+     "code": "tt20",
+     "name": "Mansion: Basement Hall (Event)",
+     "primary": false,
+     "aliasOf": 19
+    },
+    {
+     "id": 21,
+     "code": "tt21",
+     "name": "Mansion: Computer Room",
+     "col": 9,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 22,
+     "code": "tt22",
+     "name": "Mansion: Basement Corridor",
+     "col": 8,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 23,
+     "code": "tt23",
+     "name": "Mansion: Pod Room",
+     "col": 9,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 24,
+     "code": "tt24",
+     "name": "On the Train",
+     "col": 0,
+     "row": 3,
+     "primary": true
+    },
+    {
+     "id": 25,
+     "code": "tt25",
+     "name": "The Tower",
+     "col": 1,
+     "row": 3,
+     "primary": true
+    },
+    {
+     "id": 26,
+     "code": "tt26",
+     "name": "Tower: Entryway",
+     "col": 2,
+     "row": 3,
+     "primary": true
+    },
+    {
+     "id": 27,
+     "code": "tt27",
+     "name": "Tower: Sorcerer's Loft",
+     "col": 3,
+     "row": 3,
+     "primary": true
+    },
+    {
+     "id": 28,
+     "code": "tt28",
+     "name": "Tower: Wardrobe",
+     "col": 4,
+     "row": 3,
+     "primary": true
+    },
+    {
+     "id": 29,
+     "code": "tt29",
+     "name": "Tower: Star Chamber",
+     "col": 5,
+     "row": 3,
+     "primary": true
+    },
+    {
+     "id": 30,
+     "code": "tt30",
+     "name": "Tower: Moon Chamber",
+     "col": 6,
+     "row": 3,
+     "primary": true
+    },
+    {
+     "id": 31,
+     "code": "tt31",
+     "name": "Tower: Wayward Stairs",
+     "col": 3,
+     "row": 4,
+     "primary": true
+    },
+    {
+     "id": 32,
+     "code": "tt32",
+     "name": "Station of Serenity",
+     "col": 0,
+     "row": 4,
+     "primary": true
+    },
+    {
+     "id": 33,
+     "code": "tt33",
+     "name": "Station of Calling",
+     "col": 1,
+     "row": 4,
+     "primary": true
+    },
+    {
+     "id": 34,
+     "code": "tt34",
+     "name": "Station of Awakening",
+     "col": 2,
+     "row": 4,
+     "primary": true
+    },
+    {
+     "id": 35,
+     "code": "tt35",
+     "name": "The Mysterial Train",
+     "primary": false,
+     "aliasOf": 24
+    },
+    {
+     "id": 36,
+     "code": "tt36",
+     "name": "Tunnelway",
+     "col": 4,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 37,
+     "code": "tt37",
+     "name": "Underground Concourse",
+     "col": 3,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 38,
+     "code": "tt38",
+     "name": "Tower: Wayward Stairs (Mid)",
+     "primary": false,
+     "aliasOf": 31
+    },
+    {
+     "id": 39,
+     "code": "tt39",
+     "name": "Tower: Wayward Stairs (Top)",
+     "primary": false,
+     "aliasOf": 31
+    },
+    {
+     "id": 40,
+     "code": "tt40",
+     "name": "Betwixt and Between",
+     "col": 9,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 41,
+     "code": "tt41",
+     "name": "The Old Mansion (Event)",
+     "primary": false,
+     "aliasOf": 14
+    }
+   ],
+   "edges": [
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     3,
+     4
+    ],
+    [
+     3,
+     6
+    ],
+    [
+     4,
+     7
+    ],
+    [
+     6,
+     7
+    ],
+    [
+     6,
+     8
+    ],
+    [
+     7,
+     13
+    ],
+    [
+     7,
+     37
+    ],
+    [
+     8,
+     9
+    ],
+    [
+     9,
+     24
+    ],
+    [
+     24,
+     25
+    ],
+    [
+     25,
+     26
+    ],
+    [
+     26,
+     31
+    ],
+    [
+     31,
+     27
+    ],
+    [
+     27,
+     28
+    ],
+    [
+     28,
+     29
+    ],
+    [
+     29,
+     30
+    ],
+    [
+     7,
+     10
+    ],
+    [
+     10,
+     11
+    ],
+    [
+     11,
+     12
+    ],
+    [
+     13,
+     14
+    ],
+    [
+     14,
+     15
+    ],
+    [
+     15,
+     16
+    ],
+    [
+     15,
+     17
+    ],
+    [
+     17,
+     18
+    ],
+    [
+     15,
+     19
+    ],
+    [
+     19,
+     21
+    ],
+    [
+     19,
+     22
+    ],
+    [
+     22,
+     23
+    ],
+    [
+     36,
+     37
+    ],
+    [
+     32,
+     33
+    ],
+    [
+     33,
+     34
+    ],
+    [
+     21,
+     40
+    ]
+   ],
+   "chests": [
+    {
+     "id": "tt_23ca_1",
+     "room": 32,
+     "name": "Station of Serenity: Potion",
+     "saveOffset": 9162,
+     "bit": 1
+    },
+    {
+     "id": "tt_23d7_1",
+     "room": 33,
+     "name": "Station of Calling: Potion",
+     "saveOffset": 9175,
+     "bit": 1
+    },
+    {
+     "id": "tt_23d1_5",
+     "room": 9,
+     "name": "Central Station: Potion 1 (STT)",
+     "saveOffset": 9169,
+     "bit": 5
+    },
+    {
+     "id": "tt_23d1_6",
+     "room": 9,
+     "name": "Central Station: Hi-Potion (STT)",
+     "saveOffset": 9169,
+     "bit": 6
+    },
+    {
+     "id": "tt_23d1_7",
+     "room": 9,
+     "name": "Central Station: Potion 2 (STT)",
+     "saveOffset": 9169,
+     "bit": 7
+    },
+    {
+     "id": "tt_23d2_0",
+     "room": 9,
+     "name": "Central Station: Tent",
+     "saveOffset": 9170,
+     "bit": 0
+    },
+    {
+     "id": "tt_23d2_1",
+     "room": 9,
+     "name": "Central Station: Hi-Potion",
+     "saveOffset": 9170,
+     "bit": 1
+    },
+    {
+     "id": "tt_23d2_2",
+     "room": 9,
+     "name": "Central Station: Mythril Shard",
+     "saveOffset": 9170,
+     "bit": 2
+    },
+    {
+     "id": "tt_23d2_3",
+     "room": 10,
+     "name": "Sunset Terrace: Ability Ring (STT)",
+     "saveOffset": 9170,
+     "bit": 3
+    },
+    {
+     "id": "tt_23d2_4",
+     "room": 10,
+     "name": "Sunset Terrace: Hi-Potion (STT)",
+     "saveOffset": 9170,
+     "bit": 4
+    },
+    {
+     "id": "tt_23d2_5",
+     "room": 10,
+     "name": "Sunset Terrace: Potion 1 (STT)",
+     "saveOffset": 9170,
+     "bit": 5
+    },
+    {
+     "id": "tt_23d2_6",
+     "room": 10,
+     "name": "Sunset Terrace: Potion 2 (STT)",
+     "saveOffset": 9170,
+     "bit": 6
+    },
+    {
+     "id": "tt_23d2_7",
+     "room": 10,
+     "name": "Sunset Terrace: Orichalcum+",
+     "saveOffset": 9170,
+     "bit": 7
+    },
+    {
+     "id": "tt_23d3_0",
+     "room": 10,
+     "name": "Sunset Terrace: Mythril Shard",
+     "saveOffset": 9171,
+     "bit": 0
+    },
+    {
+     "id": "tt_23d3_1",
+     "room": 10,
+     "name": "Sunset Terrace: Mythril Crystal",
+     "saveOffset": 9171,
+     "bit": 1
+    },
+    {
+     "id": "tt_23d3_2",
+     "room": 10,
+     "name": "Sunset Terrace: AP Boost",
+     "saveOffset": 9171,
+     "bit": 2
+    },
+    {
+     "id": "tt_23d0_5",
+     "room": 7,
+     "name": "Tram Common: Hi-Potion",
+     "saveOffset": 9168,
+     "bit": 5
+    },
+    {
+     "id": "tt_23d0_6",
+     "room": 7,
+     "name": "Tram Common: AP Boost",
+     "saveOffset": 9168,
+     "bit": 6
+    },
+    {
+     "id": "tt_23d0_7",
+     "room": 7,
+     "name": "Tram Common: Tent",
+     "saveOffset": 9168,
+     "bit": 7
+    },
+    {
+     "id": "tt_23d1_0",
+     "room": 7,
+     "name": "Tram Common: Mythril Shard 1",
+     "saveOffset": 9169,
+     "bit": 0
+    },
+    {
+     "id": "tt_23d1_1",
+     "room": 7,
+     "name": "Tram Common: Potion 1",
+     "saveOffset": 9169,
+     "bit": 1
+    },
+    {
+     "id": "tt_23d1_2",
+     "room": 7,
+     "name": "Tram Common: Mythril Shard 2",
+     "saveOffset": 9169,
+     "bit": 2
+    },
+    {
+     "id": "tt_23d8_5",
+     "room": 7,
+     "name": "Tram Common: Potion 2",
+     "saveOffset": 9176,
+     "bit": 5
+    },
+    {
+     "id": "tt_23d3_3",
+     "room": 13,
+     "name": "The Woods: Potion",
+     "saveOffset": 9171,
+     "bit": 3
+    },
+    {
+     "id": "tt_23d3_4",
+     "room": 13,
+     "name": "The Woods: Mythril Shard",
+     "saveOffset": 9171,
+     "bit": 4
+    },
+    {
+     "id": "tt_23d3_5",
+     "room": 13,
+     "name": "The Woods: Hi-Potion",
+     "saveOffset": 9171,
+     "bit": 5
+    },
+    {
+     "id": "tt_23d4_0",
+     "room": 14,
+     "name": "The Old Mansion: Potion",
+     "saveOffset": 9172,
+     "bit": 0
+    },
+    {
+     "id": "tt_23d4_1",
+     "room": 14,
+     "name": "The Old Mansion: Mythril Shard",
+     "saveOffset": 9172,
+     "bit": 1
+    },
+    {
+     "id": "tt_23d4_2",
+     "room": 15,
+     "name": "Mansion Foyer: Hi-Potion (STT)",
+     "saveOffset": 9172,
+     "bit": 2
+    },
+    {
+     "id": "tt_23d4_3",
+     "room": 15,
+     "name": "Mansion Foyer: Potion 1 (STT)",
+     "saveOffset": 9172,
+     "bit": 3
+    },
+    {
+     "id": "tt_23d4_4",
+     "room": 15,
+     "name": "Mansion Foyer: Potion 2 (STT)",
+     "saveOffset": 9172,
+     "bit": 4
+    },
+    {
+     "id": "tt_23d4_5",
+     "room": 15,
+     "name": "Mansion Foyer: Mythril Crystal",
+     "saveOffset": 9172,
+     "bit": 5
+    },
+    {
+     "id": "tt_23d4_6",
+     "room": 15,
+     "name": "Mansion Foyer: Mythril Stone",
+     "saveOffset": 9172,
+     "bit": 6
+    },
+    {
+     "id": "tt_23d4_7",
+     "room": 15,
+     "name": "Mansion Foyer: Serenity Crystal",
+     "saveOffset": 9172,
+     "bit": 7
+    },
+    {
+     "id": "tt_23d5_0",
+     "room": 16,
+     "name": "Dining Room: Elven Bandanna (STT)",
+     "saveOffset": 9173,
+     "bit": 0
+    },
+    {
+     "id": "tt_23d5_1",
+     "room": 16,
+     "name": "Dining Room: Potion (STT)",
+     "saveOffset": 9173,
+     "bit": 1
+    },
+    {
+     "id": "tt_23d5_2",
+     "room": 16,
+     "name": "Dining Room: Mythril Crystal",
+     "saveOffset": 9173,
+     "bit": 2
+    },
+    {
+     "id": "tt_23d5_3",
+     "room": 16,
+     "name": "Dining Room: Mythril Stone",
+     "saveOffset": 9173,
+     "bit": 3
+    },
+    {
+     "id": "tt_23d5_4",
+     "room": 17,
+     "name": "Library: Hi-Potion (STT)",
+     "saveOffset": 9173,
+     "bit": 4
+    },
+    {
+     "id": "tt_23d5_5",
+     "room": 17,
+     "name": "Library: Orichalcum",
+     "saveOffset": 9173,
+     "bit": 5
+    },
+    {
+     "id": "tt_23d6_0",
+     "room": 22,
+     "name": "Basement Corridor: Hi-Potion (STT)",
+     "saveOffset": 9174,
+     "bit": 0
+    },
+    {
+     "id": "tt_23d6_1",
+     "room": 22,
+     "name": "Basement Corridor: Ultimate Recipe",
+     "saveOffset": 9174,
+     "bit": 1
+    },
+    {
+     "id": "tt_23d6_2",
+     "room": 25,
+     "name": "The Tower: Potion",
+     "saveOffset": 9174,
+     "bit": 2
+    },
+    {
+     "id": "tt_23d6_3",
+     "room": 25,
+     "name": "The Tower: Hi-Potion",
+     "saveOffset": 9174,
+     "bit": 3
+    },
+    {
+     "id": "tt_23db_7",
+     "room": 25,
+     "name": "The Tower: Ether",
+     "saveOffset": 9179,
+     "bit": 7
+    },
+    {
+     "id": "tt_23d6_4",
+     "room": 26,
+     "name": "Tower Entryway: Ether",
+     "saveOffset": 9174,
+     "bit": 4
+    },
+    {
+     "id": "tt_23d6_5",
+     "room": 26,
+     "name": "Tower Entryway: Mythril Shard",
+     "saveOffset": 9174,
+     "bit": 5
+    },
+    {
+     "id": "tt_23d6_6",
+     "room": 27,
+     "name": "Sorcerer's Loft: Tower Map",
+     "saveOffset": 9174,
+     "bit": 6
+    },
+    {
+     "id": "tt_23d6_7",
+     "room": 28,
+     "name": "Tower Wardrobe: Mythril Stone",
+     "saveOffset": 9174,
+     "bit": 7
+    },
+    {
+     "id": "tt_23d8_0",
+     "room": 37,
+     "name": "Underground Concourse: Mythril Gem",
+     "saveOffset": 9176,
+     "bit": 0
+    },
+    {
+     "id": "tt_23d8_1",
+     "room": 37,
+     "name": "Underground Concourse: Orichalcum",
+     "saveOffset": 9176,
+     "bit": 1
+    },
+    {
+     "id": "tt_23d8_2",
+     "room": 37,
+     "name": "Underground Concourse: AP Boost",
+     "saveOffset": 9176,
+     "bit": 2
+    },
+    {
+     "id": "tt_23d8_3",
+     "room": 37,
+     "name": "Underground Concourse: Mythril Crystal",
+     "saveOffset": 9176,
+     "bit": 3
+    },
+    {
+     "id": "tt_23d7_6",
+     "room": 36,
+     "name": "Tunnelway: Orichalcum",
+     "saveOffset": 9175,
+     "bit": 6
+    },
+    {
+     "id": "tt_23d7_7",
+     "room": 36,
+     "name": "Tunnelway: Mythril Crystal",
+     "saveOffset": 9175,
+     "bit": 7
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "code": "DI",
+   "name": "Destiny Island",
+   "rooms": [
+    {
+     "id": 0,
+     "code": "di00",
+     "name": "Beach",
+     "col": 0,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 1,
+     "code": "di01",
+     "name": "Main Island: Ocean's Road",
+     "col": 1,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 2,
+     "code": "di02",
+     "name": "Main Island: Shore",
+     "col": 2,
+     "row": 0,
+     "primary": true
+    }
+   ],
+   "edges": [
+    [
+     0,
+     1
+    ],
+    [
+     1,
+     2
+    ]
+   ],
+   "chests": []
+  },
+  {
+   "id": 4,
+   "code": "HB",
+   "name": "Hollow Bastion",
+   "rooms": [
+    {
+     "id": 0,
+     "code": "hb00",
+     "name": "Villain's Vale",
+     "col": 0,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 1,
+     "code": "hb01",
+     "name": "The Dark Depths",
+     "col": 0,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 2,
+     "code": "hb02",
+     "name": "The Great Maw",
+     "col": 1,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 3,
+     "code": "hb03",
+     "name": "Crystal Fissure",
+     "col": 2,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 4,
+     "code": "hb04",
+     "name": "Castle Gate",
+     "col": 3,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 5,
+     "code": "hb05",
+     "name": "Ansem's Study",
+     "col": 4,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 6,
+     "code": "hb06",
+     "name": "Postern",
+     "col": 3,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 7,
+     "code": "hb07",
+     "name": "Restoration Site",
+     "col": 4,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 8,
+     "code": "hb08",
+     "name": "Bailey",
+     "col": 5,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 9,
+     "code": "hb09",
+     "name": "Borough",
+     "col": 4,
+     "row": 3,
+     "primary": true
+    },
+    {
+     "id": 10,
+     "code": "hb10",
+     "name": "Marketplace",
+     "col": 5,
+     "row": 3,
+     "primary": true
+    },
+    {
+     "id": 11,
+     "code": "hb11",
+     "name": "Corridors",
+     "col": 3,
+     "row": 3,
+     "primary": true
+    },
+    {
+     "id": 12,
+     "code": "hb12",
+     "name": "Heartless Manufactory",
+     "col": 4,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 13,
+     "code": "hb13",
+     "name": "Merlin's House",
+     "col": 6,
+     "row": 3,
+     "primary": true
+    },
+    {
+     "id": 14,
+     "code": "hb14",
+     "name": "Castle Oblivion",
+     "col": 0,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 15,
+     "code": "hb15",
+     "name": "Ansem's Study (Event)",
+     "primary": false,
+     "aliasOf": 5
+    },
+    {
+     "id": 16,
+     "code": "hb16",
+     "name": "Ravine Trail",
+     "col": 1,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 17,
+     "code": "hb17",
+     "name": "The Great Maw (1k Heartless)",
+     "primary": false,
+     "aliasOf": 2
+    },
+    {
+     "id": 18,
+     "code": "hb18",
+     "name": "Restoration Site (Event)",
+     "primary": false,
+     "aliasOf": 7
+    },
+    {
+     "id": 19,
+     "code": "hb19",
+     "name": "Bailey (Event)",
+     "primary": false,
+     "aliasOf": 8
+    },
+    {
+     "id": 20,
+     "code": "hb20",
+     "name": "Corridors (Event)",
+     "primary": false,
+     "aliasOf": 11
+    },
+    {
+     "id": 21,
+     "code": "hb21",
+     "name": "Cavern of Remembrance: Depths",
+     "col": 2,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 22,
+     "code": "hb22",
+     "name": "Cavern of Remembrance: Mining Area",
+     "col": 2,
+     "row": 3,
+     "primary": true
+    },
+    {
+     "id": 23,
+     "code": "hb23",
+     "name": "Cavern of Remembrance: Engine Chamber",
+     "col": 2,
+     "row": 4,
+     "primary": true
+    },
+    {
+     "id": 24,
+     "code": "hb24",
+     "name": "Cavern of Remembrance: Mineshaft",
+     "col": 3,
+     "row": 4,
+     "primary": true
+    },
+    {
+     "id": 25,
+     "code": "hb25",
+     "name": "Transport to Remembrance",
+     "col": 4,
+     "row": 4,
+     "primary": true
+    },
+    {
+     "id": 26,
+     "code": "hb26",
+     "name": "Garden of Assemblage",
+     "col": 5,
+     "row": 4,
+     "primary": true
+    },
+    {
+     "id": 27,
+     "code": "hb27",
+     "name": "Underground Facility",
+     "col": 6,
+     "row": 4,
+     "primary": true
+    }
+   ],
+   "edges": [
+    [
+     0,
+     1
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     3,
+     4
+    ],
+    [
+     4,
+     7
+    ],
+    [
+     7,
+     8
+    ],
+    [
+     7,
+     9
+    ],
+    [
+     9,
+     10
+    ],
+    [
+     10,
+     13
+    ],
+    [
+     6,
+     7
+    ],
+    [
+     6,
+     11
+    ],
+    [
+     6,
+     21
+    ],
+    [
+     4,
+     12
+    ],
+    [
+     12,
+     5
+    ],
+    [
+     2,
+     16
+    ],
+    [
+     21,
+     22
+    ],
+    [
+     22,
+     23
+    ],
+    [
+     23,
+     24
+    ],
+    [
+     24,
+     25
+    ],
+    [
+     25,
+     26
+    ],
+    [
+     26,
+     27
+    ]
+   ],
+   "chests": [
+    {
+     "id": "hb_23c6_1",
+     "room": 9,
+     "name": "Borough: Drive Recovery",
+     "saveOffset": 9158,
+     "bit": 1
+    },
+    {
+     "id": "hb_23c6_2",
+     "room": 9,
+     "name": "Borough: AP Boost",
+     "saveOffset": 9158,
+     "bit": 2
+    },
+    {
+     "id": "hb_23c6_3",
+     "room": 9,
+     "name": "Borough: Hi-Potion",
+     "saveOffset": 9158,
+     "bit": 3
+    },
+    {
+     "id": "hb_23c8_7",
+     "room": 9,
+     "name": "Borough: Mythril Shard",
+     "saveOffset": 9160,
+     "bit": 7
+    },
+    {
+     "id": "hb_23db_1",
+     "room": 9,
+     "name": "Borough: Dark Shard",
+     "saveOffset": 9179,
+     "bit": 1
+    },
+    {
+     "id": "hb_23c9_4",
+     "room": 6,
+     "name": "Postern: Castle Perimeter Map",
+     "saveOffset": 9161,
+     "bit": 4
+    },
+    {
+     "id": "hb_23c5_4",
+     "room": 6,
+     "name": "Postern: Mythril Gem",
+     "saveOffset": 9157,
+     "bit": 4
+    },
+    {
+     "id": "hb_23c5_5",
+     "room": 6,
+     "name": "Postern: AP Boost",
+     "saveOffset": 9157,
+     "bit": 5
+    },
+    {
+     "id": "hb_23d9_3",
+     "room": 6,
+     "name": "Postern: Gull Wing",
+     "saveOffset": 9177,
+     "bit": 3
+    },
+    {
+     "id": "hb_23c6_7",
+     "room": 11,
+     "name": "Corridors: Mythril Stone",
+     "saveOffset": 9158,
+     "bit": 7
+    },
+    {
+     "id": "hb_23c7_0",
+     "room": 11,
+     "name": "Corridors: Mythril Crystal",
+     "saveOffset": 9159,
+     "bit": 0
+    },
+    {
+     "id": "hb_23c7_1",
+     "room": 11,
+     "name": "Corridors: Dark Crystal",
+     "saveOffset": 9159,
+     "bit": 1
+    },
+    {
+     "id": "hb_23c9_1",
+     "room": 11,
+     "name": "Corridors: AP Boost",
+     "saveOffset": 9161,
+     "bit": 1
+    },
+    {
+     "id": "hb_23c4_7",
+     "room": 5,
+     "name": "Ansem's Study: Skill Recipe",
+     "saveOffset": 9156,
+     "bit": 7
+    },
+    {
+     "id": "hb_23c4_6",
+     "room": 5,
+     "name": "Ansem's Study: Ukulele Charm",
+     "saveOffset": 9156,
+     "bit": 6
+    },
+    {
+     "id": "hb_23c9_3",
+     "room": 7,
+     "name": "Restoration Site: Moon Recipe",
+     "saveOffset": 9161,
+     "bit": 3
+    },
+    {
+     "id": "hb_23db_2",
+     "room": 7,
+     "name": "Restoration Site: AP Boost",
+     "saveOffset": 9179,
+     "bit": 2
+    },
+    {
+     "id": "hb_23c4_2",
+     "room": 3,
+     "name": "Crystal Fissure: Torn Pages",
+     "saveOffset": 9156,
+     "bit": 2
+    },
+    {
+     "id": "hb_23d9_1",
+     "room": 3,
+     "name": "Crystal Fissure: The Great Maw Map",
+     "saveOffset": 9177,
+     "bit": 1
+    },
+    {
+     "id": "hb_23c4_3",
+     "room": 3,
+     "name": "Crystal Fissure: Energy Crystal",
+     "saveOffset": 9156,
+     "bit": 3
+    },
+    {
+     "id": "hb_23c4_4",
+     "room": 3,
+     "name": "Crystal Fissure: AP Boost",
+     "saveOffset": 9156,
+     "bit": 4
+    },
+    {
+     "id": "hb_23c9_5",
+     "room": 12,
+     "name": "Heartless Manufactory: Cosmic Chain",
+     "saveOffset": 9161,
+     "bit": 5
+    },
+    {
+     "id": "hb_23dc_2",
+     "room": 21,
+     "name": "CoR Depths: AP Boost",
+     "saveOffset": 9180,
+     "bit": 2
+    },
+    {
+     "id": "hb_23dc_3",
+     "room": 21,
+     "name": "CoR Depths: Power Crystal",
+     "saveOffset": 9180,
+     "bit": 3
+    },
+    {
+     "id": "hb_23dc_4",
+     "room": 21,
+     "name": "CoR Depths: Frost Crystal",
+     "saveOffset": 9180,
+     "bit": 4
+    },
+    {
+     "id": "hb_23dc_5",
+     "room": 21,
+     "name": "CoR Depths: Manifest Illusion",
+     "saveOffset": 9180,
+     "bit": 5
+    },
+    {
+     "id": "hb_23dc_6",
+     "room": 21,
+     "name": "CoR Depths: AP Boost 2",
+     "saveOffset": 9180,
+     "bit": 6
+    },
+    {
+     "id": "hb_23dc_7",
+     "room": 21,
+     "name": "CoR Depths (Upper): Remembrance Gem",
+     "saveOffset": 9180,
+     "bit": 7
+    },
+    {
+     "id": "hb_23dd_0",
+     "room": 22,
+     "name": "CoR Mining Area: Serenity Gem",
+     "saveOffset": 9181,
+     "bit": 0
+    },
+    {
+     "id": "hb_23dd_1",
+     "room": 22,
+     "name": "CoR Mining Area: AP Boost",
+     "saveOffset": 9181,
+     "bit": 1
+    },
+    {
+     "id": "hb_23dd_2",
+     "room": 22,
+     "name": "CoR Mining Area: Serenity Crystal",
+     "saveOffset": 9181,
+     "bit": 2
+    },
+    {
+     "id": "hb_23dd_3",
+     "room": 22,
+     "name": "CoR Mining Area: Manifest Illusion",
+     "saveOffset": 9181,
+     "bit": 3
+    },
+    {
+     "id": "hb_23dd_4",
+     "room": 22,
+     "name": "CoR Mining Area: Serenity Gem 2",
+     "saveOffset": 9181,
+     "bit": 4
+    },
+    {
+     "id": "hb_23dd_5",
+     "room": 22,
+     "name": "CoR Mining Area: Dark Remembrance Map",
+     "saveOffset": 9181,
+     "bit": 5
+    },
+    {
+     "id": "hb_23dd_6",
+     "room": 23,
+     "name": "CoR Engine Chamber: Serenity Crystal",
+     "saveOffset": 9181,
+     "bit": 6
+    },
+    {
+     "id": "hb_23dd_7",
+     "room": 23,
+     "name": "CoR Engine Chamber: Remembrance Crystal",
+     "saveOffset": 9181,
+     "bit": 7
+    },
+    {
+     "id": "hb_23de_0",
+     "room": 23,
+     "name": "CoR Engine Chamber: AP Boost",
+     "saveOffset": 9182,
+     "bit": 0
+    },
+    {
+     "id": "hb_23de_1",
+     "room": 23,
+     "name": "CoR Engine Chamber: Manifest Illusion",
+     "saveOffset": 9182,
+     "bit": 1
+    },
+    {
+     "id": "hb_23de_4",
+     "room": 24,
+     "name": "CoR Mineshaft (Lower): Depths of Remembrance Map",
+     "saveOffset": 9182,
+     "bit": 4
+    },
+    {
+     "id": "hb_23de_2",
+     "room": 24,
+     "name": "CoR Mineshaft (Lower): AP Boost",
+     "saveOffset": 9182,
+     "bit": 2
+    },
+    {
+     "id": "hb_23de_5",
+     "room": 24,
+     "name": "CoR Mineshaft (Mid): Power Boost",
+     "saveOffset": 9182,
+     "bit": 5
+    },
+    {
+     "id": "hb_23de_6",
+     "room": 24,
+     "name": "CoR Mineshaft (Upper): Magic Boost",
+     "saveOffset": 9182,
+     "bit": 6
+    },
+    {
+     "id": "hb_23de_3",
+     "room": 24,
+     "name": "CoR Mineshaft (Upper): AP Boost",
+     "saveOffset": 9182,
+     "bit": 3
+    },
+    {
+     "id": "hb_23df_1",
+     "room": 26,
+     "name": "Garden of Assemblage: GoA Map",
+     "saveOffset": 9183,
+     "bit": 1
+    },
+    {
+     "id": "hb_23df_2",
+     "room": 26,
+     "name": "Garden of Assemblage: Lost Illusion",
+     "saveOffset": 9183,
+     "bit": 2
+    },
+    {
+     "id": "hb_23df_3",
+     "room": 26,
+     "name": "Garden of Assemblage: Proof of Nonexistence",
+     "saveOffset": 9183,
+     "bit": 3
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "code": "BB",
+   "name": "Beast's Castle",
+   "rooms": [
+    {
+     "id": 0,
+     "code": "bb00",
+     "name": "Entrance Hall",
+     "col": 2,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 1,
+     "code": "bb01",
+     "name": "Parlor",
+     "col": 3,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 2,
+     "code": "bb02",
+     "name": "Belle's Room",
+     "col": 3,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 3,
+     "code": "bb03",
+     "name": "The Beast's Room",
+     "col": 1,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 4,
+     "code": "bb04",
+     "name": "Ballroom",
+     "col": 2,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 5,
+     "code": "bb05",
+     "name": "Ballroom (Event)",
+     "primary": false,
+     "aliasOf": 4
+    },
+    {
+     "id": 6,
+     "code": "bb06",
+     "name": "Courtyard",
+     "col": 2,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 7,
+     "code": "bb07",
+     "name": "The East Wing",
+     "col": 3,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 8,
+     "code": "bb08",
+     "name": "The West Hall",
+     "col": 1,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 9,
+     "code": "bb09",
+     "name": "The West Wing",
+     "col": 0,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 10,
+     "code": "bb10",
+     "name": "Dungeon",
+     "col": 1,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 11,
+     "code": "bb11",
+     "name": "Undercroft",
+     "col": 0,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 12,
+     "code": "bb12",
+     "name": "Secret Passage",
+     "col": 0,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 13,
+     "code": "bb13",
+     "name": "Bridge",
+     "col": 2,
+     "row": 3,
+     "primary": true
+    },
+    {
+     "id": 14,
+     "code": "bb14",
+     "name": "Ballroom (Dark Thorn)",
+     "primary": false,
+     "aliasOf": 4
+    },
+    {
+     "id": 15,
+     "code": "bb15",
+     "name": "Bridge (Xaldin)",
+     "primary": false,
+     "aliasOf": 13
+    }
+   ],
+   "edges": [
+    [
+     13,
+     6
+    ],
+    [
+     6,
+     0
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     0,
+     4
+    ],
+    [
+     0,
+     7
+    ],
+    [
+     0,
+     8
+    ],
+    [
+     8,
+     9
+    ],
+    [
+     8,
+     10
+    ],
+    [
+     10,
+     11
+    ],
+    [
+     11,
+     12
+    ],
+    [
+     9,
+     3
+    ],
+    [
+     12,
+     3
+    ]
+   ],
+   "chests": [
+    {
+     "id": "bb_23bb_5",
+     "room": 6,
+     "name": "Courtyard: AP Boost",
+     "saveOffset": 9147,
+     "bit": 5
+    },
+    {
+     "id": "bb_23bb_6",
+     "room": 6,
+     "name": "Courtyard: Hi-Potion",
+     "saveOffset": 9147,
+     "bit": 6
+    },
+    {
+     "id": "bb_23da_7",
+     "room": 6,
+     "name": "Courtyard: Mythril Shard",
+     "saveOffset": 9178,
+     "bit": 7
+    },
+    {
+     "id": "bb_23bb_2",
+     "room": 2,
+     "name": "Belle's Room: Castle Map",
+     "saveOffset": 9147,
+     "bit": 2
+    },
+    {
+     "id": "bb_23bb_3",
+     "room": 2,
+     "name": "Belle's Room: Mega-Recipe",
+     "saveOffset": 9147,
+     "bit": 3
+    },
+    {
+     "id": "bb_23bb_7",
+     "room": 7,
+     "name": "The East Wing: Mythril Shard",
+     "saveOffset": 9147,
+     "bit": 7
+    },
+    {
+     "id": "bb_23bc_0",
+     "room": 7,
+     "name": "The East Wing: Tent",
+     "saveOffset": 9148,
+     "bit": 0
+    },
+    {
+     "id": "bb_23bc_1",
+     "room": 8,
+     "name": "The West Hall: Hi-Potion",
+     "saveOffset": 9148,
+     "bit": 1
+    },
+    {
+     "id": "bb_23bc_2",
+     "room": 8,
+     "name": "The West Hall: Mythril Shard",
+     "saveOffset": 9148,
+     "bit": 2
+    },
+    {
+     "id": "bb_23bc_3",
+     "room": 8,
+     "name": "The West Hall: Power Shard",
+     "saveOffset": 9148,
+     "bit": 3
+    },
+    {
+     "id": "bb_23bc_4",
+     "room": 8,
+     "name": "The West Hall: Mythril Shard 2",
+     "saveOffset": 9148,
+     "bit": 4
+    },
+    {
+     "id": "bb_23bc_5",
+     "room": 8,
+     "name": "The West Hall: AP Boost (Post Dungeon)",
+     "saveOffset": 9148,
+     "bit": 5
+    },
+    {
+     "id": "bb_23db_0",
+     "room": 8,
+     "name": "The West Hall: Bright Stone",
+     "saveOffset": 9179,
+     "bit": 0
+    },
+    {
+     "id": "bb_23bd_0",
+     "room": 10,
+     "name": "Dungeon: Basement Map",
+     "saveOffset": 9149,
+     "bit": 0
+    },
+    {
+     "id": "bb_23bd_1",
+     "room": 10,
+     "name": "Dungeon: AP Boost",
+     "saveOffset": 9149,
+     "bit": 1
+    },
+    {
+     "id": "bb_23bd_2",
+     "room": 12,
+     "name": "Secret Passage: Mythril Shard",
+     "saveOffset": 9149,
+     "bit": 2
+    },
+    {
+     "id": "bb_23bd_3",
+     "room": 12,
+     "name": "Secret Passage: Lucid Shard",
+     "saveOffset": 9149,
+     "bit": 3
+    },
+    {
+     "id": "bb_23bd_5",
+     "room": 12,
+     "name": "Secret Passage: Hi-Potion",
+     "saveOffset": 9149,
+     "bit": 5
+    },
+    {
+     "id": "bb_23bc_6",
+     "room": 9,
+     "name": "The West Wing: Mythril Shard",
+     "saveOffset": 9148,
+     "bit": 6
+    },
+    {
+     "id": "bb_23bc_7",
+     "room": 9,
+     "name": "The West Wing: Tent",
+     "saveOffset": 9148,
+     "bit": 7
+    },
+    {
+     "id": "bb_23bb_4",
+     "room": 3,
+     "name": "The Beast's Room: Blazing Shard",
+     "saveOffset": 9147,
+     "bit": 4
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "code": "HE",
+   "name": "Olympus Coliseum",
+   "rooms": [
+    {
+     "id": 0,
+     "code": "he00",
+     "name": "The Coliseum",
+     "col": 0,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 1,
+     "code": "he01",
+     "name": "Coliseum Gates",
+     "col": 1,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 2,
+     "code": "he02",
+     "name": "Coliseum Gates (Night)",
+     "primary": false,
+     "aliasOf": 1
+    },
+    {
+     "id": 3,
+     "code": "he03",
+     "name": "Underworld Entrance",
+     "col": 1,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 4,
+     "code": "he04",
+     "name": "Coliseum Foyer",
+     "col": 0,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 5,
+     "code": "he05",
+     "name": "Valley of the Dead",
+     "col": 2,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 6,
+     "code": "he06",
+     "name": "Hades' Chamber",
+     "col": 3,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 7,
+     "code": "he07",
+     "name": "Cave of the Dead: Entrance",
+     "col": 1,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 8,
+     "code": "he08",
+     "name": "Well of Captivity",
+     "col": 0,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 9,
+     "code": "he09",
+     "name": "The Underdrome",
+     "col": 0,
+     "row": 3,
+     "primary": true
+    },
+    {
+     "id": 10,
+     "code": "he10",
+     "name": "Cave of the Dead: Inner Chamber",
+     "col": 2,
+     "row": 3,
+     "primary": true
+    },
+    {
+     "id": 11,
+     "code": "he11",
+     "name": "Underworld Caverns: Entrance",
+     "col": 2,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 12,
+     "code": "he12",
+     "name": "The Lock",
+     "col": 3,
+     "row": 3,
+     "primary": true
+    },
+    {
+     "id": 13,
+     "code": "he13",
+     "name": "The Underdrome (Event)",
+     "primary": false,
+     "aliasOf": 9
+    },
+    {
+     "id": 14,
+     "code": "he14",
+     "name": "Coliseum Gates (Destroyed)",
+     "primary": false,
+     "aliasOf": 1
+    },
+    {
+     "id": 15,
+     "code": "he15",
+     "name": "Cave of the Dead: Passage",
+     "col": 1,
+     "row": 3,
+     "primary": true
+    },
+    {
+     "id": 16,
+     "code": "he16",
+     "name": "Underworld Caverns: The Lost Road",
+     "col": 3,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 17,
+     "code": "he17",
+     "name": "Underworld Caverns: Atrium",
+     "col": 4,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 18,
+     "code": "he18",
+     "name": "Coliseum Gates (Hydra)",
+     "primary": false,
+     "aliasOf": 1
+    },
+    {
+     "id": 19,
+     "code": "he19",
+     "name": "The Underdrome (Cups)",
+     "primary": false,
+     "aliasOf": 9
+    }
+   ],
+   "edges": [
+    [
+     0,
+     1
+    ],
+    [
+     1,
+     4
+    ],
+    [
+     4,
+     3
+    ],
+    [
+     3,
+     5
+    ],
+    [
+     5,
+     6
+    ],
+    [
+     3,
+     7
+    ],
+    [
+     7,
+     8
+    ],
+    [
+     8,
+     9
+    ],
+    [
+     7,
+     15
+    ],
+    [
+     15,
+     10
+    ],
+    [
+     3,
+     11
+    ],
+    [
+     11,
+     16
+    ],
+    [
+     16,
+     17
+    ],
+    [
+     17,
+     12
+    ]
+   ],
+   "chests": [
+    {
+     "id": "he_23b9_6",
+     "room": 15,
+     "name": "Passage: Mythril Shard",
+     "saveOffset": 9145,
+     "bit": 6
+    },
+    {
+     "id": "he_23b9_7",
+     "room": 15,
+     "name": "Passage: Mythril Stone",
+     "saveOffset": 9145,
+     "bit": 7
+    },
+    {
+     "id": "he_23ba_0",
+     "room": 15,
+     "name": "Passage: Ether",
+     "saveOffset": 9146,
+     "bit": 0
+    },
+    {
+     "id": "he_23ba_1",
+     "room": 15,
+     "name": "Passage: AP Boost",
+     "saveOffset": 9146,
+     "bit": 1
+    },
+    {
+     "id": "he_23ba_2",
+     "room": 15,
+     "name": "Passage: Hi-Potion",
+     "saveOffset": 9146,
+     "bit": 2
+    },
+    {
+     "id": "he_23b8_4",
+     "room": 10,
+     "name": "Inner Chamber: Underworld Map",
+     "saveOffset": 9144,
+     "bit": 4
+    },
+    {
+     "id": "he_23b8_3",
+     "room": 10,
+     "name": "Inner Chamber: Mythril Shard",
+     "saveOffset": 9144,
+     "bit": 3
+    },
+    {
+     "id": "he_23b8_0",
+     "room": 3,
+     "name": "Underworld Entrance: Power Boost",
+     "saveOffset": 9144,
+     "bit": 0
+    },
+    {
+     "id": "he_23b8_5",
+     "room": 11,
+     "name": "Caverns Entrance: Lucid Shard",
+     "saveOffset": 9144,
+     "bit": 5
+    },
+    {
+     "id": "he_23b8_6",
+     "room": 11,
+     "name": "Caverns Entrance: AP Boost",
+     "saveOffset": 9144,
+     "bit": 6
+    },
+    {
+     "id": "he_23da_6",
+     "room": 11,
+     "name": "Caverns Entrance: Mythril Shard",
+     "saveOffset": 9178,
+     "bit": 6
+    },
+    {
+     "id": "he_23ba_3",
+     "room": 16,
+     "name": "Lost Road: Bright Shard",
+     "saveOffset": 9146,
+     "bit": 3
+    },
+    {
+     "id": "he_23ba_4",
+     "room": 16,
+     "name": "Lost Road: Ether",
+     "saveOffset": 9146,
+     "bit": 4
+    },
+    {
+     "id": "he_23ba_5",
+     "room": 16,
+     "name": "Lost Road: Mythril Shard",
+     "saveOffset": 9146,
+     "bit": 5
+    },
+    {
+     "id": "he_23ba_6",
+     "room": 16,
+     "name": "Lost Road: Mythril Stone",
+     "saveOffset": 9146,
+     "bit": 6
+    },
+    {
+     "id": "he_23ba_7",
+     "room": 17,
+     "name": "Atrium: Lucid Stone",
+     "saveOffset": 9146,
+     "bit": 7
+    },
+    {
+     "id": "he_23bb_0",
+     "room": 17,
+     "name": "Atrium: AP Boost",
+     "saveOffset": 9147,
+     "bit": 0
+    },
+    {
+     "id": "he_23b9_4",
+     "room": 12,
+     "name": "The Lock: Caverns Map",
+     "saveOffset": 9145,
+     "bit": 4
+    },
+    {
+     "id": "he_23b9_0",
+     "room": 12,
+     "name": "The Lock: Mythril Shard",
+     "saveOffset": 9145,
+     "bit": 0
+    },
+    {
+     "id": "he_23b9_2",
+     "room": 12,
+     "name": "The Lock: AP Boost",
+     "saveOffset": 9145,
+     "bit": 2
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "code": "AL",
+   "name": "Agrabah",
+   "rooms": [
+    {
+     "id": 0,
+     "code": "al00",
+     "name": "Agrabah",
+     "col": 1,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 1,
+     "code": "al01",
+     "name": "Bazaar",
+     "col": 2,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 2,
+     "code": "al02",
+     "name": "The Peddler's Shop",
+     "col": 1,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 3,
+     "code": "al03",
+     "name": "The Palace",
+     "col": 2,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 4,
+     "code": "al04",
+     "name": "Vault",
+     "col": 3,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 5,
+     "code": "al05",
+     "name": "Above Agrabah",
+     "col": 0,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 6,
+     "code": "al06",
+     "name": "Palace Walls",
+     "col": 0,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 7,
+     "code": "al07",
+     "name": "The Cave of Wonders: Entrance",
+     "col": 1,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 8,
+     "code": "al08",
+     "name": "The Cave of Wonders (Unused)",
+     "primary": false,
+     "aliasOf": 7
+    },
+    {
+     "id": 9,
+     "code": "al09",
+     "name": "The Cave of Wonders: Stone Guardians",
+     "col": 1,
+     "row": 3,
+     "primary": true
+    },
+    {
+     "id": 10,
+     "code": "al10",
+     "name": "The Cave of Wonders: Treasure Room",
+     "col": 2,
+     "row": 3,
+     "primary": true
+    },
+    {
+     "id": 11,
+     "code": "al11",
+     "name": "Ruined Chamber",
+     "col": 3,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 12,
+     "code": "al12",
+     "name": "The Cave of Wonders: Valley of Stone",
+     "col": 2,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 13,
+     "code": "al13",
+     "name": "The Cave of Wonders: Chasm of Challenges",
+     "col": 3,
+     "row": 3,
+     "primary": true
+    },
+    {
+     "id": 14,
+     "code": "al14",
+     "name": "Sandswept Ruins",
+     "col": 0,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 15,
+     "code": "al15",
+     "name": "The Peddler's Shop (Rich)",
+     "primary": false,
+     "aliasOf": 2
+    }
+   ],
+   "edges": [
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     0,
+     6
+    ],
+    [
+     0,
+     7
+    ],
+    [
+     7,
+     9
+    ],
+    [
+     9,
+     12
+    ],
+    [
+     12,
+     13
+    ],
+    [
+     13,
+     10
+    ],
+    [
+     12,
+     11
+    ],
+    [
+     14,
+     11
+    ],
+    [
+     3,
+     4
+    ],
+    [
+     5,
+     0
+    ]
+   ],
+   "chests": [
+    {
+     "id": "al_23af_3",
+     "room": 0,
+     "name": "Agrabah: Dark Shard",
+     "saveOffset": 9135,
+     "bit": 3
+    },
+    {
+     "id": "al_23af_4",
+     "room": 0,
+     "name": "Agrabah: Mythril Shard",
+     "saveOffset": 9135,
+     "bit": 4
+    },
+    {
+     "id": "al_23af_5",
+     "room": 0,
+     "name": "Agrabah: Hi-Potion",
+     "saveOffset": 9135,
+     "bit": 5
+    },
+    {
+     "id": "al_23af_6",
+     "room": 0,
+     "name": "Agrabah: AP Boost",
+     "saveOffset": 9135,
+     "bit": 6
+    },
+    {
+     "id": "al_23af_7",
+     "room": 0,
+     "name": "Agrabah: Mythril Stone",
+     "saveOffset": 9135,
+     "bit": 7
+    },
+    {
+     "id": "al_23b0_0",
+     "room": 0,
+     "name": "Agrabah: Mythril Shard 2",
+     "saveOffset": 9136,
+     "bit": 0
+    },
+    {
+     "id": "al_23da_3",
+     "room": 0,
+     "name": "Agrabah: Serenity Shard",
+     "saveOffset": 9178,
+     "bit": 3
+    },
+    {
+     "id": "al_23b0_1",
+     "room": 1,
+     "name": "Bazaar: Mythril Gem",
+     "saveOffset": 9136,
+     "bit": 1
+    },
+    {
+     "id": "al_23b0_2",
+     "room": 1,
+     "name": "Bazaar: Power Shard",
+     "saveOffset": 9136,
+     "bit": 2
+    },
+    {
+     "id": "al_23b0_3",
+     "room": 1,
+     "name": "Bazaar: Hi-Potion",
+     "saveOffset": 9136,
+     "bit": 3
+    },
+    {
+     "id": "al_23b0_4",
+     "room": 1,
+     "name": "Bazaar: AP Boost",
+     "saveOffset": 9136,
+     "bit": 4
+    },
+    {
+     "id": "al_23b0_5",
+     "room": 1,
+     "name": "Bazaar: Mythril Shard",
+     "saveOffset": 9136,
+     "bit": 5
+    },
+    {
+     "id": "al_23b0_6",
+     "room": 6,
+     "name": "Palace Walls: Skill Ring",
+     "saveOffset": 9136,
+     "bit": 6
+    },
+    {
+     "id": "al_23db_5",
+     "room": 6,
+     "name": "Palace Walls: Mythril Stone",
+     "saveOffset": 9179,
+     "bit": 5
+    },
+    {
+     "id": "al_23b0_7",
+     "room": 7,
+     "name": "Cave Entrance: Power Stone",
+     "saveOffset": 9136,
+     "bit": 7
+    },
+    {
+     "id": "al_23b1_0",
+     "room": 7,
+     "name": "Cave Entrance: Mythril Shard",
+     "saveOffset": 9137,
+     "bit": 0
+    },
+    {
+     "id": "al_23b1_2",
+     "room": 12,
+     "name": "Valley of Stone: Mythril Stone",
+     "saveOffset": 9137,
+     "bit": 2
+    },
+    {
+     "id": "al_23b1_3",
+     "room": 12,
+     "name": "Valley of Stone: AP Boost",
+     "saveOffset": 9137,
+     "bit": 3
+    },
+    {
+     "id": "al_23b1_4",
+     "room": 12,
+     "name": "Valley of Stone: Mythril Shard",
+     "saveOffset": 9137,
+     "bit": 4
+    },
+    {
+     "id": "al_23b1_5",
+     "room": 12,
+     "name": "Valley of Stone: Hi-Potion",
+     "saveOffset": 9137,
+     "bit": 5
+    },
+    {
+     "id": "al_23d8_7",
+     "room": 13,
+     "name": "Chasm of Challenges: Cave of Wonders Map",
+     "saveOffset": 9176,
+     "bit": 7
+    },
+    {
+     "id": "al_23b1_6",
+     "room": 13,
+     "name": "Chasm of Challenges: AP Boost",
+     "saveOffset": 9137,
+     "bit": 6
+    },
+    {
+     "id": "al_23da_4",
+     "room": 10,
+     "name": "Treasure Room: AP Boost",
+     "saveOffset": 9178,
+     "bit": 4
+    },
+    {
+     "id": "al_23da_5",
+     "room": 10,
+     "name": "Treasure Room: Serenity Gem",
+     "saveOffset": 9178,
+     "bit": 5
+    },
+    {
+     "id": "al_23b1_1",
+     "room": 11,
+     "name": "Ruined Chamber: Torn Pages",
+     "saveOffset": 9137,
+     "bit": 1
+    },
+    {
+     "id": "al_23d8_6",
+     "room": 11,
+     "name": "Ruined Chamber: Ruins Map",
+     "saveOffset": 9176,
+     "bit": 6
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "code": "MU",
+   "name": "The Land of Dragons",
+   "rooms": [
+    {
+     "id": 0,
+     "code": "mu00",
+     "name": "Bamboo Grove",
+     "col": 0,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 1,
+     "code": "mu01",
+     "name": "Encampment",
+     "col": 1,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 2,
+     "code": "mu02",
+     "name": "Checkpoint",
+     "col": 1,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 3,
+     "code": "mu03",
+     "name": "Mountain Trail",
+     "col": 2,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 4,
+     "code": "mu04",
+     "name": "Village",
+     "col": 2,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 5,
+     "code": "mu05",
+     "name": "Village Cave",
+     "col": 3,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 6,
+     "code": "mu06",
+     "name": "Ridge",
+     "col": 3,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 7,
+     "code": "mu07",
+     "name": "Summit",
+     "col": 3,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 8,
+     "code": "mu08",
+     "name": "Imperial Square",
+     "col": 1,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 9,
+     "code": "mu09",
+     "name": "Palace Gate",
+     "col": 2,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 10,
+     "code": "mu10",
+     "name": "Antechamber",
+     "col": 0,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 11,
+     "code": "mu11",
+     "name": "Throne Room",
+     "col": 0,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 12,
+     "code": "mu12",
+     "name": "Village (Night)",
+     "primary": false,
+     "aliasOf": 4
+    },
+    {
+     "id": 13,
+     "code": "mu13",
+     "name": "Palace Gate (Event)",
+     "primary": false,
+     "aliasOf": 9
+    }
+   ],
+   "edges": [
+    [
+     0,
+     1
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     3,
+     4
+    ],
+    [
+     4,
+     5
+    ],
+    [
+     5,
+     6
+    ],
+    [
+     6,
+     7
+    ],
+    [
+     2,
+     9
+    ],
+    [
+     9,
+     8
+    ],
+    [
+     8,
+     10
+    ],
+    [
+     10,
+     11
+    ]
+   ],
+   "chests": [
+    {
+     "id": "mu_23ac_1",
+     "room": 0,
+     "name": "Bamboo Grove: Dark Shard",
+     "saveOffset": 9132,
+     "bit": 1
+    },
+    {
+     "id": "mu_23d9_7",
+     "room": 0,
+     "name": "Bamboo Grove: Ether",
+     "saveOffset": 9177,
+     "bit": 7
+    },
+    {
+     "id": "mu_23da_0",
+     "room": 0,
+     "name": "Bamboo Grove: Mythril Shard",
+     "saveOffset": 9178,
+     "bit": 0
+    },
+    {
+     "id": "mu_23ad_1",
+     "room": 2,
+     "name": "Checkpoint: Hi-Potion",
+     "saveOffset": 9133,
+     "bit": 1
+    },
+    {
+     "id": "mu_23ad_2",
+     "room": 2,
+     "name": "Checkpoint: Mythril Shard",
+     "saveOffset": 9133,
+     "bit": 2
+    },
+    {
+     "id": "mu_23ad_3",
+     "room": 3,
+     "name": "Mountain Trail: Lightning Shard",
+     "saveOffset": 9133,
+     "bit": 3
+    },
+    {
+     "id": "mu_23ad_4",
+     "room": 3,
+     "name": "Mountain Trail: Recovery Recipe",
+     "saveOffset": 9133,
+     "bit": 4
+    },
+    {
+     "id": "mu_23ad_5",
+     "room": 3,
+     "name": "Mountain Trail: Ether",
+     "saveOffset": 9133,
+     "bit": 5
+    },
+    {
+     "id": "mu_23ad_6",
+     "room": 3,
+     "name": "Mountain Trail: Mythril Shard",
+     "saveOffset": 9133,
+     "bit": 6
+    },
+    {
+     "id": "mu_23ad_7",
+     "room": 5,
+     "name": "Village Cave: AP Boost",
+     "saveOffset": 9133,
+     "bit": 7
+    },
+    {
+     "id": "mu_23ae_0",
+     "room": 5,
+     "name": "Village Cave: Dark Shard",
+     "saveOffset": 9134,
+     "bit": 0
+    },
+    {
+     "id": "mu_23ae_1",
+     "room": 6,
+     "name": "Ridge: Frost Shard",
+     "saveOffset": 9134,
+     "bit": 1
+    },
+    {
+     "id": "mu_23ae_2",
+     "room": 6,
+     "name": "Ridge: AP Boost",
+     "saveOffset": 9134,
+     "bit": 2
+    },
+    {
+     "id": "mu_23ae_3",
+     "room": 11,
+     "name": "Throne Room: Torn Pages",
+     "saveOffset": 9134,
+     "bit": 3
+    },
+    {
+     "id": "mu_23ae_4",
+     "room": 11,
+     "name": "Throne Room: Palace Map",
+     "saveOffset": 9134,
+     "bit": 4
+    },
+    {
+     "id": "mu_23ae_5",
+     "room": 11,
+     "name": "Throne Room: AP Boost",
+     "saveOffset": 9134,
+     "bit": 5
+    },
+    {
+     "id": "mu_23ae_6",
+     "room": 11,
+     "name": "Throne Room: Queen Recipe",
+     "saveOffset": 9134,
+     "bit": 6
+    },
+    {
+     "id": "mu_23ae_7",
+     "room": 11,
+     "name": "Throne Room: AP Boost 2",
+     "saveOffset": 9134,
+     "bit": 7
+    },
+    {
+     "id": "mu_23af_0",
+     "room": 11,
+     "name": "Throne Room: Ogre Shield",
+     "saveOffset": 9135,
+     "bit": 0
+    },
+    {
+     "id": "mu_23af_1",
+     "room": 11,
+     "name": "Throne Room: Mythril Crystal",
+     "saveOffset": 9135,
+     "bit": 1
+    },
+    {
+     "id": "mu_23af_2",
+     "room": 11,
+     "name": "Throne Room: Orichalcum",
+     "saveOffset": 9135,
+     "bit": 2
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "code": "PO",
+   "name": "100 Acre Wood",
+   "rooms": [
+    {
+     "id": 0,
+     "code": "po00",
+     "name": "The Hundred Acre Wood",
+     "col": 1,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 1,
+     "code": "po01",
+     "name": "Starry Hill",
+     "col": 2,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 2,
+     "code": "po02",
+     "name": "Pooh Bear's House",
+     "col": 0,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 3,
+     "code": "po03",
+     "name": "Rabbit's House",
+     "col": 0,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 4,
+     "code": "po04",
+     "name": "Piglet's House",
+     "col": 1,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 5,
+     "code": "po05",
+     "name": "Kanga's House",
+     "col": 2,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 6,
+     "code": "po06",
+     "name": "A Windsday Tale",
+     "col": 0,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 7,
+     "code": "po07",
+     "name": "The Honey Hunt",
+     "col": 1,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 8,
+     "code": "po08",
+     "name": "Blossom Valley",
+     "col": 2,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 9,
+     "code": "po09",
+     "name": "The Spooky Cave",
+     "col": 3,
+     "row": 1,
+     "primary": true
+    }
+   ],
+   "edges": [
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     0,
+     4
+    ],
+    [
+     0,
+     5
+    ],
+    [
+     0,
+     9
+    ]
+   ],
+   "chests": [
+    {
+     "id": "po_23c9_7",
+     "room": 2,
+     "name": "Pooh's House: 100 Acre Wood Map",
+     "saveOffset": 9161,
+     "bit": 7
+    },
+    {
+     "id": "po_23b5_4",
+     "room": 2,
+     "name": "Pooh's House: AP Boost",
+     "saveOffset": 9141,
+     "bit": 4
+    },
+    {
+     "id": "po_23b5_5",
+     "room": 2,
+     "name": "Pooh's House: Mythril Stone",
+     "saveOffset": 9141,
+     "bit": 5
+    },
+    {
+     "id": "po_23b6_4",
+     "room": 4,
+     "name": "Piglet's House: Defense Boost",
+     "saveOffset": 9142,
+     "bit": 4
+    },
+    {
+     "id": "po_23b6_2",
+     "room": 4,
+     "name": "Piglet's House: AP Boost",
+     "saveOffset": 9142,
+     "bit": 2
+    },
+    {
+     "id": "po_23b6_3",
+     "room": 4,
+     "name": "Piglet's House: Mythril Gem",
+     "saveOffset": 9142,
+     "bit": 3
+    },
+    {
+     "id": "po_23ca_0",
+     "room": 3,
+     "name": "Rabbit's House: Draw Ring",
+     "saveOffset": 9162,
+     "bit": 0
+    },
+    {
+     "id": "po_23b5_7",
+     "room": 3,
+     "name": "Rabbit's House: Mythril Crystal",
+     "saveOffset": 9141,
+     "bit": 7
+    },
+    {
+     "id": "po_23b6_0",
+     "room": 3,
+     "name": "Rabbit's House: AP Boost",
+     "saveOffset": 9142,
+     "bit": 0
+    },
+    {
+     "id": "po_23b6_7",
+     "room": 5,
+     "name": "Kanga's House: Magic Boost",
+     "saveOffset": 9142,
+     "bit": 7
+    },
+    {
+     "id": "po_23b6_5",
+     "room": 5,
+     "name": "Kanga's House: AP Boost",
+     "saveOffset": 9142,
+     "bit": 5
+    },
+    {
+     "id": "po_23b6_6",
+     "room": 5,
+     "name": "Kanga's House: Orichalcum",
+     "saveOffset": 9142,
+     "bit": 6
+    },
+    {
+     "id": "po_23b7_1",
+     "room": 9,
+     "name": "Spooky Cave: Mythril Gem",
+     "saveOffset": 9143,
+     "bit": 1
+    },
+    {
+     "id": "po_23b7_2",
+     "room": 9,
+     "name": "Spooky Cave: AP Boost",
+     "saveOffset": 9143,
+     "bit": 2
+    },
+    {
+     "id": "po_23b7_3",
+     "room": 9,
+     "name": "Spooky Cave: Orichalcum",
+     "saveOffset": 9143,
+     "bit": 3
+    },
+    {
+     "id": "po_23b7_4",
+     "room": 9,
+     "name": "Spooky Cave: Guard Recipe",
+     "saveOffset": 9143,
+     "bit": 4
+    },
+    {
+     "id": "po_23b7_6",
+     "room": 9,
+     "name": "Spooky Cave: Mythril Crystal",
+     "saveOffset": 9143,
+     "bit": 6
+    },
+    {
+     "id": "po_23b7_7",
+     "room": 9,
+     "name": "Spooky Cave: AP Boost 2",
+     "saveOffset": 9143,
+     "bit": 7
+    },
+    {
+     "id": "po_23c9_6",
+     "room": 1,
+     "name": "Starry Hill: Cosmic Ring",
+     "saveOffset": 9161,
+     "bit": 6
+    },
+    {
+     "id": "po_23b5_1",
+     "room": 1,
+     "name": "Starry Hill: Style Recipe",
+     "saveOffset": 9141,
+     "bit": 1
+    }
+   ]
+  },
+  {
+   "id": 10,
+   "code": "LK",
+   "name": "Pride Land",
+   "rooms": [
+    {
+     "id": 0,
+     "code": "lk00",
+     "name": "Pride Rock",
+     "col": 1,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 1,
+     "code": "lk01",
+     "name": "Stone Hollow",
+     "col": 0,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 2,
+     "code": "lk02",
+     "name": "The King's Den",
+     "col": 0,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 3,
+     "code": "lk03",
+     "name": "Wildebeest Valley",
+     "col": 2,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 4,
+     "code": "lk04",
+     "name": "The Savannah",
+     "col": 2,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 5,
+     "code": "lk05",
+     "name": "Elephant Graveyard",
+     "col": 3,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 6,
+     "code": "lk06",
+     "name": "Gorge",
+     "col": 1,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 7,
+     "code": "lk07",
+     "name": "Wastelands",
+     "col": 2,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 8,
+     "code": "lk08",
+     "name": "Jungle",
+     "col": 3,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 9,
+     "code": "lk09",
+     "name": "Oasis",
+     "col": 4,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 10,
+     "code": "lk10",
+     "name": "Pride Rock (Event)",
+     "primary": false,
+     "aliasOf": 0
+    },
+    {
+     "id": 11,
+     "code": "lk11",
+     "name": "Oasis (Event)",
+     "primary": false,
+     "aliasOf": 9
+    },
+    {
+     "id": 12,
+     "code": "lk12",
+     "name": "Overlook",
+     "col": 1,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 13,
+     "code": "lk13",
+     "name": "Peak",
+     "col": 0,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 14,
+     "code": "lk14",
+     "name": "Scar's Darkness",
+     "col": 3,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 15,
+     "code": "lk15",
+     "name": "The Savannah (Groundshaker)",
+     "primary": false,
+     "aliasOf": 4
+    },
+    {
+     "id": 16,
+     "code": "lk16",
+     "name": "Wildebeest Valley (Hyenas)",
+     "primary": false,
+     "aliasOf": 3
+    }
+   ],
+   "edges": [
+    [
+     0,
+     1
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     0,
+     12
+    ],
+    [
+     12,
+     13
+    ],
+    [
+     0,
+     4
+    ],
+    [
+     4,
+     3
+    ],
+    [
+     4,
+     5
+    ],
+    [
+     0,
+     6
+    ],
+    [
+     6,
+     7
+    ],
+    [
+     7,
+     8
+    ],
+    [
+     8,
+     9
+    ]
+   ],
+   "chests": [
+    {
+     "id": "lk_23d9_4",
+     "room": 6,
+     "name": "Gorge: Savannah Map",
+     "saveOffset": 9177,
+     "bit": 4
+    },
+    {
+     "id": "lk_23cf_0",
+     "room": 6,
+     "name": "Gorge: Dark Gem",
+     "saveOffset": 9167,
+     "bit": 0
+    },
+    {
+     "id": "lk_23cf_1",
+     "room": 6,
+     "name": "Gorge: Mythril Stone",
+     "saveOffset": 9167,
+     "bit": 1
+    },
+    {
+     "id": "lk_23ce_5",
+     "room": 5,
+     "name": "Elephant Graveyard: Frost Gem",
+     "saveOffset": 9166,
+     "bit": 5
+    },
+    {
+     "id": "lk_23ce_6",
+     "room": 5,
+     "name": "Elephant Graveyard: Mythril Stone",
+     "saveOffset": 9166,
+     "bit": 6
+    },
+    {
+     "id": "lk_23ce_7",
+     "room": 5,
+     "name": "Elephant Graveyard: Bright Stone",
+     "saveOffset": 9166,
+     "bit": 7
+    },
+    {
+     "id": "lk_23db_3",
+     "room": 5,
+     "name": "Elephant Graveyard: AP Boost",
+     "saveOffset": 9179,
+     "bit": 3
+    },
+    {
+     "id": "lk_23db_4",
+     "room": 5,
+     "name": "Elephant Graveyard: Mythril Shard",
+     "saveOffset": 9179,
+     "bit": 4
+    },
+    {
+     "id": "lk_23d0_3",
+     "room": 0,
+     "name": "Pride Rock: Pride Rock Map",
+     "saveOffset": 9168,
+     "bit": 3
+    },
+    {
+     "id": "lk_23cd_4",
+     "room": 0,
+     "name": "Pride Rock: Mythril Stone",
+     "saveOffset": 9165,
+     "bit": 4
+    },
+    {
+     "id": "lk_23cd_5",
+     "room": 0,
+     "name": "Pride Rock: Serenity Crystal",
+     "saveOffset": 9165,
+     "bit": 5
+    },
+    {
+     "id": "lk_23ce_0",
+     "room": 3,
+     "name": "Wildebeest Valley: Energy Stone",
+     "saveOffset": 9166,
+     "bit": 0
+    },
+    {
+     "id": "lk_23ce_1",
+     "room": 3,
+     "name": "Wildebeest Valley: AP Boost",
+     "saveOffset": 9166,
+     "bit": 1
+    },
+    {
+     "id": "lk_23ce_2",
+     "room": 3,
+     "name": "Wildebeest Valley: Mythril Gem",
+     "saveOffset": 9166,
+     "bit": 2
+    },
+    {
+     "id": "lk_23ce_3",
+     "room": 3,
+     "name": "Wildebeest Valley: Mythril Stone",
+     "saveOffset": 9166,
+     "bit": 3
+    },
+    {
+     "id": "lk_23ce_4",
+     "room": 3,
+     "name": "Wildebeest Valley: Lucid Gem",
+     "saveOffset": 9166,
+     "bit": 4
+    },
+    {
+     "id": "lk_23cf_2",
+     "room": 7,
+     "name": "Wastelands: Mythril Shard",
+     "saveOffset": 9167,
+     "bit": 2
+    },
+    {
+     "id": "lk_23cf_3",
+     "room": 7,
+     "name": "Wastelands: Serenity Gem",
+     "saveOffset": 9167,
+     "bit": 3
+    },
+    {
+     "id": "lk_23cf_4",
+     "room": 7,
+     "name": "Wastelands: Mythril Stone",
+     "saveOffset": 9167,
+     "bit": 4
+    },
+    {
+     "id": "lk_23cf_5",
+     "room": 8,
+     "name": "Jungle: Serenity Gem",
+     "saveOffset": 9167,
+     "bit": 5
+    },
+    {
+     "id": "lk_23cf_6",
+     "room": 8,
+     "name": "Jungle: Mythril Stone",
+     "saveOffset": 9167,
+     "bit": 6
+    },
+    {
+     "id": "lk_23cf_7",
+     "room": 8,
+     "name": "Jungle: Serenity Crystal",
+     "saveOffset": 9167,
+     "bit": 7
+    },
+    {
+     "id": "lk_23d0_0",
+     "room": 9,
+     "name": "Oasis: Oasis Map",
+     "saveOffset": 9168,
+     "bit": 0
+    },
+    {
+     "id": "lk_23d9_5",
+     "room": 9,
+     "name": "Oasis: Torn Pages",
+     "saveOffset": 9177,
+     "bit": 5
+    },
+    {
+     "id": "lk_23d0_1",
+     "room": 9,
+     "name": "Oasis: AP Boost",
+     "saveOffset": 9168,
+     "bit": 1
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "code": "LM",
+   "name": "Atlantica",
+   "rooms": [
+    {
+     "id": 0,
+     "code": "lm00",
+     "name": "Triton's Throne",
+     "col": 0,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 1,
+     "code": "lm01",
+     "name": "Ariel's Grotto",
+     "col": 0,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 2,
+     "code": "lm02",
+     "name": "Undersea Courtyard",
+     "col": 1,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 3,
+     "code": "lm03",
+     "name": "Undersea Courtyard (Event)",
+     "primary": false,
+     "aliasOf": 2
+    },
+    {
+     "id": 4,
+     "code": "lm04",
+     "name": "The Palace: Performance Hall",
+     "col": 1,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 5,
+     "code": "lm05",
+     "name": "Sunken Ship",
+     "col": 2,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 6,
+     "code": "lm06",
+     "name": "The Shore",
+     "col": 2,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 7,
+     "code": "lm07",
+     "name": "The Shore (Event)",
+     "primary": false,
+     "aliasOf": 6
+    },
+    {
+     "id": 8,
+     "code": "lm08",
+     "name": "The Shore (Ending)",
+     "primary": false,
+     "aliasOf": 6
+    },
+    {
+     "id": 9,
+     "code": "lm09",
+     "name": "Wrath of the Sea",
+     "col": 3,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 10,
+     "code": "lm10",
+     "name": "Wedding Ship",
+     "col": 3,
+     "row": 0,
+     "primary": true
+    }
+   ],
+   "edges": [
+    [
+     0,
+     2
+    ],
+    [
+     2,
+     4
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     2,
+     5
+    ],
+    [
+     5,
+     6
+    ],
+    [
+     6,
+     9
+    ],
+    [
+     9,
+     10
+    ]
+   ],
+   "chests": []
+  },
+  {
+   "id": 12,
+   "code": "DC",
+   "name": "Disney Castle",
+   "rooms": [
+    {
+     "id": 0,
+     "code": "dc00",
+     "name": "Audience Chamber",
+     "col": 1,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 1,
+     "code": "dc01",
+     "name": "Library",
+     "col": 0,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 2,
+     "code": "dc02",
+     "name": "Colonnade",
+     "col": 1,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 3,
+     "code": "dc03",
+     "name": "Courtyard",
+     "col": 2,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 4,
+     "code": "dc04",
+     "name": "The Hall of the Cornerstone",
+     "col": 2,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 5,
+     "code": "dc05",
+     "name": "The Hall of the Cornerstone (Time Gate)",
+     "primary": false,
+     "aliasOf": 4
+    },
+    {
+     "id": 6,
+     "code": "dc06",
+     "name": "Gummi Hangar",
+     "col": 3,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 7,
+     "code": "dc07",
+     "name": "The Wilderness",
+     "col": 3,
+     "row": 2,
+     "primary": true
+    }
+   ],
+   "edges": [
+    [
+     1,
+     0
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     3,
+     6
+    ],
+    [
+     3,
+     4
+    ],
+    [
+     4,
+     7
+    ]
+   ],
+   "chests": [
+    {
+     "id": "dc_23b4_0",
+     "room": 1,
+     "name": "Library: Torn Pages",
+     "saveOffset": 9140,
+     "bit": 0
+    },
+    {
+     "id": "dc_23b4_1",
+     "room": 3,
+     "name": "Courtyard: Mythril Shard",
+     "saveOffset": 9140,
+     "bit": 1
+    },
+    {
+     "id": "dc_23b4_2",
+     "room": 3,
+     "name": "Courtyard: Star Recipe",
+     "saveOffset": 9140,
+     "bit": 2
+    },
+    {
+     "id": "dc_23b4_3",
+     "room": 3,
+     "name": "Courtyard: AP Boost",
+     "saveOffset": 9140,
+     "bit": 3
+    },
+    {
+     "id": "dc_23b4_4",
+     "room": 3,
+     "name": "Courtyard: Mythril Stone",
+     "saveOffset": 9140,
+     "bit": 4
+    },
+    {
+     "id": "dc_23b4_5",
+     "room": 3,
+     "name": "Courtyard: Blazing Stone",
+     "saveOffset": 9140,
+     "bit": 5
+    },
+    {
+     "id": "dc_23b4_6",
+     "room": 3,
+     "name": "Courtyard: Blazing Shard",
+     "saveOffset": 9140,
+     "bit": 6
+    },
+    {
+     "id": "dc_23b4_7",
+     "room": 3,
+     "name": "Courtyard: Mythril Shard 2",
+     "saveOffset": 9140,
+     "bit": 7
+    }
+   ]
+  },
+  {
+   "id": 13,
+   "code": "WI",
+   "name": "Timeless River",
+   "rooms": [
+    {
+     "id": 0,
+     "code": "wi00",
+     "name": "Cornerstone Hill",
+     "col": 1,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 1,
+     "code": "wi01",
+     "name": "Pier",
+     "col": 2,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 2,
+     "code": "wi02",
+     "name": "Waterway",
+     "col": 3,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 3,
+     "code": "wi03",
+     "name": "Wharf",
+     "col": 2,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 4,
+     "code": "wi04",
+     "name": "Lilliput",
+     "col": 0,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 5,
+     "code": "wi05",
+     "name": "Building Site",
+     "col": 1,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 6,
+     "code": "wi06",
+     "name": "Scene of the Fire",
+     "col": 2,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 7,
+     "code": "wi07",
+     "name": "Mickey's House",
+     "col": 3,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 8,
+     "code": "wi08",
+     "name": "Villain's Vale",
+     "col": 0,
+     "row": 1,
+     "primary": true
+    }
+   ],
+   "edges": [
+    [
+     0,
+     1
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     0,
+     4
+    ],
+    [
+     0,
+     5
+    ],
+    [
+     0,
+     6
+    ],
+    [
+     0,
+     7
+    ],
+    [
+     0,
+     8
+    ]
+   ],
+   "chests": [
+    {
+     "id": "wi_23b2_0",
+     "room": 0,
+     "name": "Cornerstone Hill: Cornerstone Hill Map",
+     "saveOffset": 9138,
+     "bit": 0
+    },
+    {
+     "id": "wi_23b2_1",
+     "room": 0,
+     "name": "Cornerstone Hill: Frost Shard",
+     "saveOffset": 9138,
+     "bit": 1
+    },
+    {
+     "id": "wi_23b2_3",
+     "room": 1,
+     "name": "Pier: Mythril Shard",
+     "saveOffset": 9138,
+     "bit": 3
+    },
+    {
+     "id": "wi_23b2_4",
+     "room": 1,
+     "name": "Pier: Hi-Potion",
+     "saveOffset": 9138,
+     "bit": 4
+    },
+    {
+     "id": "wi_23b2_5",
+     "room": 2,
+     "name": "Waterway: Mythril Stone",
+     "saveOffset": 9138,
+     "bit": 5
+    },
+    {
+     "id": "wi_23b2_6",
+     "room": 2,
+     "name": "Waterway: AP Boost",
+     "saveOffset": 9138,
+     "bit": 6
+    },
+    {
+     "id": "wi_23b2_7",
+     "room": 2,
+     "name": "Waterway: Frost Stone",
+     "saveOffset": 9138,
+     "bit": 7
+    }
+   ]
+  },
+  {
+   "id": 14,
+   "code": "NM",
+   "name": "Halloween Town",
+   "rooms": [
+    {
+     "id": 0,
+     "code": "nm00",
+     "name": "Halloween Town Square",
+     "col": 1,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 1,
+     "code": "nm01",
+     "name": "Dr. Finklestein's Lab",
+     "col": 0,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 2,
+     "code": "nm02",
+     "name": "Graveyard",
+     "col": 1,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 3,
+     "code": "nm03",
+     "name": "Curly Hill",
+     "col": 2,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 4,
+     "code": "nm04",
+     "name": "Hinterlands",
+     "col": 1,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 5,
+     "code": "nm05",
+     "name": "Yuletide Hill",
+     "col": 2,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 6,
+     "code": "nm06",
+     "name": "Candy Cane Lane",
+     "col": 3,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 7,
+     "code": "nm07",
+     "name": "Christmas Tree Plaza",
+     "col": 4,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 8,
+     "code": "nm08",
+     "name": "Santa's House",
+     "col": 4,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 9,
+     "code": "nm09",
+     "name": "Toy Factory: Shipping and Receiving",
+     "col": 3,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 10,
+     "code": "nm10",
+     "name": "Toy Factory: The Wrapping Room",
+     "col": 3,
+     "row": 2,
+     "primary": true
+    }
+   ],
+   "edges": [
+    [
+     1,
+     0
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     0,
+     4
+    ],
+    [
+     4,
+     5
+    ],
+    [
+     5,
+     6
+    ],
+    [
+     6,
+     7
+    ],
+    [
+     6,
+     9
+    ],
+    [
+     9,
+     10
+    ],
+    [
+     7,
+     8
+    ]
+   ],
+   "chests": [
+    {
+     "id": "nm_23bf_7",
+     "room": 0,
+     "name": "Town Square: Mythril Stone",
+     "saveOffset": 9151,
+     "bit": 7
+    },
+    {
+     "id": "nm_23c0_0",
+     "room": 0,
+     "name": "Town Square: Energy Shard",
+     "saveOffset": 9152,
+     "bit": 0
+    },
+    {
+     "id": "nm_23c0_1",
+     "room": 1,
+     "name": "Dr. Finklestein's Lab: Halloween Town Map",
+     "saveOffset": 9152,
+     "bit": 1
+    },
+    {
+     "id": "nm_23c0_2",
+     "room": 2,
+     "name": "Graveyard: Mythril Shard",
+     "saveOffset": 9152,
+     "bit": 2
+    },
+    {
+     "id": "nm_23c0_3",
+     "room": 2,
+     "name": "Graveyard: Serenity Gem",
+     "saveOffset": 9152,
+     "bit": 3
+    },
+    {
+     "id": "nm_23c0_4",
+     "room": 4,
+     "name": "Hinterlands: Lightning Shard",
+     "saveOffset": 9152,
+     "bit": 4
+    },
+    {
+     "id": "nm_23c0_5",
+     "room": 4,
+     "name": "Hinterlands: Mythril Stone",
+     "saveOffset": 9152,
+     "bit": 5
+    },
+    {
+     "id": "nm_23c0_6",
+     "room": 4,
+     "name": "Hinterlands: AP Boost",
+     "saveOffset": 9152,
+     "bit": 6
+    },
+    {
+     "id": "nm_23c1_0",
+     "room": 6,
+     "name": "Candy Cane Lane: Mega-Potion",
+     "saveOffset": 9153,
+     "bit": 0
+    },
+    {
+     "id": "nm_23c1_1",
+     "room": 6,
+     "name": "Candy Cane Lane: Mythril Gem",
+     "saveOffset": 9153,
+     "bit": 1
+    },
+    {
+     "id": "nm_23c1_2",
+     "room": 6,
+     "name": "Candy Cane Lane: Lightning Stone",
+     "saveOffset": 9153,
+     "bit": 2
+    },
+    {
+     "id": "nm_23c1_3",
+     "room": 6,
+     "name": "Candy Cane Lane: Mythril Stone",
+     "saveOffset": 9153,
+     "bit": 3
+    },
+    {
+     "id": "nm_23c1_4",
+     "room": 8,
+     "name": "Santa's House: AP Boost",
+     "saveOffset": 9153,
+     "bit": 4
+    },
+    {
+     "id": "nm_23c1_6",
+     "room": 8,
+     "name": "Santa's House: Christmas Town Map",
+     "saveOffset": 9153,
+     "bit": 6
+    }
+   ]
+  },
+  {
+   "id": 15,
+   "code": "WM",
+   "name": "World Map",
+   "rooms": [
+    {
+     "id": 0,
+     "code": "wm00",
+     "name": "World Map",
+     "col": 0,
+     "row": 0,
+     "primary": true
+    }
+   ],
+   "edges": [],
+   "chests": []
+  },
+  {
+   "id": 16,
+   "code": "CA",
+   "name": "Port Royal",
+   "rooms": [
+    {
+     "id": 0,
+     "code": "ca00",
+     "name": "Rampart",
+     "col": 0,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 1,
+     "code": "ca01",
+     "name": "Harbor",
+     "col": 1,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 2,
+     "code": "ca02",
+     "name": "Town",
+     "col": 0,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 3,
+     "code": "ca03",
+     "name": "The Interceptor",
+     "col": 2,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 4,
+     "code": "ca04",
+     "name": "The Interceptor: Ship's Hold",
+     "col": 2,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 5,
+     "code": "ca05",
+     "name": "The Black Pearl",
+     "col": 3,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 6,
+     "code": "ca06",
+     "name": "The Black Pearl: Captain's Stateroom",
+     "col": 3,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 7,
+     "code": "ca07",
+     "name": "The Interceptor (Event)",
+     "primary": false,
+     "aliasOf": 3
+    },
+    {
+     "id": 8,
+     "code": "ca08",
+     "name": "Isla de Muerta: Rock Face",
+     "col": 2,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 9,
+     "code": "ca09",
+     "name": "Isla de Muerta: Cave Mouth",
+     "col": 1,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 10,
+     "code": "ca10",
+     "name": "Isla de Muerta: Treasure Heap",
+     "col": 0,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 11,
+     "code": "ca11",
+     "name": "Ship Graveyard: The Interceptor's Hold",
+     "col": 3,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 12,
+     "code": "ca12",
+     "name": "Isla de Muerta: Powder Store",
+     "col": 1,
+     "row": 3,
+     "primary": true
+    },
+    {
+     "id": 13,
+     "code": "ca13",
+     "name": "Isla de Muerta: Moonlight Nook",
+     "col": 0,
+     "row": 3,
+     "primary": true
+    },
+    {
+     "id": 14,
+     "code": "ca14",
+     "name": "Ship Graveyard: Seadrift Keep",
+     "col": 4,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 15,
+     "code": "ca15",
+     "name": "Ship Graveyard: Seadrift Row",
+     "col": 4,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 16,
+     "code": "ca16",
+     "name": "Isla de Muerta: Rock Face (PR2)",
+     "primary": false,
+     "aliasOf": 8
+    },
+    {
+     "id": 17,
+     "code": "ca17",
+     "name": "Isla de Muerta: Treasure Heap (PR2)",
+     "primary": false,
+     "aliasOf": 10
+    },
+    {
+     "id": 18,
+     "code": "ca18",
+     "name": "The Black Pearl (Event 1)",
+     "primary": false,
+     "aliasOf": 5
+    },
+    {
+     "id": 19,
+     "code": "ca19",
+     "name": "The Black Pearl (Event 2)",
+     "primary": false,
+     "aliasOf": 5
+    },
+    {
+     "id": 20,
+     "code": "ca20",
+     "name": "The Black Pearl (Event 3)",
+     "primary": false,
+     "aliasOf": 5
+    },
+    {
+     "id": 21,
+     "code": "ca21",
+     "name": "The Interceptor (Event 2)",
+     "primary": false,
+     "aliasOf": 3
+    },
+    {
+     "id": 22,
+     "code": "ca22",
+     "name": "The Interceptor (Event 3)",
+     "primary": false,
+     "aliasOf": 3
+    },
+    {
+     "id": 23,
+     "code": "ca23",
+     "name": "Captain's Stateroom (Event)",
+     "primary": false,
+     "aliasOf": 6
+    },
+    {
+     "id": 24,
+     "code": "ca24",
+     "name": "Harbor (Event)",
+     "primary": false,
+     "aliasOf": 1
+    },
+    {
+     "id": 25,
+     "code": "ca25",
+     "name": "Rock Face (Event)",
+     "primary": false,
+     "aliasOf": 8
+    }
+   ],
+   "edges": [
+    [
+     2,
+     0
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     3,
+     4
+    ],
+    [
+     3,
+     5
+    ],
+    [
+     5,
+     6
+    ],
+    [
+     1,
+     8
+    ],
+    [
+     8,
+     9
+    ],
+    [
+     9,
+     10
+    ],
+    [
+     9,
+     12
+    ],
+    [
+     12,
+     13
+    ],
+    [
+     13,
+     10
+    ],
+    [
+     11,
+     14
+    ],
+    [
+     14,
+     15
+    ]
+   ],
+   "chests": [
+    {
+     "id": "ca_23c2_1",
+     "room": 0,
+     "name": "Rampart: Naval Map",
+     "saveOffset": 9154,
+     "bit": 1
+    },
+    {
+     "id": "ca_23c2_2",
+     "room": 0,
+     "name": "Rampart: Mythril Stone",
+     "saveOffset": 9154,
+     "bit": 2
+    },
+    {
+     "id": "ca_23c2_3",
+     "room": 0,
+     "name": "Rampart: Dark Shard",
+     "saveOffset": 9154,
+     "bit": 3
+    },
+    {
+     "id": "ca_23c2_4",
+     "room": 2,
+     "name": "Town: Dark Stone",
+     "saveOffset": 9154,
+     "bit": 4
+    },
+    {
+     "id": "ca_23c2_5",
+     "room": 2,
+     "name": "Town: AP Boost",
+     "saveOffset": 9154,
+     "bit": 5
+    },
+    {
+     "id": "ca_23c2_6",
+     "room": 2,
+     "name": "Town: Mythril Shard",
+     "saveOffset": 9154,
+     "bit": 6
+    },
+    {
+     "id": "ca_23c2_7",
+     "room": 2,
+     "name": "Town: Mythril Gem",
+     "saveOffset": 9154,
+     "bit": 7
+    },
+    {
+     "id": "ca_23c3_1",
+     "room": 9,
+     "name": "Cave Mouth: Bright Shard",
+     "saveOffset": 9155,
+     "bit": 1
+    },
+    {
+     "id": "ca_23c3_2",
+     "room": 9,
+     "name": "Cave Mouth: Mythril Shard",
+     "saveOffset": 9155,
+     "bit": 2
+    },
+    {
+     "id": "ca_23ca_7",
+     "room": 12,
+     "name": "Powder Store: AP Boost 1",
+     "saveOffset": 9162,
+     "bit": 7
+    },
+    {
+     "id": "ca_23cb_0",
+     "room": 12,
+     "name": "Powder Store: AP Boost 2",
+     "saveOffset": 9163,
+     "bit": 0
+    },
+    {
+     "id": "ca_23c3_4",
+     "room": 13,
+     "name": "Moonlight Nook: Mythril Shard",
+     "saveOffset": 9155,
+     "bit": 4
+    },
+    {
+     "id": "ca_23c3_5",
+     "room": 13,
+     "name": "Moonlight Nook: Serenity Gem",
+     "saveOffset": 9155,
+     "bit": 5
+    },
+    {
+     "id": "ca_23cb_1",
+     "room": 13,
+     "name": "Moonlight Nook: Power Stone",
+     "saveOffset": 9163,
+     "bit": 1
+    },
+    {
+     "id": "ca_23c3_3",
+     "room": 11,
+     "name": "Interceptor's Hold: Feather Charm",
+     "saveOffset": 9155,
+     "bit": 3
+    },
+    {
+     "id": "ca_23c3_6",
+     "room": 14,
+     "name": "Seadrift Keep: AP Boost",
+     "saveOffset": 9155,
+     "bit": 6
+    },
+    {
+     "id": "ca_23c3_7",
+     "room": 14,
+     "name": "Seadrift Keep: Orichalcum",
+     "saveOffset": 9155,
+     "bit": 7
+    },
+    {
+     "id": "ca_23cb_2",
+     "room": 14,
+     "name": "Seadrift Keep: Meteor Staff",
+     "saveOffset": 9163,
+     "bit": 2
+    },
+    {
+     "id": "ca_23c4_0",
+     "room": 15,
+     "name": "Seadrift Row: Serenity Gem",
+     "saveOffset": 9156,
+     "bit": 0
+    },
+    {
+     "id": "ca_23c4_1",
+     "room": 15,
+     "name": "Seadrift Row: King Recipe",
+     "saveOffset": 9156,
+     "bit": 1
+    },
+    {
+     "id": "ca_23cb_3",
+     "room": 15,
+     "name": "Seadrift Row: Mythril Crystal",
+     "saveOffset": 9163,
+     "bit": 3
+    }
+   ]
+  },
+  {
+   "id": 17,
+   "code": "TR",
+   "name": "Space Paranoids",
+   "rooms": [
+    {
+     "id": 0,
+     "code": "tr00",
+     "name": "Pit Cell",
+     "col": 0,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 1,
+     "code": "tr01",
+     "name": "Canyon",
+     "col": 1,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 2,
+     "code": "tr02",
+     "name": "Game Grid",
+     "col": 0,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 3,
+     "code": "tr03",
+     "name": "Dataspace",
+     "col": 1,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 4,
+     "code": "tr04",
+     "name": "I/O Tower: Hallway",
+     "col": 2,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 5,
+     "code": "tr05",
+     "name": "I/O Tower: Communications Room",
+     "col": 2,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 6,
+     "code": "tr06",
+     "name": "Simulation Hangar",
+     "col": 3,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 7,
+     "code": "tr07",
+     "name": "Solar Sailer Simulation",
+     "col": 3,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 8,
+     "code": "tr08",
+     "name": "Central Computer Mesa",
+     "col": 4,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 9,
+     "code": "tr09",
+     "name": "Central Computer Core",
+     "col": 4,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 10,
+     "code": "tr10",
+     "name": "Solar Sailer (Event 1)",
+     "primary": false,
+     "aliasOf": 7
+    },
+    {
+     "id": 11,
+     "code": "tr11",
+     "name": "Solar Sailer (Event 2)",
+     "primary": false,
+     "aliasOf": 7
+    }
+   ],
+   "edges": [
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     1,
+     4
+    ],
+    [
+     4,
+     5
+    ],
+    [
+     1,
+     6
+    ],
+    [
+     6,
+     7
+    ],
+    [
+     7,
+     8
+    ],
+    [
+     8,
+     9
+    ]
+   ],
+   "chests": [
+    {
+     "id": "tr_23ca_2",
+     "room": 0,
+     "name": "Pit Cell: Area Map",
+     "saveOffset": 9162,
+     "bit": 2
+    },
+    {
+     "id": "tr_23bd_6",
+     "room": 0,
+     "name": "Pit Cell: Mythril Crystal",
+     "saveOffset": 9149,
+     "bit": 6
+    },
+    {
+     "id": "tr_23be_1",
+     "room": 1,
+     "name": "Canyon: Dark Crystal",
+     "saveOffset": 9150,
+     "bit": 1
+    },
+    {
+     "id": "tr_23be_2",
+     "room": 1,
+     "name": "Canyon: Mythril Stone",
+     "saveOffset": 9150,
+     "bit": 2
+    },
+    {
+     "id": "tr_23be_3",
+     "room": 1,
+     "name": "Canyon: Mythril Gem",
+     "saveOffset": 9150,
+     "bit": 3
+    },
+    {
+     "id": "tr_23db_6",
+     "room": 1,
+     "name": "Canyon: Frost Crystal",
+     "saveOffset": 9179,
+     "bit": 6
+    },
+    {
+     "id": "tr_23be_4",
+     "room": 4,
+     "name": "I/O Tower Hallway: Power Crystal",
+     "saveOffset": 9150,
+     "bit": 4
+    },
+    {
+     "id": "tr_23be_5",
+     "room": 4,
+     "name": "I/O Tower Hallway: AP Boost",
+     "saveOffset": 9150,
+     "bit": 5
+    },
+    {
+     "id": "tr_23bf_1",
+     "room": 5,
+     "name": "Communications Room: I/O Tower Map",
+     "saveOffset": 9151,
+     "bit": 1
+    },
+    {
+     "id": "tr_23da_1",
+     "room": 5,
+     "name": "Communications Room: Gaia Belt",
+     "saveOffset": 9178,
+     "bit": 1
+    },
+    {
+     "id": "tr_23bf_4",
+     "room": 9,
+     "name": "Central Computer Core: AP Boost",
+     "saveOffset": 9151,
+     "bit": 4
+    },
+    {
+     "id": "tr_23bf_5",
+     "room": 9,
+     "name": "Central Computer Core: Orichalcum+",
+     "saveOffset": 9151,
+     "bit": 5
+    },
+    {
+     "id": "tr_23bf_6",
+     "room": 9,
+     "name": "Central Computer Core: Cosmic Arts",
+     "saveOffset": 9151,
+     "bit": 6
+    },
+    {
+     "id": "tr_23d9_0",
+     "room": 9,
+     "name": "Central Computer Core: Map",
+     "saveOffset": 9177,
+     "bit": 0
+    }
+   ]
+  },
+  {
+   "id": 18,
+   "code": "EH",
+   "name": "The World That Never Was",
+   "rooms": [
+    {
+     "id": 0,
+     "code": "eh00",
+     "name": "Where Nothing Gathers",
+     "col": 0,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 1,
+     "code": "eh01",
+     "name": "Alley to Between",
+     "col": 0,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 2,
+     "code": "eh02",
+     "name": "Fragment Crossing",
+     "col": 1,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 3,
+     "code": "eh03",
+     "name": "Memory's Skyscraper",
+     "col": 2,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 4,
+     "code": "eh04",
+     "name": "The Brink of Despair",
+     "col": 3,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 5,
+     "code": "eh05",
+     "name": "The Soundless Prison",
+     "col": 0,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 6,
+     "code": "eh06",
+     "name": "Nothing's Call",
+     "col": 3,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 7,
+     "code": "eh07",
+     "name": "Crooked Ascension",
+     "col": 4,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 8,
+     "code": "eh08",
+     "name": "Crooked Ascension (Upper)",
+     "primary": false,
+     "aliasOf": 7
+    },
+    {
+     "id": 9,
+     "code": "eh09",
+     "name": "Twilight's View",
+     "col": 4,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 10,
+     "code": "eh10",
+     "name": "Hall of Empty Melodies (Lower)",
+     "col": 5,
+     "row": 0,
+     "primary": true
+    },
+    {
+     "id": 11,
+     "code": "eh11",
+     "name": "Hall of Empty Melodies (Upper)",
+     "col": 5,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 12,
+     "code": "eh12",
+     "name": "Naught's Skyway",
+     "col": 6,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 13,
+     "code": "eh13",
+     "name": "Proof of Existence",
+     "col": 5,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 14,
+     "code": "eh14",
+     "name": "Havoc's Divide",
+     "col": 6,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 15,
+     "code": "eh15",
+     "name": "Addled Impasse",
+     "col": 4,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 16,
+     "code": "eh16",
+     "name": "Naught's Approach",
+     "col": 5,
+     "row": 3,
+     "primary": true
+    },
+    {
+     "id": 17,
+     "code": "eh17",
+     "name": "Ruin and Creation's Passage",
+     "col": 6,
+     "row": 3,
+     "primary": true
+    },
+    {
+     "id": 18,
+     "code": "eh18",
+     "name": "The Altar of Naught",
+     "col": 7,
+     "row": 3,
+     "primary": true
+    },
+    {
+     "id": 19,
+     "code": "eh19",
+     "name": "Memory's Contortion",
+     "col": 3,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 20,
+     "code": "eh20",
+     "name": "The World of Nothing",
+     "col": 7,
+     "row": 2,
+     "primary": true
+    },
+    {
+     "id": 21,
+     "code": "eh21",
+     "name": "Station of Awakening",
+     "col": 2,
+     "row": 1,
+     "primary": true
+    },
+    {
+     "id": 22,
+     "code": "eh22",
+     "name": "The World of Nothing (Awakening)",
+     "primary": false,
+     "aliasOf": 20
+    },
+    {
+     "id": 23,
+     "code": "eh23",
+     "name": "The World of Nothing (Core)",
+     "primary": false,
+     "aliasOf": 20
+    },
+    {
+     "id": 24,
+     "code": "eh24",
+     "name": "The World of Nothing (Dragon)",
+     "primary": false,
+     "aliasOf": 20
+    },
+    {
+     "id": 25,
+     "code": "eh25",
+     "name": "The World of Nothing (Final)",
+     "primary": false,
+     "aliasOf": 20
+    },
+    {
+     "id": 26,
+     "code": "eh26",
+     "name": "The World of Nothing (Scene 1)",
+     "primary": false,
+     "aliasOf": 20
+    },
+    {
+     "id": 27,
+     "code": "eh27",
+     "name": "The World of Nothing (Scene 2)",
+     "primary": false,
+     "aliasOf": 20
+    },
+    {
+     "id": 28,
+     "code": "eh28",
+     "name": "The World of Nothing (Scene 3)",
+     "primary": false,
+     "aliasOf": 20
+    },
+    {
+     "id": 29,
+     "code": "eh29",
+     "name": "The World of Nothing (Ending)",
+     "primary": false,
+     "aliasOf": 20
+    }
+   ],
+   "edges": [
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     3,
+     4
+    ],
+    [
+     4,
+     6
+    ],
+    [
+     6,
+     7
+    ],
+    [
+     7,
+     9
+    ],
+    [
+     9,
+     10
+    ],
+    [
+     10,
+     11
+    ],
+    [
+     11,
+     12
+    ],
+    [
+     11,
+     13
+    ],
+    [
+     13,
+     14
+    ],
+    [
+     13,
+     15
+    ],
+    [
+     14,
+     16
+    ],
+    [
+     16,
+     17
+    ],
+    [
+     17,
+     18
+    ],
+    [
+     18,
+     20
+    ],
+    [
+     3,
+     21
+    ]
+   ],
+   "chests": [
+    {
+     "id": "eh_23cb_4",
+     "room": 2,
+     "name": "Fragment Crossing: Mythril Stone",
+     "saveOffset": 9163,
+     "bit": 4
+    },
+    {
+     "id": "eh_23cb_5",
+     "room": 2,
+     "name": "Fragment Crossing: Mythril Crystal",
+     "saveOffset": 9163,
+     "bit": 5
+    },
+    {
+     "id": "eh_23cb_6",
+     "room": 2,
+     "name": "Fragment Crossing: AP Boost",
+     "saveOffset": 9163,
+     "bit": 6
+    },
+    {
+     "id": "eh_23cb_7",
+     "room": 2,
+     "name": "Fragment Crossing: Orichalcum",
+     "saveOffset": 9163,
+     "bit": 7
+    },
+    {
+     "id": "eh_23cd_3",
+     "room": 3,
+     "name": "Memory's Skyscraper: Mythril Crystal",
+     "saveOffset": 9165,
+     "bit": 3
+    },
+    {
+     "id": "eh_23dc_0",
+     "room": 3,
+     "name": "Memory's Skyscraper: AP Boost",
+     "saveOffset": 9180,
+     "bit": 0
+    },
+    {
+     "id": "eh_23dc_1",
+     "room": 3,
+     "name": "Memory's Skyscraper: Mythril Stone",
+     "saveOffset": 9180,
+     "bit": 1
+    },
+    {
+     "id": "eh_23ca_5",
+     "room": 4,
+     "name": "Brink of Despair: Dark City Map",
+     "saveOffset": 9162,
+     "bit": 5
+    },
+    {
+     "id": "eh_23da_2",
+     "room": 4,
+     "name": "Brink of Despair: Orichalcum+",
+     "saveOffset": 9178,
+     "bit": 2
+    },
+    {
+     "id": "eh_23cc_0",
+     "room": 6,
+     "name": "Nothing's Call: Mythril Gem",
+     "saveOffset": 9164,
+     "bit": 0
+    },
+    {
+     "id": "eh_23cc_1",
+     "room": 6,
+     "name": "Nothing's Call: Orichalcum",
+     "saveOffset": 9164,
+     "bit": 1
+    },
+    {
+     "id": "eh_23ca_6",
+     "room": 9,
+     "name": "Twilight's View: Cosmic Belt",
+     "saveOffset": 9162,
+     "bit": 6
+    },
+    {
+     "id": "eh_23cc_2",
+     "room": 12,
+     "name": "Naught's Skyway: Mythril Gem",
+     "saveOffset": 9164,
+     "bit": 2
+    },
+    {
+     "id": "eh_23cc_3",
+     "room": 12,
+     "name": "Naught's Skyway: Orichalcum",
+     "saveOffset": 9164,
+     "bit": 3
+    },
+    {
+     "id": "eh_23cc_4",
+     "room": 12,
+     "name": "Naught's Skyway: Mythril Crystal",
+     "saveOffset": 9164,
+     "bit": 4
+    },
+    {
+     "id": "eh_23cc_7",
+     "room": 17,
+     "name": "Ruin & Creation: Mythril Stone",
+     "saveOffset": 9164,
+     "bit": 7
+    },
+    {
+     "id": "eh_23cd_0",
+     "room": 17,
+     "name": "Ruin & Creation: AP Boost",
+     "saveOffset": 9165,
+     "bit": 0
+    },
+    {
+     "id": "eh_23cd_1",
+     "room": 17,
+     "name": "Ruin & Creation: Mythril Crystal",
+     "saveOffset": 9165,
+     "bit": 1
+    },
+    {
+     "id": "eh_23cd_2",
+     "room": 17,
+     "name": "Ruin & Creation: Orichalcum",
+     "saveOffset": 9165,
+     "bit": 2
+    }
+   ]
+  }
+ ]
+}
