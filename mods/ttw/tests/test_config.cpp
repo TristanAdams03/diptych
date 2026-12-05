@@ -4,6 +4,7 @@
 #include <sstream>
 #include <string>
 #include "game/config.h"
+#include "game/format.h"
 #include "game/log.h"
 #include "test_paths.h"
 
@@ -176,4 +177,17 @@ TEST_CASE("logger force writes even with level off") {
     CHECK(s.find("not this") == std::string::npos);
     std::remove(path.c_str());
     std::remove((path + ".1").c_str());
+}
+
+TEST_CASE("internal map marker filter rejects DC grid ids and keeps real places") {
+    CHECK(is_internal_map_marker(nullptr));
+    CHECK(is_internal_map_marker(""));
+    CHECK(is_internal_map_marker("DC15a"));
+    CHECK(is_internal_map_marker("DC03c"));
+    CHECK(is_internal_map_marker("DC01"));
+    CHECK_FALSE(is_internal_map_marker("Megaton"));
+    CHECK_FALSE(is_internal_map_marker("Vault 101"));
+    CHECK_FALSE(is_internal_map_marker("Dogmeat's Territorial Mark"));
+    CHECK_FALSE(is_internal_map_marker("D.C. Ruins"));
+    CHECK_FALSE(is_internal_map_marker("DC Interiors"));
 }

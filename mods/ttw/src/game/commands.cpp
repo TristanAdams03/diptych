@@ -404,9 +404,12 @@ void read_map_markers(void* ctx) {
     TESObjectCELL* targetCell = (is_type(ws, kFormType_TESWorldSpace) && is_type(ws->cell, kFormType_TESObjectCELL))
                                     ? ws->cell
                                     : cell;
+    const float px = std::isfinite(p->posX) ? p->posX : 0.0f;
+    const float py = std::isfinite(p->posY) ? p->posY : 0.0f;
+    float dist2s[kMaxMapMarkers] = {};
     r->ok = true;
     uint32_t n = 0;
-    for (auto it = targetCell->objectList.Begin(); !it.End() && n < 4096; ++it, ++n) {
+    for (auto it = targetCell->objectList.Begin(); !it.End() && n < 32768; ++it, ++n) {
         TESObjectREFR* ref = it.Get();
         if (!ref || !ref->baseForm || ref->baseForm->refID != 0x010) continue;
         if (!ref->extraDataList.HasType(kExtraData_MapMarker)) continue;
@@ -416,15 +419,29 @@ void read_map_markers(void* ctx) {
         if ((flags & ExtraMapMarker::kFlag_Visible) == 0 || (flags & ExtraMapMarker::kFlag_Hidden) != 0) continue;
         char mName[96] = {};
         if (!seh_copy_cstr(xm->data->fullName.name.m_data, mName, sizeof mName) || !mName[0]) continue;
+        if (is_internal_map_marker(mName)) continue;
         if (!std::isfinite(ref->posX) || !std::isfinite(ref->posY)) continue;
+        const float dx = ref->posX - px;
+        const float dy = ref->posY - py;
+        const float d2 = dx * dx + dy * dy;
+        uint32_t slot = 0;
         if (r->count < kMaxMapMarkers) {
-            MapMarkerEntry& me = r->markers[r->count++];
-            std::memcpy(me.name, mName, sizeof me.name);
-            me.type = xm->data->type;
-            me.x = ref->posX;
-            me.y = ref->posY;
-            me.canTravel = (flags & ExtraMapMarker::kFlag_CanTravel) != 0;
+            slot = r->count++;
+        } else {
+            uint32_t worst = 0;
+            for (uint32_t j = 1; j < kMaxMapMarkers; ++j) {
+                if (dist2s[j] > dist2s[worst]) worst = j;
+            }
+            if (d2 >= dist2s[worst]) continue;
+            slot = worst;
         }
+        MapMarkerEntry& me = r->markers[slot];
+        std::memcpy(me.name, mName, sizeof me.name);
+        me.type = xm->data->type;
+        me.x = ref->posX;
+        me.y = ref->posY;
+        me.canTravel = (flags & ExtraMapMarker::kFlag_CanTravel) != 0;
+        dist2s[slot] = d2;
     }
 }
 

@@ -39,4 +39,18 @@ std::array<int, 3> rgb_from_system_color(uint32_t raw) {
     return {static_cast<int>((c >> 16) & 0xFF), static_cast<int>((c >> 8) & 0xFF), static_cast<int>(c & 0xFF)};
 }
 
+bool is_internal_map_marker(const char* name) {
+    if (!name || !name[0]) return true;
+    const unsigned char* s = reinterpret_cast<const unsigned char*>(name);
+    size_t len = 0;
+    while (s[len] != '\0') ++len;
+    // FO3/TTW DC worldspace region grid markers: "DC01a".."DC99z" (4 or 5 chars).
+    if (s[0] == 'D' && s[1] == 'C' && (len == 4 || len == 5) &&
+        s[2] >= '0' && s[2] <= '9' && s[3] >= '0' && s[3] <= '9') {
+        if (len == 4) return true;
+        if ((s[4] >= 'a' && s[4] <= 'z') || (s[4] >= 'A' && s[4] <= 'Z')) return true;
+    }
+    return false;
+}
+
 }  // namespace ttwds::game

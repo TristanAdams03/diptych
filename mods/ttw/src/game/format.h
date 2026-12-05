@@ -19,5 +19,8 @@ std::string unequip_line(uint32_t formId);
 // SystemColorManager::GetColor returns 0xRRGGBBxx; JG GetSystemColor shifts >> 8
 // (JG functions/fn_ui.cpp:193). -> {r, g, b}
 std::array<int, 3> rgb_from_system_color(uint32_t raw);
+// Bethesda/TTW Capital Wasteland leaves internal region-grid markers ("DC01a".."DC25a")
+// marked Visible in Wasteland's persistent cell; skip them in player-facing marker lists.
+bool is_internal_map_marker(const char* name);
 
 }  // namespace ttwds::game

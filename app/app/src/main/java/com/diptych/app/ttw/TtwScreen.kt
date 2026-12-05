@@ -31,10 +31,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.luminance
@@ -54,7 +57,9 @@ import com.diptych.app.notes.FieldNote
 import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 
 /** The Pip-Boy's stock green: the theme until the game reports its own colour, or when that one is unreadable. */
 val PIP_GREEN = Color(0xFF1AFF80)
@@ -173,6 +178,41 @@ fun stallNote(ui: TtwUi): String? = when (ui.loop) {
 fun locationLines(s: TtwState?): Pair<String, String> =
     (s?.cell ?: "-") to (s?.worldspace ?: if (s?.interior == true) "Interior" else "-")
 
+private val GRID_MARKER_REGEX = Regex("^DC\\d{2}[A-Za-z]?$")
+
+/** Skips internal FO3/TTW region-grid markers such as `DC15a` or blank labels. */
+fun filterDisplayMarkers(markers: List<TtwMapMarker>): List<TtwMapMarker> =
+    markers.filter { it.name.isNotBlank() && !GRID_MARKER_REGEX.matches(it.name.trim()) }
+
+/** Compact Pip-Boy landmark tag from xNVSE `ExtraMapMarker::type` (0..14). */
+fun mapMarkerTag(type: Int): String = when (type) {
+    1 -> "CITY"
+    2 -> "TOWN"
+    3 -> "CAMP"
+    4 -> "SITE"
+    5 -> "CAVE"
+    6 -> "FCTY"
+    7 -> "MNMT"
+    8 -> "MIL"
+    9 -> "OFFC"
+    10 -> "RUIN"
+    11 -> "URBN"
+    12 -> "SEWR"
+    13 -> "MTR"
+    14 -> "VLT"
+    else -> "POI"
+}
+
+/** Auto-scales the world radar radius (in Fallout units; ~70 units = 1m) so nearby landmarks plot cleanly. */
+fun radarRangeUnits(markers: List<TtwMapMarker>, pos: List<Double>?): Double {
+    val px = pos?.getOrNull(0) ?: return 35_000.0
+    val py = pos.getOrNull(1) ?: return 35_000.0
+    val dists = markers.map { hypot(it.x - px, it.y - py) }.filter { it > 1.0 }.sorted()
+    if (dists.isEmpty()) return 35_000.0
+    val sample = dists.getOrElse(5) { dists.last() }
+    return (sample * 1.2).coerceIn(16_000.0, 140_000.0)
+}
+
 private val Ground = Color(0xFF020503)
 
 @Immutable
@@ -284,6 +324,7 @@ fun TtwScreen(
                 liveUiFlow = liveUiFlow,
             )
         }
+        PipCrtOverlay(pal.pip, Modifier.fillMaxSize())
     }
 }
 
@@ -340,8 +381,12 @@ private fun Dashboard(
             Spacer(Modifier.weight(1f))
             Text(wasteland(s).label, style = st.h13Bold)
         }
-        Box(Modifier.fillMaxWidth().height(2.dp).background(pal.pip))
-        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Box(Modifier.width(3.dp).height(8.dp).background(pal.pip))
+            Box(Modifier.weight(1f).height(2.dp).background(pal.pip))
+            Box(Modifier.width(3.dp).height(8.dp).background(pal.pip))
+        }
+        Spacer(Modifier.height(6.dp))
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (activeTab) {
@@ -903,7 +948,7 @@ private fun WorldTab(
     val d = ui.worldDump
     val curPos = liveState.pos ?: d?.pos
     val curRotZ = liveState.rotZ ?: d?.rotZ
-    val markers = d?.markers.orEmpty()
+    val markers = remember(d) { filterDisplayMarkers(d?.markers.orEmpty()) }
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         PipPanel("LOCAL RADAR & LANDMARKS", pal, st, Modifier.weight(1.08f).fillMaxHeight()) {
             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -929,11 +974,17 @@ private fun WorldTab(
                                 val dist = curPos?.takeIf { it.size >= 2 }?.let {
                                     hypot(m.x - it[0], m.y - it[1]) / 70.0
                                 }
-                                Row(Modifier.fillMaxWidth().border(1.dp, pal.rim).padding(horizontal = 6.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(if (m.canTravel) "◆" else "◇", style = st.h10Bold)
-                                    Spacer(Modifier.width(5.dp))
-                                    Text(m.name, Modifier.weight(1f), style = st.h10Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    if (dist != null) Text("${dist.toInt()}m", style = st.h9DimBold)
+                                Column(Modifier.fillMaxWidth().border(1.dp, pal.rim).padding(horizontal = 6.dp, vertical = 4.dp)) {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(if (m.canTravel) "◆" else "◇", style = st.h10Bold)
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(m.name, Modifier.weight(1f), style = st.h10Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Spacer(Modifier.width(12.dp))
+                                        Text(mapMarkerTag(m.type) + if (m.canTravel) " · FT" else "", Modifier.weight(1f), style = st.h9DimBold, maxLines = 1)
+                                        if (dist != null) Text("${dist.toInt()}m", style = st.h9DimBold)
+                                    }
                                 }
                             }
                         }
@@ -990,35 +1041,76 @@ private fun LocalRadarCanvas(
     st: PipStyles,
     modifier: Modifier,
 ) {
+    val maxRange = remember(markers, pos) { radarRangeUnits(markers, pos) }
+    val rangeMeters = (maxRange / 70.0).toInt()
     Box(modifier.border(1.dp, pal.rim).background(Ground).padding(6.dp)) {
         Text("N", Modifier.align(Alignment.TopCenter), style = st.h9DimBold)
         Text("S", Modifier.align(Alignment.BottomCenter), style = st.h9DimBold)
         Text("W", Modifier.align(Alignment.CenterStart), style = st.h9DimBold)
         Text("E", Modifier.align(Alignment.CenterEnd), style = st.h9DimBold)
-        Canvas(Modifier.fillMaxSize().padding(10.dp)) {
+        Text("R:${rangeMeters}m", Modifier.align(Alignment.TopStart), style = st.h9DimBold)
+        Canvas(Modifier.fillMaxSize().padding(12.dp)) {
             val c = center
-            val radius = size.minDimension * 0.46f
+            val radius = size.minDimension * 0.45f
             drawCircle(pal.rim, radius = radius, center = c, style = Stroke(width = 1.5f))
-            drawCircle(pal.rim.copy(alpha = 0.25f), radius = radius * 0.55f, center = c, style = Stroke(width = 1f))
+            drawCircle(pal.rim.copy(alpha = 0.25f), radius = radius * 0.5f, center = c, style = Stroke(width = 1f))
             drawLine(pal.rim.copy(alpha = 0.25f), Offset(c.x - radius, c.y), Offset(c.x + radius, c.y), strokeWidth = 1f)
             drawLine(pal.rim.copy(alpha = 0.25f), Offset(c.x, c.y - radius), Offset(c.x, c.y + radius), strokeWidth = 1f)
+            for (i in 0 until 8) {
+                val a = i * (PI / 4.0)
+                val inner = if (i % 2 == 0) radius - 6f else radius - 4f
+                drawLine(
+                    pal.pip.copy(alpha = 0.55f),
+                    Offset(c.x + (cos(a) * inner).toFloat(), c.y + (sin(a) * inner).toFloat()),
+                    Offset(c.x + (cos(a) * radius).toFloat(), c.y + (sin(a) * radius).toFloat()),
+                    strokeWidth = if (i % 2 == 0) 1.5f else 1f,
+                )
+            }
+
+            val deg = ((rotZ ?: 0.0) * 180.0 / PI).toFloat()
+            drawArc(
+                color = pal.pip.copy(alpha = 0.14f),
+                startAngle = deg - 117f,
+                sweepAngle = 54f,
+                useCenter = true,
+                topLeft = Offset(c.x - radius, c.y - radius),
+                size = Size(radius * 2f, radius * 2f),
+            )
 
             val px = pos?.getOrNull(0)
             val py = pos?.getOrNull(1)
             if (px != null && py != null) {
-                val maxRange = 6000.0
                 for (m in markers) {
                     val dx = m.x - px
                     val dy = m.y - py
                     val d = hypot(dx, dy)
-                    if (d > maxRange) continue
-                    val scale = (radius / maxRange).toFloat()
+                    val clamped = d > maxRange
+                    val scale = if (clamped && d > 0.0) (radius / d).toFloat() else (radius / maxRange).toFloat()
                     val mx = c.x + dx.toFloat() * scale
                     val my = c.y - dy.toFloat() * scale
-                    drawCircle(if (m.canTravel) pal.pip else pal.dim, radius = if (m.canTravel) 4f else 3f, center = Offset(mx, my))
+                    val r = if (clamped) 3.5f else if (m.canTravel) 5.5f else 4.5f
+                    val diamond = Path().apply {
+                        moveTo(mx, my - r)
+                        lineTo(mx + r, my)
+                        lineTo(mx, my + r)
+                        lineTo(mx - r, my)
+                        close()
+                    }
+                    if (m.canTravel && !clamped) {
+                        drawPath(diamond, color = pal.pip, style = Fill)
+                    } else {
+                        drawPath(diamond, color = Ground, style = Fill)
+                        drawPath(
+                            diamond,
+                            color = if (clamped) pal.dim else pal.pip,
+                            style = Stroke(width = if (clamped) 1f else 1.5f),
+                        )
+                    }
+                    if (d > 1.0 && !clamped && m.type == 14) {
+                        drawCircle(pal.pip, radius = 1.5f, center = Offset(mx, my))
+                    }
                 }
             }
-            val deg = ((rotZ ?: 0.0) * 180.0 / PI).toFloat()
             rotate(degrees = deg, pivot = c) {
                 val arrow = Path().apply {
                     moveTo(c.x, c.y - 9f)
@@ -1060,8 +1152,27 @@ private fun PipPanel(
     modifier: Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(modifier.background(pal.softFill).border(1.dp, pal.rim).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title, style = st.h11DimBold)
+    Column(
+        modifier
+            .background(pal.softFill)
+            .border(1.dp, pal.rim)
+            .drawBehind {
+                val tick = 10f
+                val w = size.width
+                val h = size.height
+                drawLine(pal.pip, Offset(0f, 0f), Offset(tick, 0f), strokeWidth = 2f)
+                drawLine(pal.pip, Offset(0f, 0f), Offset(0f, tick), strokeWidth = 2f)
+                drawLine(pal.pip, Offset(w, 0f), Offset(w - tick, 0f), strokeWidth = 2f)
+                drawLine(pal.pip, Offset(w, 0f), Offset(w, tick), strokeWidth = 2f)
+                drawLine(pal.pip, Offset(0f, h), Offset(tick, h), strokeWidth = 2f)
+                drawLine(pal.pip, Offset(0f, h), Offset(0f, h - tick), strokeWidth = 2f)
+                drawLine(pal.pip, Offset(w, h), Offset(w - tick, h), strokeWidth = 2f)
+                drawLine(pal.pip, Offset(w, h), Offset(w, h - tick), strokeWidth = 2f)
+            }
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text("■ $title", style = st.h11DimBold)
         Box(Modifier.fillMaxWidth().height(1.dp).background(pal.rim))
         content()
     }
@@ -1149,6 +1260,31 @@ private fun KeyValLine(label: String, value: String, st: PipStyles) {
 private fun PipGaugeBar(fraction: Float?, pip: Color, height: Dp, innerPad: Dp) {
     Box(Modifier.fillMaxWidth().height(height).border(2.dp, pip).padding(innerPad)) {
         Box(Modifier.fillMaxHeight().fillMaxWidth(fraction ?: 0f).background(pip))
+        Canvas(Modifier.fillMaxSize()) {
+            val segments = 10
+            for (i in 1 until segments) {
+                val x = size.width * (i.toFloat() / segments)
+                drawLine(Ground, Offset(x, 0f), Offset(x, size.height), strokeWidth = 2f)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PipCrtOverlay(pip: Color, modifier: Modifier) {
+    Canvas(modifier) {
+        val step = 3.dp.toPx()
+        var y = 0f
+        while (y < size.height) {
+            drawLine(
+                color = Color.Black.copy(alpha = 0.14f),
+                start = Offset(0f, y),
+                end = Offset(size.width, y),
+                strokeWidth = 1.dp.toPx(),
+            )
+            y += step
+        }
+        drawRect(color = pip.copy(alpha = 0.22f), style = Stroke(width = 1.dp.toPx()))
     }
 }
 

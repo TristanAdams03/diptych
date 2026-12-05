@@ -126,4 +126,21 @@ class TtwUiLogicTest {
         assertEquals("ttw", diagnosticsGame(ConnectionSnapshot(ttw = live)))
         assertEquals("kh1", diagnosticsGame(ConnectionSnapshot(ui = SpikeUi(connected = true), ttw = live)))
     }
+
+    @Test fun worldMarkersFilterGridIdsAndAutoScaleRadar() {
+        val raw = listOf(
+            TtwMapMarker("DC15a", 1, 100.0, 200.0, false),
+            TtwMapMarker("DC03c", 1, 300.0, 400.0, false),
+            TtwMapMarker("Megaton", 1, 1000.0, 1000.0, true),
+            TtwMapMarker("Vault 101", 14, 24000.0, 1000.0, true),
+            TtwMapMarker(" ", 0, 500.0, 500.0, false),
+        )
+        val filtered = filterDisplayMarkers(raw)
+        assertEquals(listOf("Megaton", "Vault 101"), filtered.map { it.name })
+        assertEquals("CITY", mapMarkerTag(1))
+        assertEquals("VLT", mapMarkerTag(14))
+        assertEquals("SITE", mapMarkerTag(4))
+        assertEquals("POI", mapMarkerTag(99))
+        assertTrue(radarRangeUnits(filtered, listOf(0.0, 0.0, 0.0)) >= 16_000.0)
+    }
 }

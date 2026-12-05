@@ -98,13 +98,20 @@ void log_container_inis() {
     };
     g_log.info(
         "ini diag (%s): ThreadedAI=%d HWThreads=%d HavokThreads=%d MultiAudio=%d AlwaysActive=%d | "
-        "MSAA=%d Shadows=%d ShadowRes=%d ActorShadExt=%d ActorShadInt=%d",
+        "Size=%dx%d Full=%d VSync=%d MSAA=%d Shadows=%d ShadowRes=%d ActorShad=%d/%d/%d WaterRefl=%d Grass=%d",
         GetFileAttributesA(fCustom.c_str()) != INVALID_FILE_ATTRIBUTES ? "custom+ini" : "ini",
         rdC("General", "bUseThreadedAI", -1), rdC("General", "iNumHWThreads", -1),
         rdC("HAVOK", "iNumHavokThreads", -1), rdC("Audio", "bMultiThreadAudio", -1),
-        rdC("General", "bAlwaysActive", -1), rd(fPrefs, "Display", "iMultiSample", -1),
-        rd(fPrefs, "Display", "bDrawShadows", -1), rd(fPrefs, "Display", "iShadowMapResolution", -1),
-        rd(fPrefs, "Display", "iActorShadowCountExt", -1), rd(fPrefs, "Display", "iActorShadowCountInt", -1));
+        rdC("General", "bAlwaysActive", -1),
+        rd(fPrefs, "Display", "iSize W", -1), rd(fPrefs, "Display", "iSize H", -1),
+        rd(fPrefs, "Display", "bFull Screen", -1), rd(fPrefs, "Display", "iPresentInterval", -1),
+        rd(fPrefs, "Display", "iMultiSample", -1), rd(fPrefs, "Display", "bDrawShadows", -1),
+        rd(fPrefs, "Display", "iShadowMapResolution", -1),
+        rd(fPrefs, "Display", "bDoActorShadows", -1),
+        rd(fPrefs, "Display", "iActorShadowCountExt", -1),
+        rd(fPrefs, "Display", "iActorShadowCountInt", -1),
+        rd(fPrefs, "Water", "bUseWaterReflections", -1),
+        rdC("Grass", "fGrassStartFadeDistance", rd(fPrefs, "Grass", "fGrassStartFadeDistance", -1)));
 }
 
 void flush_perf_window(const char* reason, ULONGLONG nowMs) {
