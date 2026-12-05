@@ -75,6 +75,9 @@ data class SoraStatsDef(
     val apAt: Int = 5,
     val strengthAt: Int = 6,
     val defenseAt: Int = 7,
+    val accessoryCountAt: Int = 24,
+    val accessoriesAt: Int = 25,
+    val accessoriesMax: Int = 8,
     val itemCountAt: Int = 33,
     val itemsAt: Int = 34,
     val itemsMax: Int = 8,
@@ -111,6 +114,41 @@ data class InventoryConfig(
     val length: Int,
     val items: List<ItemDef> = emptyList(),
     val weapons: Map<String, String> = emptyMap(),
+    val accessories: Map<String, String> = emptyMap(),
+)
+
+@Serializable
+data class SharedAbilitiesDef(
+    val offset: Long,
+    val length: Int = 9,
+    val names: Map<String, String> = emptyMap(),
+)
+
+@Serializable
+data class PuppiesDef(
+    val offset: Long,
+    val length: Int = 13,
+    val total: Int = 99,
+)
+
+@Serializable
+data class TornPagesDef(
+    val offset: Long,
+    val length: Int = 1,
+    val total: Int = 5,
+)
+
+@Serializable
+data class SynthMaterialDef(
+    val id: Int,
+    val name: String,
+)
+
+@Serializable
+data class SynthConfig(
+    val offset: Long,
+    val length: Int,
+    val materials: List<SynthMaterialDef> = emptyList(),
 )
 
 /** Sora's three magic shortcuts: one byte per slot, the spell's bit (0..6), or [empty]. */
@@ -159,6 +197,10 @@ data class PartyConfig(
     val soraStats: SoraStatsDef? = null,
     val magic: MagicConfig? = null,
     val inventory: InventoryConfig? = null,
+    val sharedAbilities: SharedAbilitiesDef? = null,
+    val puppies: PuppiesDef? = null,
+    val tornPages: TornPagesDef? = null,
+    val synth: SynthConfig? = null,
     val shortcuts: ShortcutsDef? = null,
     val swap: SwapDef? = null,
     val commandMenu: CommandMenuDef? = null,
@@ -198,7 +240,24 @@ data class PartyConfig(
 
     /** Info-only party regions, lowest priority first: dropped before any chest when the watch is over budget. */
     @Transient
-    val extraWatch: List<Region> = listOfNotNull(soraStats?.let { Region(it.offset, it.length) })
+    val extraWatch: List<Region> = run {
+        val synthShared = when {
+            synth != null && sharedAbilities != null -> {
+                val start = minOf(synth.offset, sharedAbilities.offset)
+                val end = maxOf(synth.offset + synth.length, sharedAbilities.offset + sharedAbilities.length)
+                Region(start, (end - start).toInt())
+            }
+            synth != null -> Region(synth.offset, synth.length)
+            sharedAbilities != null -> Region(sharedAbilities.offset, sharedAbilities.length)
+            else -> null
+        }
+        listOfNotNull(
+            soraStats?.let { Region(it.offset, it.length) },
+            synthShared,
+            tornPages?.let { Region(it.offset, it.length) },
+            puppies?.let { Region(it.offset, it.length) },
+        )
+    }
 
     /** The essential watch with [kept] (some of [extraWatch]) between the battle members and the rest. */
     internal fun watchWith(kept: List<Region>): List<Region> = memberWatch + kept + tailWatch
@@ -206,6 +265,40 @@ data class PartyConfig(
     /** The full party watch: battle members, the Sora stats block (Magic & Items, Party stats), slots..inventory, M3 state. */
     @Transient
     val watch: List<Region> = watchWith(extraWatch)
+
+    /** Returns an offset-adjusted copy for Epic Games Store `1.0.0.10` (`+0xA00` across save/battle blocks). */
+    fun forBuild(gameBuild: String?): PartyConfig {
+        if (gameBuild != EGS_BUILD) return this
+        val d = EGS_DATA_DELTA
+        return copy(
+            battleBlock = battleBlock.copy(offset = battleBlock.offset + d),
+            slots = slots.copy(offset = slots.offset + d),
+            soraStats = soraStats?.copy(offset = soraStats.offset + d),
+            magic = magic?.copy(levelsOffset = magic.levelsOffset + d),
+            inventory = inventory?.copy(offset = inventory.offset + d),
+            sharedAbilities = sharedAbilities?.copy(offset = sharedAbilities.offset + d),
+            puppies = puppies?.copy(offset = puppies.offset + d),
+            tornPages = tornPages?.copy(offset = tornPages.offset + d),
+            synth = synth?.copy(offset = synth.offset + d),
+            shortcuts = shortcuts?.copy(offset = shortcuts.offset + d),
+            swap = swap?.copy(offset = EGS_SWAP_OFFSET),
+            commandMenu = null,
+        )
+    }
+}
+
+private const val EGS_BUILD = "egs-1.0.0.10"
+private const val EGS_DATA_DELTA = 0xA00L
+private const val EGS_SWAP_OFFSET = 0x22DB02EL
+
+fun WorldDef.forBuild(gameBuild: String?): WorldDef {
+    if (gameBuild != EGS_BUILD) return this
+    val d = EGS_DATA_DELTA
+    return copy(
+        chests = chests.map { it.copy(offset = it.offset + d) },
+        story = story?.copy(offset = story.offset + d),
+        watch = watch.map { it.copy(offset = it.offset + d) },
+    )
 }
 
 data class Kh1Data(val worlds: List<WorldDef>, val party: PartyConfig) {

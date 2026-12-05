@@ -13,23 +13,23 @@ using nlohmann::json;
 // ---- commands ---------------------------------------------------------------------------------
 
 namespace {
-proto::CommandResult press_input(IMemory& gate, const json& args, SequenceScheduler& press) {
+proto::CommandResult press_input(IMemory& gate, const json& args, SequenceScheduler& press, Build build) {
     const int64_t byteIndex = int_arg(args, "byteIndex", 0, 1);
     const int64_t mask = int_arg(args, "mask", 0, 255);
     const std::optional<PadInject> pad = ps2_to_xinput(static_cast<int>(byteIndex), static_cast<int>(mask));
     if (!pad) throw Fail{"out of range"};  // start (byte 0, 0x08) opens the pause menu
     const int64_t durationMs = int_arg(args, "durationMs", 16, 1000);
     if (press.active()) throw Fail{"busy"};
-    if (!press.available() || !safe_now(gate)) throw Fail{"not safe now"};
+    if (!press.available() || !safe_now(gate, build)) throw Fail{"not safe now"};
     press.start(static_cast<int>(byteIndex), static_cast<uint8_t>(mask), *pad, static_cast<int>(durationMs));
     return {true, "", nullptr};
 }
 
 // Starts the sequence; its result is sent when it ends (press.take_result()).
-void press_sequence(IMemory& mem, IMemory& gate, const std::string& id, const json& args, SequenceScheduler& press) {
+void press_sequence(IMemory& mem, IMemory& gate, const std::string& id, const json& args, SequenceScheduler& press, Build build) {
     Sequence seq = parse_sequence(args, mem.image_size());
     if (press.active()) throw Fail{"busy"};
-    if (!press.available() || !safe_now(gate)) throw Fail{"not safe now"};
+    if (!press.available() || !safe_now(gate, build)) throw Fail{"not safe now"};
     for (const MemCondition& c : seq.require) {
         const std::optional<bool> met = condition_met(mem, c);
         if (!met || !*met) throw Fail{"not safe now"};
@@ -41,7 +41,7 @@ void press_sequence(IMemory& mem, IMemory& gate, const std::string& id, const js
 
 std::string run_kh1_command(IMemory& mem, bool supported, const std::string& id, const std::string& name,
                             const json& args, SequenceScheduler& press, const LogRing* log, IMemory* gate,
-                            std::optional<WatchSet>* watch) {
+                            std::optional<WatchSet>* watch, Build build) {
     proto::CommandResult r;
     if (watch) watch->reset();
     try {
@@ -54,7 +54,7 @@ std::string run_kh1_command(IMemory& mem, bool supported, const std::string& id,
         } else {
             if (!supported) throw Fail{"unsupported build"};
             if (isSequence) {
-                press_sequence(mem, gate ? *gate : mem, id, args, press);
+                press_sequence(mem, gate ? *gate : mem, id, args, press, build);
                 return "";  // deferred: the runtime sends press.take_result() when the sequence ends
             }
             if (isWatch) {
@@ -64,7 +64,7 @@ std::string run_kh1_command(IMemory& mem, bool supported, const std::string& id,
                 *watch = std::move(w);
                 r = {true, "", json{{"count", count}}};
             } else {
-                r = isProbe ? probe_memory(mem, args) : press_input(gate ? *gate : mem, args, press);
+                r = isProbe ? probe_memory(mem, args) : press_input(gate ? *gate : mem, args, press, build);
             }
         }
     } catch (const Fail& f) {

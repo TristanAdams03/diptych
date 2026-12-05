@@ -9,12 +9,32 @@ from websockets.asyncio.server import serve as ws_serve
 from websockets.exceptions import ConnectionClosed
 
 WORLDS = {
-    "dc": dict(dc=1, nv=0, worldspace="Wasteland", cell="Megaton", ttw=True,
-               pos=[-4113.5, 5291.0, 1024.25]),
-    "nv": dict(dc=0, nv=1, worldspace="WastelandNV", cell="Goodsprings", ttw=True,
-               pos=[-70160.0, 2872.5, 8640.0]),
-    "none": dict(dc=None, nv=None, worldspace="WastelandNV", cell="Goodsprings", ttw=False,
-                 pos=[-70160.0, 2872.5, 8640.0]),
+    "dc": dict(
+        dc=1, nv=0, worldspace="Wasteland", cell="Megaton", ttw=True,
+        pos=[-4113.5, 5291.0, 1024.25], rot_z=0.75, radio="Galaxy News Radio",
+        markers=[
+            {"name": "Megaton", "type": 1, "x": -4110.0, "y": 5300.0, "canTravel": True},
+            {"name": "Springvale", "type": 2, "x": -5200.0, "y": 6400.0, "canTravel": True},
+            {"name": "Vault 101", "type": 14, "x": -6100.0, "y": 6800.0, "canTravel": True},
+            {"name": "Super-Duper Mart", "type": 6, "x": -2400.0, "y": 6900.0, "canTravel": False},
+        ],
+    ),
+    "nv": dict(
+        dc=0, nv=1, worldspace="WastelandNV", cell="Goodsprings", ttw=True,
+        pos=[-70160.0, 2872.5, 8640.0], rot_z=1.570796, radio="Radio New Vegas",
+        markers=[
+            {"name": "Goodsprings", "type": 2, "x": -70140.0, "y": 2900.0, "canTravel": True},
+            {"name": "Prospector Saloon", "type": 2, "x": -69600.0, "y": 3250.0, "canTravel": True},
+            {"name": "Goodsprings Source", "type": 4, "x": -71400.0, "y": 1400.0, "canTravel": True},
+        ],
+    ),
+    "none": dict(
+        dc=None, nv=None, worldspace="WastelandNV", cell="Goodsprings", ttw=False,
+        pos=[-70160.0, 2872.5, 8640.0], rot_z=0.0, radio="Mojave Music Radio",
+        markers=[
+            {"name": "Goodsprings", "type": 2, "x": -70140.0, "y": 2900.0, "canTravel": True},
+        ],
+    ),
 }
 COLORS = {"hudMain": [255, 182, 66], "hudAlt": [255, 67, 42], "terminal": [33, 231, 121],
           "pipboy": [255, 182, 66], "menu": [255, 182, 66]}
@@ -36,16 +56,19 @@ class Mock:
         self.equipped_armor_id = "0001CB5D"
         self.active_quest = "The Power of the Atom"
         self.weapons = [
-            {"formId": "0001A6B9", "name": "Lincoln's Repeater", "count": 1},
-            {"formId": "00004347", "name": "10mm Pistol", "count": 1},
-            {"formId": "0000433C", "name": "Hunting Rifle", "count": 1},
+            {"formId": "0001A6B9", "name": "Lincoln's Repeater", "count": 1, "condition": 92.5, "hotkey": 1,
+             "ammo": ".44 Magnum Round", "ammoCount": 24, "clip": 15},
+            {"formId": "00004347", "name": "10mm Pistol", "count": 1, "condition": 84.0, "hotkey": 2,
+             "ammo": "10mm Round", "ammoCount": 48, "clip": 12},
+            {"formId": "0000433C", "name": "Hunting Rifle", "count": 1, "condition": 78.0,
+             "ammo": ".308 Round", "ammoCount": 14, "clip": 5},
         ]
         self.armor = [
-            {"formId": "0001CB5D", "name": "Leather Armor", "count": 1, "dt": 10.0},
-            {"formId": "00023030", "name": "Armored Vault 101 Jumpsuit", "count": 1, "dt": 6.0},
+            {"formId": "0001CB5D", "name": "Leather Armor", "count": 1, "dt": 10.0, "condition": 88.0},
+            {"formId": "00023030", "name": "Armored Vault 101 Jumpsuit", "count": 1, "dt": 6.0, "condition": 95.0},
         ]
         self.aid = [
-            {"formId": "00015169", "name": "Stimpak", "count": 6},
+            {"formId": "00015169", "name": "Stimpak", "count": 6, "hotkey": 4},
             {"formId": "00015167", "name": "RadAway", "count": 2},
             {"formId": "000151A3", "name": "Purified Water", "count": 3},
         ]
@@ -79,20 +102,29 @@ class Mock:
             data.update(hp=None, hpMax=None, ap=None, apMax=None, rads=None, weight=None,
                         carryMax=None, level=None, hardcore=None, h2o=None, fod=None, slp=None,
                         dt=None, dr=None, karma=None, xp=None, caps=None, equippedWeapon=None,
+                        equippedWeaponCondition=None, equippedWeaponAmmo=None,
+                        equippedWeaponAmmoCount=None, equippedWeaponClip=None,
                         activeQuest=None, gameTime=None, limbs=None,
                         bInDCWasteland=None, bInNVWasteland=None, worldspace=None, cell=None,
-                        interior=None, colors=None)
+                        interior=None, pos=None, rotZ=None, radioStation=None, radioPower=None,
+                        colors=None)
         else:
             needs = dict(h2o=120.0, fod=80.0, slp=45.0) if self.hardcore else dict(h2o=None, fod=None, slp=None)
-            eq_name = next((item["name"] for item in self.weapons if item["formId"] == self.equipped_id), None)
+            eq = next((item for item in self.weapons if item["formId"] == self.equipped_id), None)
+            eq_name = eq["name"] if eq else None
             data.update(hp=self.hp, hpMax=280.0, ap=85.0, apMax=85.0, rads=self.rads, weight=142.0,
                         carryMax=230.0, level=14, hardcore=self.hardcore, **needs,
                         dt=self.dt, dr=0.0, karma=150, xp=12450, caps=482, equippedWeapon=eq_name,
+                        equippedWeaponCondition=eq.get("condition") if eq else None,
+                        equippedWeaponAmmo=eq.get("ammo") if eq else None,
+                        equippedWeaponAmmoCount=eq.get("ammoCount") if eq else None,
+                        equippedWeaponClip=eq.get("clip") if eq else None,
                         activeQuest=self.active_quest,
                         gameTime="14:30 \xC2\xB7 08.17.2277",
                         limbs={"head": 100, "torso": 92, "lArm": 100, "rArm": 100, "lLeg": 88, "rLeg": 100},
                         bInDCWasteland=w["dc"], bInNVWasteland=w["nv"], worldspace=w["worldspace"],
-                        cell=w["cell"], interior=False, colors=COLORS)
+                        cell=w["cell"], interior=False, pos=list(w["pos"]), rotZ=w["rot_z"],
+                        radioStation=w["radio"], radioPower=95, colors=COLORS)
         return {"type": "state", "topic": "spike", "data": data}
 
     def command(self, msg):
@@ -111,11 +143,15 @@ class Mock:
             return res(True, data={"formId": "0001A6B9", "name": "Lincoln's Repeater"})
         if name == "spike.inventory":
             weapons = [{"formId": x["formId"], "name": x["name"],
-                        "equipped": x["formId"] == self.equipped_id, "count": x["count"]} for x in self.weapons]
+                        "equipped": x["formId"] == self.equipped_id, "count": x["count"],
+                        "condition": x["condition"],
+                        **({"hotkey": x["hotkey"]} if "hotkey" in x else {})} for x in self.weapons]
             armor = [{"formId": x["formId"], "name": x["name"],
                       "equipped": x["formId"] == self.equipped_armor_id, "count": x["count"],
-                      "dt": x["dt"]} for x in self.armor]
-            aid = [dict(x) for x in self.aid if x["count"] > 0]
+                      "dt": x["dt"], "condition": x["condition"]} for x in self.armor]
+            aid = [{"formId": x["formId"], "name": x["name"], "count": x["count"],
+                    **({"hotkey": x["hotkey"]} if "hotkey" in x else {})}
+                   for x in self.aid if x["count"] > 0]
             ammo = [dict(x) for x in self.ammo if x["count"] > 0]
             misc = [dict(x) for x in self.misc if x["count"] > 0]
             return res(True, data={"weapons": weapons, "armor": armor, "aid": aid, "ammo": ammo, "misc": misc, "caps": 482})
@@ -171,6 +207,12 @@ class Mock:
                     {"name": "Toughness", "rank": 2, "trait": False},
                     {"name": "Small Frame", "rank": 1, "trait": True},
                 ],
+                "reputations": [
+                    {"name": "Megaton", "famePct": 0.65, "infamyPct": 0.0, "standing": "Liked"},
+                    {"name": "Goodsprings", "famePct": 1.0, "infamyPct": 0.0, "standing": "Idolized"},
+                    {"name": "NCR", "famePct": 0.35, "infamyPct": 0.1, "standing": "Accepted"},
+                    {"name": "Caesar's Legion", "famePct": 0.0, "infamyPct": 0.6, "standing": "Hated"},
+                ],
             })
         if name == "spike.quests":
             return res(True, data={
@@ -217,7 +259,8 @@ class Mock:
         w = self.world
         # Same shape as the plugin (plugin/src/game/commands.cpp NvseGame::dumpWorld).
         return res(True, data={"worldspace": w["worldspace"], "parentWorldspace": None,
-                               "cell": w["cell"], "interior": False, "pos": list(w["pos"])})
+                               "cell": w["cell"], "interior": False, "pos": list(w["pos"]),
+                               "rotZ": w["rot_z"], "markers": list(w["markers"])})
 
     async def stream(self, ws, rate):
         try:

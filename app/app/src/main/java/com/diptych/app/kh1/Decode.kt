@@ -154,9 +154,11 @@ data class SoraStatus(
     val known: Boolean = false,
     /** Sora's equipped item slots in game order: the item id, or null for an empty slot. Empty when unknown. */
     val itemSlots: List<Int?> = emptyList(),
+    /** Equipped accessory names, in order. Empty when unknown or none equipped. */
+    val accessories: List<String> = emptyList(),
 )
 
-/** Decodes Sora's stats, equipped weapon, unlocked magic tiers, and the items in his equipped slots. */
+/** Decodes Sora's stats, equipped weapon, accessories, unlocked magic tiers, and equipped item slots. */
 fun decodeSoraStatus(party: PartyConfig, regions: List<RegionHex>): SoraStatus {
     val statsDef = party.soraStats ?: return SoraStatus()
     var level: Int? = null
@@ -167,6 +169,7 @@ fun decodeSoraStatus(party: PartyConfig, regions: List<RegionHex>): SoraStatus {
     var unlockMask: Int? = null
     val equippedCounts = mutableMapOf<Int, Int>()
     val itemSlots = mutableListOf<Int?>()
+    val accessories = mutableListOf<String>()
     val known = withRegionSlice(regions, statsDef.offset, statsDef.length) { stats, base ->
         fun statByte(at: Int): Int? = if (at in 0 until statsDef.length) stats[base + at].toInt() and 0xFF else null
         level = statByte(statsDef.levelAt)?.takeIf { it > 0 }
@@ -175,6 +178,13 @@ fun decodeSoraStatus(party: PartyConfig, regions: List<RegionHex>): SoraStatus {
         defense = statByte(statsDef.defenseAt)
         weapon = statByte(statsDef.weaponAt)?.let { party.inventory?.weapons?.get(it.toString()) }
         unlockMask = statByte(statsDef.magicUnlockAt)
+        val accCount = (statByte(statsDef.accessoryCountAt) ?: 0).coerceIn(0, statsDef.accessoriesMax)
+        for (i in 0 until accCount) {
+            val accId = statByte(statsDef.accessoriesAt + i)?.takeIf { it in 1..254 }
+            if (accId != null) {
+                accessories += party.inventory?.accessories?.get(accId.toString()) ?: "Accessory #$accId"
+            }
+        }
         val slotCount = (statByte(statsDef.itemCountAt) ?: 0).coerceIn(0, statsDef.itemsMax)
         for (i in 0 until slotCount) {
             val id = statByte(statsDef.itemsAt + i)?.takeIf { it in 1..254 }
@@ -226,6 +236,89 @@ fun decodeSoraStatus(party: PartyConfig, regions: List<RegionHex>): SoraStatus {
         items = items,
         known = known,
         itemSlots = itemSlots,
+        accessories = accessories,
+    )
+}
+
+@Immutable
+data class SharedAbilityStatus(val name: String, val equipped: Boolean, val count: Int = 1)
+
+@Immutable
+data class SynthesisStock(val name: String, val count: Int)
+
+@Immutable
+data class CollectiblesSummary(
+    val puppiesFound: Int?,
+    val puppiesTotal: Int = 99,
+    val puppyTriosFound: List<Boolean> = emptyList(),
+    val tornPages: Int?,
+    val tornPagesTotal: Int = 5,
+    val synthMaterials: List<SynthesisStock> = emptyList(),
+)
+
+/** Decodes shared traversal abilities (High Jump, Mermaid Kick, Glide, Superglide). */
+fun decodeSharedAbilities(party: PartyConfig, regions: List<RegionHex>): List<SharedAbilityStatus> {
+    val def = party.sharedAbilities ?: return emptyList()
+    return withRegionSlice(regions, def.offset, def.length) { b, base ->
+        val counts = linkedMapOf<Int, Int>()
+        val eqMap = mutableMapOf<Int, Boolean>()
+        for (i in 0 until def.length) {
+            val raw = b[base + i].toInt() and 0xFF
+            if (raw == 0) break
+            val id = raw and 0x7F
+            val eq = (raw and 0x80) != 0
+            counts[id] = (counts[id] ?: 0) + 1
+            eqMap[id] = (eqMap[id] ?: false) || eq
+        }
+        counts.map { (id, cnt) ->
+            SharedAbilityStatus(
+                name = def.names[id.toString()] ?: "Ability #$id",
+                equipped = eqMap[id] == true,
+                count = cnt,
+            )
+        }
+    }.orEmpty()
+}
+
+/** Decodes Dalmatian puppy flags, Torn Pages available, and Synthesis material stock. */
+fun decodeCollectibles(party: PartyConfig, regions: List<RegionHex>): CollectiblesSummary {
+    val pDef = party.puppies
+    var puppiesFound: Int? = null
+    var trios: List<Boolean> = emptyList()
+    if (pDef != null) {
+        withRegionSlice(regions, pDef.offset, pDef.length) { b, base ->
+            var cnt = 0
+            val foundBits = BooleanArray(pDef.total)
+            for (n in 1..pDef.total) {
+                val bi = (n - 1) / 8
+                val mask = 0x80 ushr ((n - 1) % 8)
+                val ok = bi < pDef.length && ((b[base + bi].toInt() and 0xFF) and mask) != 0
+                if (ok) {
+                    foundBits[n - 1] = true
+                    cnt++
+                }
+            }
+            puppiesFound = cnt
+            val trioCount = pDef.total / 3
+            trios = List(trioCount) { t -> foundBits[3 * t] && foundBits[3 * t + 1] && foundBits[3 * t + 2] }
+        }
+    }
+    val tornPages = party.tornPages?.let { readU8(regions, it.offset) }?.coerceIn(0, party.tornPages.total)
+    val invBase = party.inventory?.offset
+    val synthList = if (party.synth != null && invBase != null) {
+        party.synth.materials.mapNotNull { m ->
+            val cnt = readU8(regions, invBase + (m.id - 1)) ?: return@mapNotNull null
+            SynthesisStock(m.name, cnt)
+        }
+    } else emptyList()
+
+    return CollectiblesSummary(
+        puppiesFound = puppiesFound,
+        puppiesTotal = pDef?.total ?: 99,
+        puppyTriosFound = trios,
+        tornPages = tornPages,
+        tornPagesTotal = party.tornPages?.total ?: 5,
+        synthMaterials = synthList,
     )
 }
 

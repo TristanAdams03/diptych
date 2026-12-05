@@ -195,11 +195,11 @@ void SequenceScheduler::tick(IMemory& gate, int64_t nowMs, IMemory* conditions) 
                     phaseMs_ = nowMs;
                     continue;
                 }
-                if (!safe_now(gate)) return end_(End::Unsafe, nowMs);
+                if (!safe_now(gate, build_)) return end_(End::Unsafe, nowMs);
                 inject_->set(s.pad);  // a no-op after the step's first tick
                 return;
             case Phase::Until: {
-                if (!safe_now(gate)) return end_(End::Unsafe, nowMs);
+                if (!safe_now(gate, build_)) return end_(End::Unsafe, nowMs);
                 const std::optional<bool> met = condition_met(cm, *s.until);
                 if (!met) return end_(End::Unreadable, nowMs);
                 if (*met) {
@@ -217,7 +217,7 @@ void SequenceScheduler::tick(IMemory& gate, int64_t nowMs, IMemory* conditions) 
                     phase_ = Phase::Begin;
                     continue;
                 }
-                if (!safe_now(gate)) return end_(End::Unsafe, nowMs);
+                if (!safe_now(gate, build_)) return end_(End::Unsafe, nowMs);
                 return;
         }
     }

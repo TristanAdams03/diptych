@@ -111,9 +111,14 @@ nlohmann::json kh2_spike_state(IMemory& mem, Kh2Build build, uint64_t seq, int64
             {"pauseMenu", nullptr},
             {"openMenu", nullptr},
             {"loading", nullptr},
+            {"munny", nullptr},
+            {"tornPages", nullptr},
             {"sora", nullptr},
             {"allies", nullptr},
             {"forms", nullptr},
+            {"magic", nullptr},
+            {"summons", nullptr},
+            {"reportsMask", nullptr},
             {"proofs", nullptr},
         };
     }
@@ -145,17 +150,36 @@ nlohmann::json kh2_spike_state(IMemory& mem, Kh2Build build, uint64_t seq, int64
         loading = ld ? nlohmann::json(*ld != 0) : nlohmann::json(nullptr);
     }
 
+    const auto munny = safe_u32(mem, off->save + 0x2440);
+    const auto tornPages = safe_u8(mem, off->save + 0x3598);
+
     nlohmann::json sora = read_slot_hp_mp(mem, off->slot1);
     sora["driveCharge"] = opt_json(safe_u8(mem, off->slot1 + 0x1B0));
     sora["drive"] = opt_json(safe_u8(mem, off->slot1 + 0x1B1));
     sora["maxDrive"] = opt_json(safe_u8(mem, off->slot1 + 0x1B2));
     sora["level"] = opt_json(safe_u8(mem, off->save + 0x24FF));
+    const auto soraWep = safe_bytes(mem, off->save + 0x24F0, 2);
+    sora["weaponId"] = soraWep
+        ? nlohmann::json(static_cast<uint16_t>(static_cast<uint16_t>((*soraWep)[0]) |
+                                               (static_cast<uint16_t>((*soraWep)[1]) << 8)))
+        : nlohmann::json(nullptr);
 
+    std::optional<std::vector<uint8_t>> worldParty;
+    if (now && (*now)[0] < 19) {
+        worldParty = safe_bytes(mem, off->save + 0x3534 + static_cast<uintptr_t>((*now)[0]) * 4, 4);
+    }
     nlohmann::json allies = nlohmann::json::array();
-    allies.push_back(read_slot_hp_mp(mem, off->slot1 - kKh2NextSlot));
-    allies.push_back(read_slot_hp_mp(mem, off->slot1 - 2 * kKh2NextSlot));
+    nlohmann::json ally0 = read_slot_hp_mp(mem, off->slot1 - kKh2NextSlot);
+    ally0["charId"] = worldParty ? nlohmann::json((*worldParty)[1]) : nlohmann::json(nullptr);
+    nlohmann::json ally1 = read_slot_hp_mp(mem, off->slot1 - 2 * kKh2NextSlot);
+    ally1["charId"] = worldParty ? nlohmann::json((*worldParty)[2]) : nlohmann::json(nullptr);
+    allies.push_back(std::move(ally0));
+    allies.push_back(std::move(ally1));
 
     const auto itemSet1 = safe_u8(mem, off->save + 0x36C0);
+    const auto itemSet5 = safe_u8(mem, off->save + 0x36C4);
+    const auto itemSet6 = safe_u8(mem, off->save + 0x36C5);
+    const auto itemSet7 = safe_u8(mem, off->save + 0x36C6);
     const auto itemSet11 = safe_u8(mem, off->save + 0x36CA);
     nlohmann::json forms = nlohmann::json::object();
     for (const FormSpec& f : kFormSpecs) {
@@ -165,6 +189,31 @@ nlohmann::json kh2_spike_state(IMemory& mem, Kh2Build build, uint64_t seq, int64
             {"unlocked", std::move(unlocked)},
             {"level", opt_json(safe_u8(mem, off->save + f.levelOff))},
         };
+    }
+
+    const nlohmann::json magic = {
+        {"fire", opt_json(safe_u8(mem, off->save + 0x3594))},
+        {"blizzard", opt_json(safe_u8(mem, off->save + 0x3595))},
+        {"thunder", opt_json(safe_u8(mem, off->save + 0x3596))},
+        {"cure", opt_json(safe_u8(mem, off->save + 0x3597))},
+        {"magnet", opt_json(safe_u8(mem, off->save + 0x35CF))},
+        {"reflect", opt_json(safe_u8(mem, off->save + 0x35D0))},
+    };
+
+    const nlohmann::json summons = {
+        {"stitch", itemSet1 ? nlohmann::json((*itemSet1 & 0x01) != 0) : nlohmann::json(nullptr)},
+        {"chickenLittle", itemSet1 ? nlohmann::json((*itemSet1 & 0x08) != 0) : nlohmann::json(nullptr)},
+        {"genie", itemSet5 ? nlohmann::json((*itemSet5 & 0x10) != 0) : nlohmann::json(nullptr)},
+        {"peterPan", itemSet5 ? nlohmann::json((*itemSet5 & 0x20) != 0) : nlohmann::json(nullptr)},
+    };
+
+    nlohmann::json reportsMask = nullptr;
+    if (itemSet5 && itemSet6 && itemSet7) {
+        const uint16_t mask = static_cast<uint16_t>(
+            ((*itemSet5 >> 6) & 0x03) |
+            (static_cast<uint16_t>(*itemSet6) << 2) |
+            ((static_cast<uint16_t>(*itemSet7) & 0x07) << 10));
+        reportsMask = mask;
     }
 
     const nlohmann::json proofs = {
@@ -185,9 +234,14 @@ nlohmann::json kh2_spike_state(IMemory& mem, Kh2Build build, uint64_t seq, int64
         {"pauseMenu", opt_json(pauseMenu)},
         {"openMenu", opt_json(openMenu)},
         {"loading", std::move(loading)},
+        {"munny", opt_json(munny)},
+        {"tornPages", opt_json(tornPages)},
         {"sora", std::move(sora)},
         {"allies", std::move(allies)},
         {"forms", std::move(forms)},
+        {"magic", magic},
+        {"summons", summons},
+        {"reportsMask", std::move(reportsMask)},
         {"proofs", std::move(proofs)},
     };
 }

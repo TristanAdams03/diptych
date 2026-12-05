@@ -66,10 +66,28 @@ enum class Kh2Tab(val label: String) {
     Notes("NOTES"),
 }
 
+enum class Kh2ChestsSubTab(val label: String) {
+    Chests("CHESTS"),
+    Endgame("ENDGAME"),
+    Synth("SYNTH"),
+}
+
 private enum class ChestFilter(val label: String) {
     Unopened("UNOPENED"),
     All("ALL"),
     Opened("OPENED"),
+}
+
+private enum class EndgameFilter(val label: String) {
+    All("ALL"),
+    Pending("REMAINING"),
+    Defeated("DEFEATED"),
+}
+
+private enum class SynthFilter(val label: String) {
+    Owned("IN BAG"),
+    All("ALL"),
+    Rare("RARE"),
 }
 
 @Composable
@@ -77,6 +95,7 @@ fun Kh2Screen(
     view: Kh2MapView?,
     connection: ConnectionLabel,
     initialTab: Kh2Tab = Kh2Tab.Map,
+    initialChestsSubTab: Kh2ChestsSubTab = Kh2ChestsSubTab.Chests,
     notes: List<FieldNote> = emptyList(),
     onAddNote: (String, String?) -> Unit = { _, _ -> },
     onToggleNote: (Long) -> Unit = {},
@@ -96,6 +115,7 @@ fun Kh2Screen(
                 view = view,
                 connection = connection,
                 initialTab = initialTab,
+                initialChestsSubTab = initialChestsSubTab,
                 notes = notes,
                 onAddNote = onAddNote,
                 onToggleNote = onToggleNote,
@@ -111,6 +131,7 @@ private fun Kh2CompanionContent(
     view: Kh2MapView,
     connection: ConnectionLabel,
     initialTab: Kh2Tab,
+    initialChestsSubTab: Kh2ChestsSubTab,
     notes: List<FieldNote>,
     onAddNote: (String, String?) -> Unit,
     onToggleNote: (Long) -> Unit,
@@ -148,6 +169,7 @@ private fun Kh2CompanionContent(
                 KeepAliveTabSlot(activeTab == Kh2Tab.Chests) {
                     Kh2ChestsTab(
                         view = view,
+                        initialSubTab = initialChestsSubTab,
                         notes = notes,
                         onPinNote = onAddNote,
                     )
@@ -207,9 +229,11 @@ private fun Kh2Header(view: Kh2MapView, connection: ConnectionLabel) {
                 )
             }
             val chestStr = if (total > 0) " · Chests $opened/$total" else ""
+            val keybladeStr = view.weaponName?.let { " · $it" }.orEmpty()
+            val munnyStr = view.munny?.let { " · %,d M".format(it) }.orEmpty()
             Text(
-                "${view.roomName.ifEmpty { "Field" }}$chestStr",
-                color = Kh2Colors.Muted, fontFamily = Nunito, fontWeight = FontWeight.W700, fontSize = 12.sp,
+                "${view.roomName.ifEmpty { "Field" }}$chestStr$keybladeStr$munnyStr",
+                color = Kh2Colors.Muted, fontFamily = Nunito, fontWeight = FontWeight.W700, fontSize = 11.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
@@ -434,55 +458,160 @@ private fun Kh2FormsTab(view: Kh2MapView) {
     val forms = view.forms ?: Kh2FormsState()
     val proofs = view.proofs ?: Kh2ProofsState()
     val sora = view.sora
+    val mask = view.reportsMask ?: 0
+    val reportCount = Integer.bitCount(mask and 0x1FFF)
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Column(Modifier.weight(0.45f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(Modifier.fillMaxWidth().kh2Panel().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("PARTY", color = Kh2Colors.Rim, fontFamily = Fredoka, fontWeight = FontWeight.W700, fontSize = 13.sp)
+        Column(Modifier.weight(0.47f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.fillMaxWidth().kh2Panel().padding(horizontal = 9.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("PARTY", color = Kh2Colors.Rim, fontFamily = Fredoka, fontWeight = FontWeight.W700, fontSize = 12.sp)
+                    view.weaponName?.let {
+                        Text(it, color = Kh2Colors.Gold, fontFamily = Nunito, fontWeight = FontWeight.W800, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
                 PartyStatRow("Sora (Lv ${sora?.level ?: "-"})", sora?.hp, sora?.maxHp, sora?.mp, sora?.maxMp)
-                val allyNames = listOf("Ally 1", "Ally 2")
-                view.allies.forEachIndexed { idx, a ->
-                    PartyStatRow(allyNames.getOrElse(idx) { "Ally ${idx + 1}" }, a.hp, a.maxHp, a.mp, a.maxMp)
+                if (view.allyViews.isNotEmpty()) {
+                    view.allyViews.forEach { a ->
+                        PartyStatRow(a.name, a.hp, a.maxHp, a.mp, a.maxMp)
+                    }
+                } else {
+                    view.allies.forEachIndexed { idx, a ->
+                        PartyStatRow("Ally ${idx + 1}", a.hp, a.maxHp, a.mp, a.maxMp)
+                    }
                 }
             }
-            Column(Modifier.fillMaxWidth().weight(1f).kh2Panel().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.fillMaxWidth().kh2Panel().padding(horizontal = 9.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     "PROOFS (${proofs.count}/3)",
-                    color = Kh2Colors.Gold, fontFamily = Fredoka, fontWeight = FontWeight.W700, fontSize = 13.sp,
+                    color = Kh2Colors.Gold, fontFamily = Fredoka, fontWeight = FontWeight.W700, fontSize = 12.sp,
                 )
                 ProofRow("Proof of Connection", "Lingering Will", (proofs.connection ?: 0) > 0)
                 ProofRow("Proof of Nonexistence", "Data Org XIII", (proofs.nonexistence ?: 0) > 0)
                 ProofRow("Proof of Peace", "Mushroom XIII", (proofs.peace ?: 0) > 0)
             }
+            Column(Modifier.fillMaxWidth().weight(1f).kh2Panel().padding(horizontal = 9.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("REPORTS ($reportCount/13)", color = Kh2Colors.Rim, fontFamily = Fredoka, fontWeight = FontWeight.W700, fontSize = 11.sp)
+                    Text(
+                        "TORN PAGES ${view.tornPages ?: "-"}/5",
+                        color = Kh2Colors.Gold, fontFamily = Fredoka, fontWeight = FontWeight.W700, fontSize = 11.sp,
+                    )
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    for (i in 0 until 13) ReportPill(i + 1, ((mask ushr i) and 1) != 0, Modifier.weight(1f))
+                }
+            }
         }
-        Column(Modifier.weight(0.55f).fillMaxHeight().kh2Panel().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("DRIVE FORMS & GROWTH", color = Kh2Colors.Rim, fontFamily = Fredoka, fontWeight = FontWeight.W700, fontSize = 13.sp)
-            FormRow("Valor Form", "High Jump", forms.valor, Kh2Colors.Valor)
-            FormRow("Wisdom Form", "Quick Run", forms.wisdom, Kh2Colors.Wisdom)
-            FormRow("Limit Form", "Dodge Roll", forms.limit, Kh2Colors.Limit)
-            FormRow("Master Form", "Aerial Dodge", forms.master, Kh2Colors.Master)
-            FormRow("Final Form", "Glide", forms.final, Kh2Colors.Final)
+        Column(Modifier.weight(0.53f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.fillMaxWidth().weight(1f).kh2Panel().padding(horizontal = 9.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("DRIVE FORMS & GROWTH", color = Kh2Colors.Rim, fontFamily = Fredoka, fontWeight = FontWeight.W700, fontSize = 12.sp)
+                FormRow("Valor Form", "High Jump", forms.valor, Kh2Colors.Valor)
+                FormRow("Wisdom Form", "Quick Run", forms.wisdom, Kh2Colors.Wisdom)
+                FormRow("Limit Form", "Dodge Roll", forms.limit, Kh2Colors.Limit)
+                FormRow("Master Form", "Aerial Dodge", forms.master, Kh2Colors.Master)
+                FormRow("Final Form", "Glide", forms.final, Kh2Colors.Final)
+            }
+            Column(Modifier.fillMaxWidth().kh2Panel().padding(horizontal = 9.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                val m = view.magic ?: Kh2MagicState()
+                val s = view.summons ?: Kh2SummonsState()
+                Text("MAGIC & SUMMONS", color = Kh2Colors.Rim, fontFamily = Fredoka, fontWeight = FontWeight.W700, fontSize = 12.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    MagicChip(magicTierName(m.fire, "Fire", "Fira", "Firaga"), (m.fire ?: 0) > 0, Kh2Colors.Valor, Modifier.weight(1f))
+                    MagicChip(magicTierName(m.blizzard, "Blizzard", "Blizzara", "Blizzaga"), (m.blizzard ?: 0) > 0, Kh2Colors.Wisdom, Modifier.weight(1f))
+                    MagicChip(magicTierName(m.thunder, "Thunder", "Thundara", "Thundaga"), (m.thunder ?: 0) > 0, Kh2Colors.Master, Modifier.weight(1f))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    MagicChip(magicTierName(m.cure, "Cure", "Cura", "Curaga"), (m.cure ?: 0) > 0, Kh2Colors.Hp, Modifier.weight(1f))
+                    MagicChip(magicTierName(m.magnet, "Magnet", "Magnera", "Magnega"), (m.magnet ?: 0) > 0, Kh2Colors.Limit, Modifier.weight(1f))
+                    MagicChip(magicTierName(m.reflect, "Reflect", "Reflera", "Reflega"), (m.reflect ?: 0) > 0, Kh2Colors.Final, Modifier.weight(1f))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    SummonChip("Stitch", s.stitch == true, Modifier.weight(1f))
+                    SummonChip("C. Little", s.chickenLittle == true, Modifier.weight(1f))
+                    SummonChip("Genie", s.genie == true, Modifier.weight(1f))
+                    SummonChip("Peter Pan", s.peterPan == true, Modifier.weight(1f))
+                }
+            }
         }
+    }
+}
+
+private fun magicTierName(tier: Int?, t1: String, t2: String, t3: String): String = when (tier) {
+    1 -> t1
+    2 -> t2
+    3 -> t3
+    else -> t1
+}
+
+@Composable
+private fun ReportPill(num: Int, found: Boolean, modifier: Modifier = Modifier) {
+    Box(
+        modifier.clip(RoundedCornerShape(6.dp))
+            .background(if (found) Kh2Colors.Room else Kh2Colors.PanelAlt)
+            .border(1.dp, if (found) Kh2Colors.Gold else Kh2Colors.Dim.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+            .padding(vertical = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            "$num",
+            color = if (found) Kh2Colors.Gold else Kh2Colors.Dim,
+            fontFamily = Fredoka, fontWeight = FontWeight.W700, fontSize = 11.sp,
+        )
+    }
+}
+
+@Composable
+private fun MagicChip(label: String, unlocked: Boolean, accent: Color, modifier: Modifier = Modifier) {
+    Box(
+        modifier.clip(RoundedCornerShape(6.dp))
+            .background(if (unlocked) Kh2Colors.Room else Kh2Colors.PanelAlt)
+            .border(1.dp, if (unlocked) accent else Kh2Colors.Dim.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            color = if (unlocked) accent else Kh2Colors.Dim,
+            fontFamily = Nunito, fontWeight = FontWeight.W800, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun SummonChip(label: String, unlocked: Boolean, modifier: Modifier = Modifier) {
+    Box(
+        modifier.clip(RoundedCornerShape(6.dp))
+            .background(if (unlocked) Kh2Colors.Room else Kh2Colors.PanelAlt)
+            .border(1.dp, if (unlocked) Kh2Colors.Gold else Kh2Colors.Dim.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 5.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            color = if (unlocked) Kh2Colors.Text else Kh2Colors.Dim,
+            fontFamily = Nunito, fontWeight = FontWeight.W700, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
 @Composable
 private fun PartyStatRow(name: String, hp: Int?, maxHp: Int?, mp: Int?, maxMp: Int?) {
-    Column(Modifier.fillMaxWidth().background(Kh2Colors.PanelAlt, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 5.dp)) {
+    Column(Modifier.fillMaxWidth().background(Kh2Colors.PanelAlt, RoundedCornerShape(7.dp)).padding(horizontal = 7.dp, vertical = 3.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(name, color = Kh2Colors.Text, fontFamily = Nunito, fontWeight = FontWeight.W800, fontSize = 11.sp)
+            Text(name, color = Kh2Colors.Text, fontFamily = Nunito, fontWeight = FontWeight.W800, fontSize = 10.sp)
             Text(
                 "HP ${hp ?: "-"}/${maxHp ?: "-"} · MP ${mp ?: "-"}/${maxMp ?: "-"}",
-                color = Kh2Colors.Muted, fontFamily = Nunito, fontWeight = FontWeight.W700, fontSize = 10.sp,
+                color = Kh2Colors.Muted, fontFamily = Nunito, fontWeight = FontWeight.W700, fontSize = 9.sp,
             )
         }
         val hpFrac = if (hp != null && maxHp != null && maxHp > 0) (hp.toFloat() / maxHp).coerceIn(0f, 1f) else 0f
         val mpFrac = if (mp != null && maxMp != null && maxMp > 0) (mp.toFloat() / maxMp).coerceIn(0f, 1f) else 0f
-        Spacer(Modifier.height(3.dp))
-        Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Kh2Colors.Room)) {
+        Spacer(Modifier.height(2.dp))
+        Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Kh2Colors.Room)) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(hpFrac).background(if (hpFrac < 0.28f) Kh2Colors.HpLow else Kh2Colors.Hp))
         }
-        Spacer(Modifier.height(2.dp))
-        Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(3.dp)).background(Kh2Colors.Room)) {
+        Spacer(Modifier.height(1.dp))
+        Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Kh2Colors.Room)) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(mpFrac).background(Kh2Colors.Mp))
         }
     }
@@ -494,27 +623,28 @@ private fun FormRow(name: String, growth: String, form: Kh2FormState, accent: Co
     val lv = form.level ?: 1
     Row(
         Modifier.fillMaxWidth()
-            .background(if (unlocked) Kh2Colors.Room else Kh2Colors.PanelAlt, RoundedCornerShape(9.dp))
-            .border(1.dp, if (unlocked) accent.copy(alpha = 0.75f) else Kh2Colors.Dim.copy(alpha = 0.35f), RoundedCornerShape(9.dp))
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+            .background(if (unlocked) Kh2Colors.Room else Kh2Colors.PanelAlt, RoundedCornerShape(7.dp))
+            .border(1.dp, if (unlocked) accent.copy(alpha = 0.75f) else Kh2Colors.Dim.copy(alpha = 0.35f), RoundedCornerShape(7.dp))
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                name,
-                color = if (unlocked) accent else Kh2Colors.Dim,
-                fontFamily = Fredoka, fontWeight = FontWeight.W700, fontSize = 13.sp,
-            )
-            Text(
-                "Growth: $growth",
-                color = if (unlocked) Kh2Colors.Muted else Kh2Colors.Dim,
-                fontFamily = Nunito, fontWeight = FontWeight.W700, fontSize = 11.sp,
-            )
-        }
         Text(
-            if (unlocked) "LV $lv / 7" else "LOCKED",
-            color = if (unlocked) Kh2Colors.Text else Kh2Colors.Dim,
+            name,
+            color = if (unlocked) accent else Kh2Colors.Dim,
             fontFamily = Fredoka, fontWeight = FontWeight.W700, fontSize = 12.sp,
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            "· $growth",
+            Modifier.weight(1f),
+            color = if (unlocked) Kh2Colors.Muted else Kh2Colors.Dim,
+            fontFamily = Nunito, fontWeight = FontWeight.W700, fontSize = 10.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            if (unlocked) "LV $lv/7" else "LOCKED",
+            color = if (unlocked) Kh2Colors.Text else Kh2Colors.Dim,
+            fontFamily = Fredoka, fontWeight = FontWeight.W700, fontSize = 11.sp,
         )
     }
 }
@@ -523,18 +653,21 @@ private fun FormRow(name: String, growth: String, form: Kh2FormState, accent: Co
 private fun ProofRow(name: String, source: String, obtained: Boolean) {
     Row(
         Modifier.fillMaxWidth()
-            .background(Kh2Colors.PanelAlt, RoundedCornerShape(8.dp))
-            .border(1.dp, if (obtained) Kh2Colors.Hp else Kh2Colors.Dim.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .background(Kh2Colors.PanelAlt, RoundedCornerShape(7.dp))
+            .border(1.dp, if (obtained) Kh2Colors.Hp else Kh2Colors.Dim.copy(alpha = 0.3f), RoundedCornerShape(7.dp))
+            .padding(horizontal = 7.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column {
-            Text(name, color = if (obtained) Kh2Colors.Text else Kh2Colors.Muted, fontFamily = Nunito, fontWeight = FontWeight.W800, fontSize = 11.sp)
-            Text(source, color = Kh2Colors.Dim, fontFamily = Nunito, fontWeight = FontWeight.W700, fontSize = 10.sp)
-        }
         Text(
-            if (obtained) "OBTAINED ✓" else "—",
+            "$name · $source",
+            Modifier.weight(1f),
+            color = if (obtained) Kh2Colors.Text else Kh2Colors.Muted,
+            fontFamily = Nunito, fontWeight = FontWeight.W800, fontSize = 10.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            if (obtained) "✓" else "—",
             color = if (obtained) Kh2Colors.Hp else Kh2Colors.Dim,
             fontFamily = Fredoka, fontWeight = FontWeight.W700, fontSize = 11.sp,
         )
@@ -543,6 +676,49 @@ private fun ProofRow(name: String, source: String, obtained: Boolean) {
 
 @Composable
 private fun Kh2ChestsTab(
+    view: Kh2MapView,
+    initialSubTab: Kh2ChestsSubTab = Kh2ChestsSubTab.Chests,
+    notes: List<FieldNote>,
+    onPinNote: (String, String?) -> Unit,
+) {
+    var subTab by remember { mutableStateOf(initialSubTab) }
+    Column(Modifier.fillMaxSize().kh2Panel().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Kh2ChestsSubTab.entries.forEach { st ->
+                val on = subTab == st
+                Text(
+                    st.label,
+                    Modifier.clip(RoundedCornerShape(7.dp))
+                        .background(if (on) Kh2Colors.Gold else Kh2Colors.PanelAlt)
+                        .border(1.dp, if (on) Kh2Colors.Gold else Kh2Colors.RoomRim, RoundedCornerShape(7.dp))
+                        .clickable(role = Role.Tab) { subTab = st }
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    color = if (on) Kh2Colors.Ground else Kh2Colors.Muted,
+                    fontFamily = Fredoka, fontWeight = FontWeight.W700, fontSize = 11.sp,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            val summary = when (subTab) {
+                Kh2ChestsSubTab.Chests -> {
+                    val total = view.worldChestGroups.sumOf { it.total }
+                    val opened = view.worldChestGroups.sumOf { it.opened }
+                    "Total $opened/$total"
+                }
+                Kh2ChestsSubTab.Endgame -> "${view.endgameChecks.count { it.defeated == true }}/${view.endgameChecks.size} defeated"
+                Kh2ChestsSubTab.Synth -> "${view.synthMaterials.count { (it.count ?: 0) > 0 }}/${view.synthMaterials.size} types"
+            }
+            Text(summary, color = Kh2Colors.Muted, fontFamily = Nunito, fontWeight = FontWeight.W800, fontSize = 11.sp)
+        }
+        when (subTab) {
+            Kh2ChestsSubTab.Chests -> Kh2WorldChestsPane(view, notes, onPinNote)
+            Kh2ChestsSubTab.Endgame -> Kh2EndgamePane(view, notes, onPinNote)
+            Kh2ChestsSubTab.Synth -> Kh2SynthPane(view, notes, onPinNote)
+        }
+    }
+}
+
+@Composable
+private fun Kh2WorldChestsPane(
     view: Kh2MapView,
     notes: List<FieldNote>,
     onPinNote: (String, String?) -> Unit,
@@ -561,7 +737,7 @@ private fun Kh2ChestsTab(
         }
     }
 
-    Column(Modifier.fillMaxSize().kh2Panel().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             view.worldChestGroups.forEach { w ->
                 val active = w.worldId == selectedWorldId
@@ -605,6 +781,147 @@ private fun Kh2ChestsTab(
                     notes = notes,
                     onPinNote = onPinNote,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Kh2EndgamePane(
+    view: Kh2MapView,
+    notes: List<FieldNote>,
+    onPinNote: (String, String?) -> Unit,
+) {
+    var filter by remember { mutableStateOf(EndgameFilter.All) }
+    val filtered = remember(view.endgameChecks, filter) {
+        when (filter) {
+            EndgameFilter.All -> view.endgameChecks
+            EndgameFilter.Pending -> view.endgameChecks.filter { it.defeated != true }
+            EndgameFilter.Defeated -> view.endgameChecks.filter { it.defeated == true }
+        }
+    }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("SUPERBOSSES & ORG XIII", color = Kh2Colors.Text, fontFamily = Fredoka, fontWeight = FontWeight.W700, fontSize = 13.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                EndgameFilter.entries.forEach { f ->
+                    val on = filter == f
+                    Text(
+                        f.label,
+                        Modifier.clip(RoundedCornerShape(6.dp))
+                            .background(if (on) Kh2Colors.You else Kh2Colors.PanelAlt)
+                            .clickable(role = Role.Button) { filter = f }
+                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                        color = if (on) Color.White else Kh2Colors.Muted,
+                        fontFamily = Fredoka, fontWeight = FontWeight.W600, fontSize = 10.sp,
+                    )
+                }
+            }
+        }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            items(filtered, key = { it.id }) { b ->
+                val done = b.defeated == true
+                val pinned = notes.any { it.text.startsWith(b.name) }
+                Row(
+                    Modifier.fillMaxWidth()
+                        .background(if (done) Kh2Colors.PanelAlt else Kh2Colors.Room, RoundedCornerShape(8.dp))
+                        .border(1.dp, if (done) Kh2Colors.Hp else Kh2Colors.RoomRim, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 9.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            if (done) "${b.name} ✓" else b.name,
+                            color = if (done) Kh2Colors.Hp else Kh2Colors.Text,
+                            fontFamily = Nunito, fontWeight = FontWeight.W800, fontSize = 11.sp,
+                        )
+                        Text(b.category, color = Kh2Colors.Muted, fontFamily = Nunito, fontWeight = FontWeight.W700, fontSize = 10.sp)
+                    }
+                    if (!done) {
+                        Text(
+                            if (pinned) "PINNED ✓" else "+NOTE",
+                            Modifier.clip(RoundedCornerShape(5.dp))
+                                .background(Kh2Colors.Ground)
+                                .border(1.dp, if (pinned) Kh2Colors.Gold else Kh2Colors.RoomRim, RoundedCornerShape(5.dp))
+                                .let { m -> if (pinned) m else m.clickable(role = Role.Button) { onPinNote(b.name, "BOSS") } }
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                            color = if (pinned) Color.White else Kh2Colors.Gold,
+                            fontFamily = Fredoka, fontWeight = FontWeight.W600, fontSize = 9.sp,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Kh2SynthPane(
+    view: Kh2MapView,
+    notes: List<FieldNote>,
+    onPinNote: (String, String?) -> Unit,
+) {
+    var filter by remember { mutableStateOf(SynthFilter.Owned) }
+    val filtered = remember(view.synthMaterials, filter) {
+        when (filter) {
+            SynthFilter.Owned -> view.synthMaterials.filter { (it.count ?: 0) > 0 }
+            SynthFilter.All -> view.synthMaterials
+            SynthFilter.Rare -> view.synthMaterials.filter { it.family == "Rare" || it.name.endsWith("Crystal") }
+        }
+    }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("SYNTHESIS MATERIALS", color = Kh2Colors.Text, fontFamily = Fredoka, fontWeight = FontWeight.W700, fontSize = 13.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                SynthFilter.entries.forEach { f ->
+                    val on = filter == f
+                    Text(
+                        f.label,
+                        Modifier.clip(RoundedCornerShape(6.dp))
+                            .background(if (on) Kh2Colors.You else Kh2Colors.PanelAlt)
+                            .clickable(role = Role.Button) { filter = f }
+                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                        color = if (on) Color.White else Kh2Colors.Muted,
+                        fontFamily = Fredoka, fontWeight = FontWeight.W600, fontSize = 10.sp,
+                    )
+                }
+            }
+        }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            items(filtered, key = { it.id }) { m ->
+                val count = m.count ?: 0
+                val rare = m.family == "Rare"
+                val pinned = notes.any { it.text.startsWith("Farm ${m.name}") }
+                Row(
+                    Modifier.fillMaxWidth()
+                        .background(if (count > 0) Kh2Colors.Room else Kh2Colors.PanelAlt, RoundedCornerShape(8.dp))
+                        .border(1.dp, if (rare && count > 0) Kh2Colors.Gold else Kh2Colors.RoomRim.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 9.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        "${m.count ?: "-"}",
+                        Modifier.width(28.dp),
+                        color = if (count > 0) Kh2Colors.Gold else Kh2Colors.Dim,
+                        fontFamily = Fredoka, fontWeight = FontWeight.W700, fontSize = 12.sp, textAlign = TextAlign.End,
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(m.name, color = if (count > 0) Kh2Colors.Text else Kh2Colors.Dim, fontFamily = Nunito, fontWeight = FontWeight.W800, fontSize = 11.sp)
+                        Text(m.family, color = Kh2Colors.Muted, fontFamily = Nunito, fontWeight = FontWeight.W700, fontSize = 10.sp)
+                    }
+                    Text(
+                        if (pinned) "PINNED ✓" else "+NOTE",
+                        Modifier.clip(RoundedCornerShape(5.dp))
+                            .background(Kh2Colors.Ground)
+                            .border(1.dp, if (pinned) Kh2Colors.Gold else Kh2Colors.RoomRim, RoundedCornerShape(5.dp))
+                            .let { mod -> if (pinned) mod else mod.clickable(role = Role.Button) { onPinNote("Farm ${m.name}", "SYNTH") } }
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        color = if (pinned) Color.White else Kh2Colors.Gold,
+                        fontFamily = Fredoka, fontWeight = FontWeight.W600, fontSize = 9.sp,
+                    )
+                }
             }
         }
     }

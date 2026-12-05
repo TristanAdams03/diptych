@@ -35,6 +35,9 @@ void populate_kh2_memory(FakeMemory& m, const Kh2Offsets& o) {
     m.set(o.save + 1, 'H');
     m.set(o.save + 2, '2');
     m.set(o.save + 3, 'J');
+    m.set32(o.save + 0x2440, 12450);
+    m.set(o.save + 0x24F0, static_cast<uint8_t>(499 & 0xFF));
+    m.set(o.save + 0x24F1, static_cast<uint8_t>((499 >> 8) & 0xFF));
     m.set(o.save + 0x24FF, 55);
 
     m.set32(o.slot1 + 0x000, 90);
@@ -57,7 +60,23 @@ void populate_kh2_memory(FakeMemory& m, const Kh2Offsets& o) {
     m.set32(s3 + 0x180, 70);
     m.set32(s3 + 0x184, 90);
 
-    m.set(o.save + 0x36C0, 0x02 | 0x04 | 0x40);  // Valor + Wisdom + Master
+    m.set(o.save + 0x3534 + 4 * 4 + 0, 0);
+    m.set(o.save + 0x3534 + 4 * 4 + 1, 1);  // Donald
+    m.set(o.save + 0x3534 + 4 * 4 + 2, 2);  // Goofy
+    m.set(o.save + 0x3534 + 4 * 4 + 3, 18);
+
+    m.set(o.save + 0x3594, 3);  // Fire -> Firaga
+    m.set(o.save + 0x3595, 2);  // Blizzard -> Blizzara
+    m.set(o.save + 0x3596, 3);  // Thunder -> Thundaga
+    m.set(o.save + 0x3597, 3);  // Cure -> Curaga
+    m.set(o.save + 0x3598, 3);  // Torn Pages
+    m.set(o.save + 0x35CF, 2);  // Magnet -> Magnera
+    m.set(o.save + 0x35D0, 3);  // Reflect -> Reflega
+
+    m.set(o.save + 0x36C0, 0x01 | 0x02 | 0x04 | 0x40);  // Stitch + Valor + Wisdom + Master
+    m.set(o.save + 0x36C4, 0x10 | 0x40 | 0x80);         // Genie + Reports 1, 2
+    m.set(o.save + 0x36C5, 0x29);                       // Reports 3, 6, 8
+    m.set(o.save + 0x36C6, 0x00);
     m.set(o.save + 0x36CA, 0x08);                // Limit
     m.set(o.save + 0x32F6, 5);                   // Valor lvl
     m.set(o.save + 0x332E, 4);                   // Wisdom lvl
@@ -135,6 +154,8 @@ TEST_CASE("kh2_spike_state reads Steam 1.0.0.10 and EGS 1.0.0.10 fields") {
         CHECK(d["battleType"] == 2);
         CHECK(d["openMenu"] == 0xFF);
         CHECK(d["loading"] == (build == Kh2Build::Steam10010));
+        CHECK(d["munny"] == 12450);
+        CHECK(d["tornPages"] == 3);
 
         CHECK(d["sora"]["hp"] == 90);
         CHECK(d["sora"]["maxHp"] == 120);
@@ -144,16 +165,27 @@ TEST_CASE("kh2_spike_state reads Steam 1.0.0.10 and EGS 1.0.0.10 fields") {
         CHECK(d["sora"]["drive"] == 4);
         CHECK(d["sora"]["maxDrive"] == 7);
         CHECK(d["sora"]["level"] == 55);
+        CHECK(d["sora"]["weaponId"] == 499);
 
         REQUIRE(d["allies"].size() == 2);
         CHECK(d["allies"][0]["hp"] == 80);
+        CHECK(d["allies"][0]["charId"] == 1);
         CHECK(d["allies"][1]["hp"] == 110);
+        CHECK(d["allies"][1]["charId"] == 2);
 
         CHECK(d["forms"]["valor"] == json({{"unlocked", true}, {"level", 5}}));
         CHECK(d["forms"]["wisdom"] == json({{"unlocked", true}, {"level", 4}}));
         CHECK(d["forms"]["limit"] == json({{"unlocked", true}, {"level", 6}}));
         CHECK(d["forms"]["master"] == json({{"unlocked", true}, {"level", 7}}));
         CHECK(d["forms"]["final"] == json({{"unlocked", false}, {"level", 2}}));
+
+        CHECK(d["magic"] == json({
+            {"fire", 3}, {"blizzard", 2}, {"thunder", 3}, {"cure", 3}, {"magnet", 2}, {"reflect", 3}
+        }));
+        CHECK(d["summons"] == json({
+            {"stitch", true}, {"chickenLittle", false}, {"genie", true}, {"peterPan", false}
+        }));
+        CHECK(d["reportsMask"] == 167);
 
         CHECK(d["proofs"]["connection"] == 1);
         CHECK(d["proofs"]["nonexistence"] == 1);
@@ -171,12 +203,18 @@ TEST_CASE("kh2_spike_state guards unsupported builds and isolated faults") {
     CHECK(m.reads == 0);
     CHECK(unsup["worldId"].is_null());
     CHECK(unsup["sora"].is_null());
+    CHECK(unsup["munny"].is_null());
+    CHECK(unsup["magic"].is_null());
+    CHECK(unsup["summons"].is_null());
+    CHECK(unsup["reportsMask"].is_null());
 
     m.faults.insert(off->btlTyp);
     m.throws.insert(off->save + 0x36B3);
+    m.throws.insert(off->save + 0x36C5);
     const json partial = kh2_spike_state(m, Kh2Build::Steam10010, 2, 3, true);
     CHECK(partial["battleType"].is_null());
     CHECK(partial["proofs"]["nonexistence"].is_null());
     CHECK(partial["proofs"]["connection"] == 1);
+    CHECK(partial["reportsMask"].is_null());
     CHECK(partial["worldId"] == 0x04);
 }

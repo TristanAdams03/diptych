@@ -70,6 +70,8 @@ std::optional<bool> condition_met(IMemory& mem, const MemCondition& c);
 class SequenceScheduler {
 public:
     void attach(InjectState* s) { inject_ = s; }
+    void set_build(Build b) { build_ = b; }
+    Build build() const { return build_; }
     bool available() const { return inject_ != nullptr; }
     // kh1.pressInput: hold `pad` for durationMs. The caller answers the command itself.
     void start(int byteIndex, uint8_t mask, PadInject pad, int durationMs);
@@ -92,6 +94,7 @@ private:
     void end_(End why, int64_t nowMs);
 
     InjectState* inject_ = nullptr;
+    Build build_ = Build::Steam1002;
     bool active_ = false;
     Sequence seq_;
     std::optional<std::string> id_;  // set for a pressSequence (its result is deferred)

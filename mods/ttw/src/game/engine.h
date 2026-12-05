@@ -16,9 +16,35 @@ struct WorldRead {
     char parentWorldspace[96] = {};
     char cell[160] = {};       // display name, else EditorID
     float pos[3] = {};
+    float rotZ = 0.0f;
 };
 void read_world(void* ctx);  // WorldRead*; interiors leave worldspace empty
 void read_door_worldspace(void* ctx);  // WorldRead*; low confidence, own fault bit
+
+inline constexpr size_t kMaxMapMarkers = 96;
+
+struct MapMarkerEntry {
+    char name[96] = {};
+    uint16_t type = 0;
+    float x = 0.0f;
+    float y = 0.0f;
+    bool canTravel = false;
+};
+
+struct MapMarkersRead {
+    bool ok = false;
+    MapMarkerEntry markers[kMaxMapMarkers] = {};
+    uint32_t count = 0;
+};
+void read_map_markers(void* ctx);  // MapMarkersRead*
+
+struct RadioRead {
+    bool ok = false;
+    bool active = false;
+    char name[96] = {};
+    int32_t power = 0;
+};
+void read_radio(void* ctx);  // RadioRead*
 
 // Lightweight 5Hz snapshot read (avoids full inventory list copy and sort on the main thread).
 struct InvSummaryRead {
@@ -26,6 +52,11 @@ struct InvSummaryRead {
     int32_t caps = 0;
     bool capsSeen = false;
     char equippedWeapon[96] = {};
+    bool hasWeaponCond = false;
+    float weaponCond = 0.0f;
+    char weaponAmmo[96] = {};
+    int32_t weaponAmmoCount = -1;
+    int32_t weaponClip = -1;
 };
 void read_inv_summary(void* ctx);  // InvSummaryRead*
 
@@ -37,6 +68,8 @@ struct InvEntry {
     int32_t count = 0;
     bool equipped = false;
     float dt = 0.0f;
+    float condition = -1.0f;  // <0 when n/a
+    int8_t hotkey = 0;        // 1..8 or 0
 };
 
 struct InventoryRead {
@@ -86,6 +119,21 @@ struct CharacterRead {
     uint32_t perkCount = 0;
 };
 void read_character(void* ctx);  // CharacterRead*
+
+inline constexpr size_t kMaxReputations = 48;
+
+struct ReputationEntry {
+    char name[96] = {};
+    float famePct = 0.0f;
+    float infamyPct = 0.0f;
+};
+
+struct ReputationRead {
+    bool ok = false;
+    ReputationEntry entries[kMaxReputations] = {};
+    uint32_t count = 0;
+};
+void read_reputations(void* ctx);  // ReputationRead*
 
 inline constexpr size_t kMaxQuests = 64;
 inline constexpr size_t kMaxQuestObjectives = 128;

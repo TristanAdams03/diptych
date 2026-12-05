@@ -48,6 +48,14 @@ class Kh2ProtocolAndSessionTest {
         assertEquals(4660, state.doorId)
         assertEquals(55, state.sora?.level)
         assertEquals(4, state.sora?.drive)
+        assertEquals(499, state.sora?.weaponId)
+        assertEquals(12450, state.munny)
+        assertEquals(3, state.tornPages)
+        assertEquals(1, state.allies?.get(0)?.charId)
+        assertEquals(3, state.magic?.reflect)
+        assertEquals(true, state.summons?.stitch)
+        assertEquals(true, state.summons?.genie)
+        assertEquals(167, state.reportsMask)
         assertEquals(true, state.forms?.valor?.unlocked)
         assertEquals(false, state.forms?.final?.unlocked)
         assertEquals(2, state.proofs?.count)
@@ -71,16 +79,42 @@ class Kh2ProtocolAndSessionTest {
         // Garden of Assemblage Map chest is Save+0x23DF bit 1 (0x23DF - 0x23A0 = 0x3F = byte index 63, bit 1 = 0x02).
         val bytes = ByteArray(data.chestWatchLength)
         bytes[0x23DF - 0x23A0] = 0x02
-        val hex = bytes.joinToString("") { "%02x".format(it) }
+        val synthBytes = ByteArray(Kh2Data.SYNTH_WATCH_LENGTH)
+        synthBytes[0x363B - Kh2Data.SYNTH_WATCH_START] = 7 // Orichalcum+
+        synthBytes[0x36B0 - Kh2Data.SYNTH_WATCH_START] = 4 // Lost Illusion
+        val bossEarly = ByteArray(Kh2Data.BOSS_EARLY_WATCH_LENGTH)
+        bossEarly[0x1CEB - Kh2Data.BOSS_EARLY_WATCH_START] = 0x10 // Data Axel
+        val bossLate = ByteArray(Kh2Data.BOSS_LATE_WATCH_LENGTH)
+        bossLate[0x1EDA - Kh2Data.BOSS_LATE_WATCH_START] = 0x04 // Data Xemnas
+        val bossBonus = ByteArray(Kh2Data.BOSS_BONUS_WATCH_LENGTH)
+        bossBonus[0x3708 - Kh2Data.BOSS_BONUS_WATCH_START] = 0x08 // Sephiroth
+        bossBonus[0x370C - Kh2Data.BOSS_BONUS_WATCH_START] = 0x41 // Vexen + Lingering Will
+        fun ByteArray.toHex() = joinToString("") { "%02x".format(it) }
         val saveBase = Kh2Data.saveBaseForBuild("steam-1.0.0.10")!!
         val state = (parseKh2(fixtureText("state_spike.json")) as Kh2Msg.State).data.copy(
-            regions = listOf(RegionHex(saveBase + data.chestWatchStart, hex)),
+            regions = listOf(
+                RegionHex(saveBase + data.chestWatchStart, bytes.toHex()),
+                RegionHex(saveBase + Kh2Data.SYNTH_WATCH_START, synthBytes.toHex()),
+                RegionHex(saveBase + Kh2Data.BOSS_EARLY_WATCH_START, bossEarly.toHex()),
+                RegionHex(saveBase + Kh2Data.BOSS_LATE_WATCH_START, bossLate.toHex()),
+                RegionHex(saveBase + Kh2Data.BOSS_BONUS_WATCH_START, bossBonus.toHex()),
+            ),
         )
 
         val view = buildKh2MapView(data, state, saveBase)
         assertEquals("Hollow Bastion", view.worldName)
         assertEquals("Garden of Assemblage", view.roomName)
         assertEquals(26, view.primaryRoomId)
+        assertEquals("Fenrir", view.weaponName)
+        assertEquals(12450, view.munny)
+        assertEquals(listOf("Donald", "Goofy"), view.allyViews.map { it.name })
+        assertEquals(7, view.synthMaterials.first { it.id == "orichalcum_plus" }.count)
+        assertEquals(4, view.synthMaterials.first { it.id == "lost_illusion" }.count)
+        assertEquals(true, view.endgameChecks.first { it.id == "sephiroth" }.defeated)
+        assertEquals(true, view.endgameChecks.first { it.id == "lingering_will" }.defeated)
+        assertEquals(true, view.endgameChecks.first { it.id == "data_axel" }.defeated)
+        assertEquals(true, view.endgameChecks.first { it.id == "data_xemnas" }.defeated)
+        assertEquals(false, view.endgameChecks.first { it.id == "data_saix" }.defeated)
         val goaMap = view.currentWorldChests.first { it.name.contains("GoA Map") }
         assertEquals(true, goaMap.opened)
         val lostIllusion = view.currentWorldChests.first { it.name.contains("Lost Illusion") }
@@ -105,7 +139,16 @@ class Kh2ProtocolAndSessionTest {
         val welcome = (parseKh2(fixtureText("welcome_steam.json")) as Kh2Msg.Welcome).welcome
         events.tryEmit(welcome)
         assertEquals(1, watches.size)
-        assertEquals(listOf(Region(0x09A98B0L + 0x23A0, 64)), watches.single())
+        assertEquals(
+            listOf(
+                Region(0x09A98B0L + 0x23A0, 64),
+                Region(0x09A98B0L + Kh2Data.SYNTH_WATCH_START, Kh2Data.SYNTH_WATCH_LENGTH),
+                Region(0x09A98B0L + Kh2Data.BOSS_EARLY_WATCH_START, Kh2Data.BOSS_EARLY_WATCH_LENGTH),
+                Region(0x09A98B0L + Kh2Data.BOSS_LATE_WATCH_START, Kh2Data.BOSS_LATE_WATCH_LENGTH),
+                Region(0x09A98B0L + Kh2Data.BOSS_BONUS_WATCH_START, Kh2Data.BOSS_BONUS_WATCH_LENGTH),
+            ),
+            watches.single(),
+        )
 
         val st = (parseKh2(fixtureText("state_spike.json")) as Kh2Msg.State).data
         uiFlow.value = Kh2Ui(connected = true, welcome = welcome, state = st)

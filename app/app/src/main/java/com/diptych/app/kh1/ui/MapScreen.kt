@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import com.diptych.app.kh1.ACT_ITEM_EMPTY
 import com.diptych.app.kh1.ACT_ITEM_IN_MENU_ONLY
 import com.diptych.app.kh1.ACT_NOT_ON_SHORTCUT
+import com.diptych.app.kh1.CollectiblesSummary
 import com.diptych.app.kh1.LearnedSpell
 import com.diptych.app.kh1.MapView
 import com.diptych.app.kh1.PartyMember
@@ -82,6 +83,7 @@ fun MapScreen(
     connection: ConnectionLabel,
     onReport: () -> Unit,
     initialTab: Kh1Tab = Kh1Tab.Map,
+    initialJournalPane: JournalRightPane = JournalRightPane.Worlds,
     pendingSpellBit: Int? = null,
     pendingItemId: Int? = null,
     actionNote: String? = null,
@@ -105,6 +107,7 @@ fun MapScreen(
                 view = view,
                 onReport = onReport,
                 initialTab = initialTab,
+                initialJournalPane = initialJournalPane,
                 pendingSpellBit = pendingSpellBit,
                 pendingItemId = pendingItemId,
                 actionNote = actionNote,
@@ -135,6 +138,7 @@ private fun MapLayout(
     view: MapView,
     onReport: () -> Unit,
     initialTab: Kh1Tab,
+    initialJournalPane: JournalRightPane,
     pendingSpellBit: Int?,
     pendingItemId: Int?,
     actionNote: String?,
@@ -228,6 +232,7 @@ private fun MapLayout(
                     KeepAliveTabSlot(activeTab == Kh1Tab.Journal) {
                         JournalTabContent(
                             view = view,
+                            initialRightPane = initialJournalPane,
                             showSpoilers = showSpoilers,
                             inspectedRoomId = inspectedRoomId,
                             onSelectRoom = { inspectedRoomId = it },
@@ -893,10 +898,33 @@ private fun PartyTabContent(view: MapView, onReport: () -> Unit) {
         }?.joinToString(" · ") ?: "--"
     }
     val itemBelts = if (view.sora.known) "${view.sora.itemSlots.count { it != null }} / ${view.sora.itemSlots.size.coerceAtLeast(view.sora.items.size)}" else "--"
+    val accSummary = if (!view.sora.known) "--"
+    else if (view.sora.accessories.isEmpty()) "None"
+    else view.sora.accessories.joinToString(" · ")
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(Modifier.weight(1f).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             PartyPanel(view.party, Modifier.weight(1f).fillMaxWidth())
-            if (view.party.isNotEmpty()) {
+            if (view.sharedAbilities.isNotEmpty()) {
+                Row(
+                    Modifier.fillMaxWidth().kh1Panel().padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("SHARED", color = Kh1Colors.Muted, fontFamily = Fredoka, fontWeight = FontWeight.W600, fontSize = 10.sp)
+                    for (ab in view.sharedAbilities) {
+                        val lvl = if (ab.count > 1) " Lv${ab.count}" else ""
+                        Text(
+                            "${ab.name}$lvl",
+                            Modifier.background(if (ab.equipped) Kh1Colors.You else Kh1Colors.Room, RoundedCornerShape(6.dp))
+                                .border(1.dp, if (ab.equipped) Kh1Colors.Gold else Kh1Colors.KeyRim, RoundedCornerShape(6.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                            color = if (ab.equipped) Kh1Colors.Gold else Kh1Colors.Muted,
+                            fontFamily = Nunito, fontWeight = FontWeight.W800, fontSize = 10.sp,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            } else if (view.party.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth().kh1Panel().padding(horizontal = 10.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     for (m in view.party) {
                         Text(
@@ -910,7 +938,7 @@ private fun PartyTabContent(view: MapView, onReport: () -> Unit) {
         }
         Column(
             Modifier.weight(1f).fillMaxSize().kh1Panel().padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
                 "SORA · STATS, GEAR & SHORTCUTS",
@@ -920,6 +948,7 @@ private fun PartyTabContent(view: MapView, onReport: () -> Unit) {
             val sora = view.sora
             StatRow("Level", sora.level?.toString() ?: "--", Kh1Colors.Gold)
             StatRow("Keyblade", sora.weapon ?: "--", Kh1Colors.Text)
+            StatRow("Accessories", accSummary, Kh1Colors.Text)
             StatRow("Str / Def", if (sora.known) "${sora.strength ?: "--"} / ${sora.defense ?: "--"}" else "--", Kh1Colors.Text)
             StatRow("AP / Spells", if (sora.known) "${sora.ap ?: "--"} AP · ${sora.spells.size}/7" else "--", Kh1Colors.Mp)
             StatRow("Shortcuts", shortcutSummary, Kh1Colors.ActionSub)
@@ -948,9 +977,12 @@ private fun StatRow(label: String, value: String, valueColor: Color) {
 
 private enum class RoomChestFilter(val label: String) { All("ALL"), Trinities("TRINITIES"), Unopened("OPEN") }
 
+enum class JournalRightPane { Worlds, Collectibles, Notes }
+
 @Composable
 private fun JournalTabContent(
     view: MapView,
+    initialRightPane: JournalRightPane = JournalRightPane.Worlds,
     showSpoilers: Boolean,
     inspectedRoomId: Int?,
     onSelectRoom: (Int?) -> Unit,
@@ -962,7 +994,7 @@ private fun JournalTabContent(
     worldGuide: ((Int) -> WorldDef?)?,
 ) {
     var chestFilter by remember { mutableStateOf(RoomChestFilter.All) }
-    var showNotesPane by remember { mutableStateOf(false) }
+    var rightPane by remember { mutableStateOf(initialRightPane) }
     var browsingWorldId by remember { mutableStateOf<Int?>(null) }
     var noteDraft by remember { mutableStateOf("") }
     val totalAllChests = remember(view.worlds) { view.worlds.sumOf { it.chestsTotal } }
@@ -1069,26 +1101,33 @@ private fun JournalTabContent(
         }
 
         Column(Modifier.weight(1.35f).fillMaxSize().kh1Panel().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            val col = view.collectibles
+            val pupLabel = col.puppiesFound?.let { "PUPPIES $it/${col.puppiesTotal}" } ?: "COLLECTIBLES"
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 val worldsLabel = "WORLDS · $totalAllChests ($totalTrinities ★)"
                 val notesLabel = "NOTES (${notes.size})"
-                for ((isNotes, lbl) in listOf(false to worldsLabel, true to notesLabel)) {
-                    val active = showNotesPane == isNotes
+                for ((pane, lbl) in listOf(
+                    JournalRightPane.Worlds to worldsLabel,
+                    JournalRightPane.Collectibles to pupLabel,
+                    JournalRightPane.Notes to notesLabel,
+                )) {
+                    val active = rightPane == pane
                     val shape = RoundedCornerShape(7.dp)
                     Box(
                         Modifier.background(if (active) Kh1Colors.You else Kh1Colors.Room, shape)
                             .border(1.dp, if (active) Color.White else Kh1Colors.KeyRim, shape)
                             .clickable(role = Role.Tab) {
-                                showNotesPane = isNotes
-                                if (isNotes) browsingWorldId = null
+                                rightPane = pane
+                                if (pane != JournalRightPane.Worlds) browsingWorldId = null
                             }
-                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
                     ) {
-                        Text(lbl, color = if (active) Color.White else Kh1Colors.Muted, fontFamily = Fredoka, fontWeight = FontWeight.W600, fontSize = 11.sp)
+                        Text(lbl, color = if (active) Color.White else Kh1Colors.Muted, fontFamily = Fredoka, fontWeight = FontWeight.W600, fontSize = 10.sp, maxLines = 1)
                     }
                 }
             }
-            if (!showNotesPane) {
+            when (rightPane) {
+                JournalRightPane.Worlds -> {
                 val browsedSummary = browsingWorldId?.let { bid -> view.worlds.firstOrNull { it.id == bid } }
                 if (browsedSummary != null) {
                     WorldChecklistPane(
@@ -1141,8 +1180,12 @@ private fun JournalTabContent(
                         }
                     }
                 }
-            } else {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                }
+                JournalRightPane.Collectibles -> {
+                    CollectiblesPane(col)
+                }
+                JournalRightPane.Notes -> {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         Modifier.weight(1f).height(30.dp).background(Kh1Colors.Ground, RoundedCornerShape(8.dp))
                             .border(1.dp, Kh1Colors.KeyRim, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp),
@@ -1219,6 +1262,65 @@ private fun JournalTabContent(
                             }
                         }
                     }
+                }
+            }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.CollectiblesPane(col: CollectiblesSummary) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f).background(Kh1Colors.Room, RoundedCornerShape(9.dp)).border(1.dp, Kh1Colors.KeyRim, RoundedCornerShape(9.dp)).padding(horizontal = 9.dp, vertical = 6.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("DALMATIANS", color = Kh1Colors.Muted, fontFamily = Fredoka, fontWeight = FontWeight.W600, fontSize = 10.sp)
+                Text("${col.puppiesFound ?: "--"} / ${col.puppiesTotal}", color = Kh1Colors.Gold, fontFamily = Fredoka, fontWeight = FontWeight.W700, fontSize = 12.sp)
+            }
+            Spacer(Modifier.height(4.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                val trios = if (col.puppyTriosFound.isNotEmpty()) col.puppyTriosFound else List(33) { false }
+                for (found in trios) {
+                    Box(Modifier.weight(1f).height(6.dp).background(if (found) Kh1Colors.Gold else Kh1Colors.Ground, RoundedCornerShape(2.dp)))
+                }
+            }
+        }
+        Column(Modifier.width(120.dp).background(Kh1Colors.Room, RoundedCornerShape(9.dp)).border(1.dp, Kh1Colors.KeyRim, RoundedCornerShape(9.dp)).padding(horizontal = 9.dp, vertical = 6.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("PAGES", color = Kh1Colors.Muted, fontFamily = Fredoka, fontWeight = FontWeight.W600, fontSize = 10.sp)
+                Text("${col.tornPages ?: "--"} / ${col.tornPagesTotal}", color = Kh1Colors.Gold, fontFamily = Fredoka, fontWeight = FontWeight.W700, fontSize = 12.sp)
+            }
+            Spacer(Modifier.height(4.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                val n = col.tornPages ?: 0
+                for (i in 1..col.tornPagesTotal) {
+                    Box(Modifier.weight(1f).height(6.dp).background(if (i <= n) Kh1Colors.Gold else Kh1Colors.Ground, RoundedCornerShape(2.dp)))
+                }
+            }
+        }
+    }
+    Text("SYNTHESIS MATERIALS (${col.synthMaterials.count { it.count > 0 }}/${col.synthMaterials.size})", color = Kh1Colors.Muted, fontFamily = Fredoka, fontWeight = FontWeight.W600, fontSize = 10.sp)
+    if (col.synthMaterials.isEmpty()) {
+        EmptyNote("Synthesis inventory unavailable.")
+    } else {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            items(col.synthMaterials.chunked(2)) { pair ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (m in pair) {
+                        val has = m.count > 0
+                        Row(
+                            Modifier.weight(1f).background(Kh1Colors.Room, RoundedCornerShape(7.dp))
+                                .border(1.dp, if (has) Kh1Colors.KeyRim else Kh1Colors.RoomRim, RoundedCornerShape(7.dp))
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(m.name, Modifier.weight(1f), color = if (has) Kh1Colors.Text else Kh1Colors.Dim, fontFamily = Nunito, fontWeight = FontWeight.W700, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.width(4.dp))
+                            Text("×${m.count}", color = if (has) Kh1Colors.Gold else Kh1Colors.Dim, fontFamily = Fredoka, fontWeight = FontWeight.W600, fontSize = 11.sp)
+                        }
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
         }

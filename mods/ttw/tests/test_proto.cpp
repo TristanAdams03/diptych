@@ -125,10 +125,18 @@ TEST_CASE("state_json matches fixture") {
     s.hardcore = false;
     s.dt = 14.0f; s.dr = 0.0f; s.karma = 150; s.xp = 12450; s.caps = 482;
     s.equippedWeapon = "Lincoln's Repeater";
+    s.equippedWeaponCondition = 92.5f;
+    s.equippedWeaponAmmo = ".44 Magnum Round";
+    s.equippedWeaponAmmoCount = 24;
+    s.equippedWeaponClip = 15;
     s.activeQuest = "The Power of the Atom";
     s.gameTime = "14:30 \xC2\xB7 08.17.2277";
     s.limbs = LimbState{100, 92, 100, 100, 88, 100};
     s.inDC = 1; s.inNV = 0; s.worldspace = "Wasteland"; s.cell = "Megaton"; s.interior = false;
+    s.pos = std::array<float, 3>{-4113.5f, 5291.0f, 1024.25f};
+    s.rotZ = 0.75f;
+    s.radioStation = "Galaxy News Radio";
+    s.radioPower = 95;
     s.colors = std::array<std::array<int, 3>, 5>{{{255,182,66},{255,67,42},{33,231,121},{255,182,66},{255,182,66}}};
     CHECK(json::parse(state_json(s)) == fixture("state_spike.json"));
 }

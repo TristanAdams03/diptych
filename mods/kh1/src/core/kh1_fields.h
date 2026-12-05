@@ -12,6 +12,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include "core/version_gate.h"
+
 namespace diptych::core {
 
 // Offsets from the module base of KINGDOM HEARTS FINAL MIX.exe, Steam 1.0.0.2 (PROTOCOL.md table).
@@ -26,6 +28,22 @@ inline constexpr uintptr_t kGummiOffset = 0x5075A8;      // u32, non-zero = Gumm
 inline constexpr uintptr_t kInputOffset = 0x23407B4;     // 4 input bytes (held buttons; byte 1 = PS2 pad bits)
 // Read only (state's inputBytes). PC session 2026-11-04: this block is a derived copy; ORing bits into it
 // (byte 1, +0x0D, +0x11) never made the game act, so pressInput injects through XInput instead.
+
+struct Kh1Offsets {
+    uintptr_t world = 0;
+    uintptr_t room = 0;
+    uintptr_t worldAlt = 0;
+    uintptr_t soraHp = 0;
+    uintptr_t soraHpMax = 0;
+    uintptr_t menu = 0;
+    uintptr_t cutscene = 0;
+    uintptr_t gummi = 0;
+    uintptr_t input = 0;
+    bool gummiIsU8 = false;
+};
+
+// Base-relative offset table for supported builds (`Steam1002` and `Egs10010`), or nullopt.
+std::optional<Kh1Offsets> kh1_offsets(Build build);
 
 // Reads and writes at moduleBase + off. Every call returns nullopt/false (and may throw, in tests)
 // when the range is outside the image or the access faults.
@@ -42,12 +60,13 @@ struct IMemory {
 // memory is not touched. Otherwise each field is read on its own: a read that fails or throws
 // makes only that field null.
 nlohmann::json kh1_spike_state(IMemory& mem, int64_t seq, int64_t ms, bool supported);
+nlohmann::json kh1_spike_state(IMemory& mem, Build build, int64_t seq, int64_t ms, bool supported);
 
 // {"type":"state","topic":"kh1.spike","data":data}
 std::string spike_state_frame(const nlohmann::json& data);
 
 // True only when the menu, cutscene and Gummi reads all succeed and are all zero. Never throws.
-bool safe_now(IMemory& mem);
+bool safe_now(IMemory& mem, Build build = Build::Steam1002);
 
 // Lowercase hex of the bytes, two digits each.
 std::string to_hex(const std::vector<uint8_t>& b);
@@ -84,7 +103,7 @@ private:
 class RawWatch {
 public:
     static constexpr int kMaxLinesPerField = 200;
-    std::vector<std::string> poll(IMemory& mem);
+    std::vector<std::string> poll(IMemory& mem, Build build = Build::Steam1002);
 
 private:
     std::optional<std::optional<uint32_t>> cutscene_;

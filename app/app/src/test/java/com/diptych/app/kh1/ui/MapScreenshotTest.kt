@@ -87,6 +87,34 @@ class MapScreenshotTest {
         }
     }
 
+    @Test fun collectiblesTab() {
+        val partyCfg = TestData.data.party
+        val pups = ByteArray(partyCfg.puppies!!.length).also {
+            it[0] = 0xFF.toByte(); it[1] = 0xE7.toByte(); it[2] = 0x03
+        }
+        val pages = byteArrayOf(3)
+        val invOffset = partyCfg.inventory!!.offset
+        val baseRegions = party().map { r ->
+            val len = (r.hex?.length ?: 0) / 2
+            if (r.offset <= invOffset && invOffset < r.offset + len) {
+                val arr = r.hex!!.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+                for ((idx, m) in partyCfg.synth!!.materials.take(3).withIndex()) {
+                    val pos = (invOffset + (m.id - 1) - r.offset).toInt()
+                    if (pos in arr.indices) arr[pos] = (5 - idx).toByte()
+                }
+                r.copy(hex = hex(arr))
+            } else r
+        }
+        val extra = listOf(
+            RegionHex(partyCfg.puppies!!.offset, hex(pups)),
+            RegionHex(partyCfg.tornPages!!.offset, hex(pages)),
+        )
+        val view = buildMapView(TestData.data, safe(3, 2, baseRegions + extra))
+        paparazzi.snapshot {
+            MapScreen(view, ConnectionLabel.Connected, onReport = {}, initialTab = Kh1Tab.Journal, initialJournalPane = JournalRightPane.Collectibles)
+        }
+    }
+
     @Test fun partyTab() {
         val view = buildMapView(TestData.data, safe(3, 2, party()))
         paparazzi.snapshot {

@@ -278,12 +278,79 @@ def build_party():
             "apAt": 5,
             "strengthAt": 6,
             "defenseAt": 7,
+            "accessoryCountAt": 24,
+            "accessoriesAt": 25,
+            "accessoriesMax": 8,
             "itemCountAt": 33,
             "itemsAt": 34,
             "itemsMax": 8,
             "weaponAt": 50,
             "magicUnlockAt": 112,
             "confidence": "source",
+        },
+        "sharedAbilities": {
+            "offset": 0x2DE98F9,
+            "length": 9,
+            "names": {
+                "1": "High Jump",
+                "2": "Mermaid Kick",
+                "3": "Glide",
+                "4": "Superglide",
+            },
+            "confidence": "source",
+        },
+        "puppies": {
+            "offset": 0x2DEAA63,
+            "length": 13,
+            "total": 99,
+            "confidence": "source",
+        },
+        "tornPages": {
+            "offset": 0x2DEA760,
+            "length": 1,
+            "total": 5,
+            "confidence": "source",
+        },
+        "synth": {
+            "offset": 0x2DE9893,
+            "length": 111,
+            "confidence": "source",
+            "materials": [
+                {"id": 9, "name": "Fury Stone"},
+                {"id": 10, "name": "Power Stone"},
+                {"id": 11, "name": "Energy Stone"},
+                {"id": 12, "name": "Blazing Stone"},
+                {"id": 13, "name": "Frost Stone"},
+                {"id": 14, "name": "Lightning Stone"},
+                {"id": 15, "name": "Dazzling Stone"},
+                {"id": 16, "name": "Stormy Stone"},
+                {"id": 155, "name": "Serenity Power"},
+                {"id": 156, "name": "Dark Matter"},
+                {"id": 157, "name": "Mythril Stone"},
+                {"id": 233, "name": "Lucid Shard"},
+                {"id": 234, "name": "Lucid Gem"},
+                {"id": 235, "name": "Lucid Crystal"},
+                {"id": 236, "name": "Spirit Shard"},
+                {"id": 237, "name": "Spirit Gem"},
+                {"id": 238, "name": "Power Shard"},
+                {"id": 239, "name": "Power Gem"},
+                {"id": 240, "name": "Power Crystal"},
+                {"id": 241, "name": "Blaze Shard"},
+                {"id": 242, "name": "Blaze Gem"},
+                {"id": 243, "name": "Frost Shard"},
+                {"id": 244, "name": "Frost Gem"},
+                {"id": 245, "name": "Thunder Shard"},
+                {"id": 246, "name": "Thunder Gem"},
+                {"id": 247, "name": "Shiny Crystal"},
+                {"id": 248, "name": "Bright Shard"},
+                {"id": 249, "name": "Bright Gem"},
+                {"id": 250, "name": "Bright Crystal"},
+                {"id": 251, "name": "Mystery Goo"},
+                {"id": 252, "name": "Gale"},
+                {"id": 253, "name": "Mythril Shard"},
+                {"id": 254, "name": "Mythril"},
+                {"id": 255, "name": "Orichalcum"},
+            ],
         },
         "magic": {
             "levelsOffset": 0x2DE97F2,
@@ -338,6 +405,26 @@ def build_party():
                 "101": "Diamond Dust",
                 "102": "One-Winged Angel",
             },
+            "accessories": {
+                "17": "Protect Chain", "18": "Protera Chain", "19": "Protega Chain",
+                "20": "Fire Ring", "21": "Fira Ring", "22": "Firaga Ring",
+                "23": "Blizzard Ring", "24": "Blizzara Ring", "25": "Blizzaga Ring",
+                "26": "Thunder Ring", "27": "Thundara Ring", "28": "Thundaga Ring",
+                "29": "Ability Stud", "30": "Guard Earring", "31": "Master Earring",
+                "32": "Chaos Ring", "33": "Dark Ring", "34": "Element Ring",
+                "35": "Three Stars", "36": "Power Chain", "37": "Golem Chain",
+                "38": "Titan Chain", "39": "Energy Bangle", "40": "Angel Bangle",
+                "41": "Gaia Bangle", "42": "Magic Armlet", "43": "Rune Armlet",
+                "44": "Atlas Armlet", "45": "Heartguard", "46": "Ribbon",
+                "47": "Crystal Crown", "48": "Brave Warrior", "49": "Ifrit's Horn",
+                "50": "Inferno Band", "51": "White Fang", "52": "Ray of Light",
+                "53": "Holy Circlet", "54": "Raven's Claw", "55": "Omega Arts",
+                "56": "EXP Earring", "58": "EXP Ring", "59": "EXP Bracelet",
+                "60": "EXP Necklace", "61": "Firagun Band", "62": "Blizzagun Band",
+                "63": "Thundagun Band", "64": "Ifrit Belt", "65": "Shiva Belt",
+                "66": "Ramuh Belt", "67": "Moogle Badge", "68": "Cosmic Arts",
+                "69": "Royal Crown", "70": "Prime Cap", "71": "Obsidian Ring",
+            },
         },
         # M3 (actions). Read by planShortcutCast in the app; the mod knows no meaning for these offsets.
         "shortcuts": {"offset": 0x2DE9BA4, "length": 3, "empty": 0xFF, "confidence": "live"},
@@ -380,6 +467,20 @@ def party_regions(party):
     sora = party.get("soraStats")
     if sora:
         regions.append({"offset": sora["offset"], "length": sora["length"]})
+    # Covers synth tail (0x2DE9893..0x2DE98F7) and sharedAbilities (0x2DE98F9..0x2DE9901) in one span.
+    synth = party.get("synth")
+    shared = party.get("sharedAbilities")
+    if synth and shared:
+        start = min(synth["offset"], shared["offset"])
+        end = max(synth["offset"] + synth["length"], shared["offset"] + shared["length"])
+        regions.append({"offset": start, "length": end - start})
+    elif synth:
+        regions.append({"offset": synth["offset"], "length": synth["length"]})
+    elif shared:
+        regions.append({"offset": shared["offset"], "length": shared["length"]})
+    for key in ("tornPages", "puppies"):
+        if key in party:
+            regions.append({"offset": party[key]["offset"], "length": party[key]["length"]})
     slots = party["slots"]
     inv = party.get("inventory")
     if inv:

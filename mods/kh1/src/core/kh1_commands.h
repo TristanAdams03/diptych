@@ -34,6 +34,7 @@ inline constexpr size_t kLogLines = 200;
 // empty for every other command and every failure; a null `watch` makes kh1.watch "internal error".
 std::string run_kh1_command(IMemory& mem, bool supported, const std::string& id, const std::string& name,
                             const nlohmann::json& args, SequenceScheduler& press, const LogRing* log = nullptr,
-                            IMemory* gate = nullptr, std::optional<WatchSet>* watch = nullptr);
+                            IMemory* gate = nullptr, std::optional<WatchSet>* watch = nullptr,
+                            Build build = Build::Steam1002);
 
 }  // namespace diptych::core

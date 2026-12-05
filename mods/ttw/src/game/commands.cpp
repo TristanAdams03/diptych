@@ -45,9 +45,93 @@ bool entry_worn(ExtraContainerChanges::EntryData* e) {
 SInt32 entry_count(ExtraContainerChanges::EntryData* e, TESContainer* base) {
     return e->countDelta + (base ? base->GetCountForForm(e->type) : 0);
 }
+
+bool list_worn(ExtraDataList* xl) {
+    return xl && (xl->HasType(kExtraData_Worn) || xl->HasType(kExtraData_WornLeft));
+}
+
+float entry_health_pct(ExtraContainerChanges::EntryData* e, UInt32 maxHealth, bool preferWorn) {
+    if (maxHealth == 0) return -1.0f;
+    float fallback = -1.0f;
+    if (e && e->extendData) {
+        uint32_t m = 0;
+        for (auto x = e->extendData->Begin(); !x.End() && m < 4096; ++x, ++m) {
+            ExtraDataList* xl = x.Get();
+            if (!xl || !xl->HasType(kExtraData_Health)) continue;
+            auto* xh = static_cast<ExtraHealth*>(xl->GetByType(kExtraData_Health));
+            if (!xh || !std::isfinite(xh->health)) continue;
+            const float pct = std::clamp((xh->health / static_cast<float>(maxHealth)) * 100.0f, 0.0f, 100.0f);
+            if (!preferWorn || list_worn(xl)) return pct;
+            if (fallback < 0.0f) fallback = pct;
+        }
+    }
+    return fallback >= 0.0f ? fallback : 100.0f;
+}
+
+int8_t entry_hotkey(ExtraContainerChanges::EntryData* e) {
+    if (!e || !e->extendData) return 0;
+    uint32_t m = 0;
+    for (auto x = e->extendData->Begin(); !x.End() && m < 4096; ++x, ++m) {
+        ExtraDataList* xl = x.Get();
+        if (!xl || !xl->HasType(kExtraData_Hotkey)) continue;
+        auto* hk = static_cast<ExtraHotkey*>(xl->GetByType(kExtraData_Hotkey));
+        if (hk && hk->index < 8) return static_cast<int8_t>(hk->index + 1);
+    }
+    return 0;
+}
+
+int32_t count_ammo_in_list(ExtraContainerChanges::EntryDataList* list, TESContainer* base, TESForm* ammoForm) {
+    if (!list || !ammoForm) return -1;
+    uint32_t ids[64] = {};
+    uint32_t idCount = 0;
+    if (ammoForm->typeID == kFormType_TESAmmo) {
+        ids[idCount++] = ammoForm->refID;
+    } else if (ammoForm->typeID == kFormType_BGSListForm) {
+        auto* fl = static_cast<BGSListForm*>(ammoForm);
+        uint32_t ln = 0;
+        for (auto it = fl->list.Begin(); !it.End() && ln < 64; ++it, ++ln) {
+            TESForm* f = it.Get();
+            if (f && idCount < 64) ids[idCount++] = f->refID;
+        }
+    }
+    if (idCount == 0) return -1;
+    int32_t sum = 0;
+    uint32_t n = 0;
+    for (auto it = list->Begin(); !it.End() && n < 4096; ++it, ++n) {
+        ExtraContainerChanges::EntryData* e = it.Get();
+        if (!e || !e->type || e->type->typeID != kFormType_TESAmmo) continue;
+        for (uint32_t i = 0; i < idCount; ++i) {
+            if (e->type->refID == ids[i]) {
+                const SInt32 c = entry_count(e, base);
+                if (c > 0) sum += c;
+                break;
+            }
+        }
+    }
+    return sum;
+}
+
+int rep_axis_level(float ratio) {
+    if (ratio >= 1.0f) return 3;
+    if (ratio >= 0.5f) return 2;
+    if (ratio >= 0.15f) return 1;
+    return 0;
+}
+
+const char* rep_standing(float famePct, float infamyPct) {
+    static constexpr const char* kTitles[16] = {
+        "Neutral", "Accepted", "Liked", "Idolized",
+        "Shunned", "Mixed", "Smiling Troublemaker", "Good Natured Rascal",
+        "Hated", "Sneering Punk", "Unpredictable", "Dark Hero",
+        "Vilified", "Merciful Thug", "Soft-Hearted Devil", "Wild Child",
+    };
+    const int f = rep_axis_level(famePct);
+    const int i = rep_axis_level(infamyPct);
+    return kTitles[i * 4 + f];
+}
 }  // namespace
 
-// Lightweight 5Hz snapshot path: reads caps and currently equipped weapon only.
+// Lightweight 5Hz snapshot path: reads caps and currently equipped weapon summary only.
 void read_inv_summary(void* ctx) {
     auto* r = static_cast<InvSummaryRead*>(ctx);
     PlayerCharacter* p = g_thePlayer ? *g_thePlayer : nullptr;
@@ -58,6 +142,7 @@ void read_inv_summary(void* ctx) {
     TESContainer* base = p->baseForm ? DYNAMIC_CAST(p->baseForm, TESForm, TESContainer) : nullptr;
     r->ok = true;
 
+    TESObjectWEAP* equippedWeap = nullptr;
     uint32_t n = 0;
     for (auto it = list->Begin(); !it.End() && n < 4096; ++it, ++n) {
         ExtraContainerChanges::EntryData* e = it.Get();
@@ -68,16 +153,29 @@ void read_inv_summary(void* ctx) {
                 r->caps = count;
                 r->capsSeen = true;
             }
-            if (r->equippedWeapon[0]) break;
+            if (equippedWeap) break;
             continue;
         }
-        if (r->equippedWeapon[0]) continue;
+        if (equippedWeap) continue;
         if (e->type->typeID != kFormType_TESObjectWEAP) continue;
-        if (static_cast<TESObjectWEAP*>(e->type)->IsNonPlayable()) continue;
-        if (!entry_worn(e)) continue;
-        if (entry_count(e, base) <= 0) continue;
-        seh_copy_cstr(e->type->GetTheName(), r->equippedWeapon, sizeof r->equippedWeapon);
+        auto* weap = static_cast<TESObjectWEAP*>(e->type);
+        if (weap->IsNonPlayable() || !entry_worn(e) || entry_count(e, base) <= 0) continue;
+        equippedWeap = weap;
+        seh_copy_cstr(weap->GetTheName(), r->equippedWeapon, sizeof r->equippedWeapon);
+        const float cond = entry_health_pct(e, weap->health.health, true);
+        if (cond >= 0.0f) {
+            r->hasWeaponCond = true;
+            r->weaponCond = cond;
+        }
+        if (TESForm* ammo = weap->ammo.ammo) {
+            seh_copy_cstr(ammo->GetTheName(), r->weaponAmmo, sizeof r->weaponAmmo);
+            if (weap->clipRounds.clipRounds > 0)
+                r->weaponClip = static_cast<int32_t>(weap->clipRounds.clipRounds);
+        }
         if (r->capsSeen) break;
+    }
+    if (equippedWeap && equippedWeap->ammo.ammo) {
+        r->weaponAmmoCount = count_ammo_in_list(list, base, equippedWeap->ammo.ammo);
     }
 }
 
@@ -130,6 +228,11 @@ void read_inventory(void* ctx) {
         }
 
         const float dtVal = isArmor ? static_cast<TESObjectARMO*>(e->type)->damageThreshold : 0.0f;
+        const float condVal = isWeap
+                                  ? entry_health_pct(e, static_cast<TESObjectWEAP*>(e->type)->health.health, worn)
+                                  : (isArmor ? entry_health_pct(e, static_cast<TESObjectARMO*>(e->type)->health.health, worn)
+                                             : -1.0f);
+        const int8_t hotkey = (isWeap || isArmor || isAid) ? entry_hotkey(e) : 0;
         auto append = [&](InvEntry* dst, uint32_t& len, uint32_t& total) {
             ++total;
             if (len >= kMaxInvItems) return;
@@ -139,6 +242,8 @@ void read_inventory(void* ctx) {
             dstEntry.count = count;
             dstEntry.equipped = worn;
             dstEntry.dt = std::isfinite(dtVal) && dtVal >= 0.0f ? dtVal : 0.0f;
+            dstEntry.condition = condVal;
+            dstEntry.hotkey = hotkey;
         };
         if (isWeap) append(r->weapons, r->weaponCount, r->weaponTotal);
         else if (isArmor) append(r->armor, r->armorCount, r->armorTotal);
@@ -257,6 +362,72 @@ void read_quests(void* ctx) {
     r->ok = true;
 }
 
+// Faction reputations: DataHandler::reputationList + TESReputation::GetReputationPct @0x616A60.
+void read_reputations(void* ctx) {
+    auto* r = static_cast<ReputationRead*>(ctx);
+    DataHandler* dh = DataHandler::Get();
+    if (!dh) return;
+    using RepPctFn = double(__thiscall*)(void*, UInt32);
+    static constexpr RepPctFn kGetRepPct = reinterpret_cast<RepPctFn>(0x616A60);
+    r->ok = true;
+    uint32_t n = 0;
+    for (auto it = dh->reputationList.Begin(); !it.End() && n < 256; ++it, ++n) {
+        TESForm* rep = reinterpret_cast<TESForm*>(it.Get());
+        if (!is_type(rep, kFormType_TESReputation)) continue;
+        const float fame = static_cast<float>(kGetRepPct(rep, 1));
+        const float infamy = static_cast<float>(kGetRepPct(rep, 0));
+        if (!std::isfinite(fame) || !std::isfinite(infamy)) continue;
+        if (fame <= 0.001f && infamy <= 0.001f) continue;
+        char rName[96] = {};
+        if (!seh_copy_cstr(rep->GetTheName(), rName, sizeof rName) || !rName[0]) continue;
+        if (r->count < kMaxReputations) {
+            ReputationEntry& re = r->entries[r->count++];
+            std::memcpy(re.name, rName, sizeof re.name);
+            re.famePct = std::clamp(fame, 0.0f, 1.0f);
+            re.infamyPct = std::clamp(infamy, 0.0f, 1.0f);
+        }
+    }
+}
+
+void read_map_markers(void* ctx) {
+    auto* r = static_cast<MapMarkersRead*>(ctx);
+    PlayerCharacter* p = g_thePlayer ? *g_thePlayer : nullptr;
+    if (!p) return;
+    TESObjectCELL* cell = p->parentCell;
+    if (!is_type(cell, kFormType_TESObjectCELL)) return;
+    TESWorldSpace* ws = cell->worldSpace;
+    if (!is_type(ws, kFormType_TESWorldSpace)) {
+        auto* door = *reinterpret_cast<TESObjectREFR**>(reinterpret_cast<char*>(p) + 0x604);
+        if (is_type(door, kFormType_TESObjectREFR) && is_type(door->parentCell, kFormType_TESObjectCELL))
+            ws = door->parentCell->worldSpace;
+    }
+    TESObjectCELL* targetCell = (is_type(ws, kFormType_TESWorldSpace) && is_type(ws->cell, kFormType_TESObjectCELL))
+                                    ? ws->cell
+                                    : cell;
+    r->ok = true;
+    uint32_t n = 0;
+    for (auto it = targetCell->objectList.Begin(); !it.End() && n < 4096; ++it, ++n) {
+        TESObjectREFR* ref = it.Get();
+        if (!ref || !ref->baseForm || ref->baseForm->refID != 0x010) continue;
+        if (!ref->extraDataList.HasType(kExtraData_MapMarker)) continue;
+        auto* xm = static_cast<ExtraMapMarker*>(ref->extraDataList.GetByType(kExtraData_MapMarker));
+        if (!xm || !xm->data) continue;
+        const UInt16 flags = xm->data->flags;
+        if ((flags & ExtraMapMarker::kFlag_Visible) == 0 || (flags & ExtraMapMarker::kFlag_Hidden) != 0) continue;
+        char mName[96] = {};
+        if (!seh_copy_cstr(xm->data->fullName.name.m_data, mName, sizeof mName) || !mName[0]) continue;
+        if (!std::isfinite(ref->posX) || !std::isfinite(ref->posY)) continue;
+        if (r->count < kMaxMapMarkers) {
+            MapMarkerEntry& me = r->entries[r->count++];
+            std::memcpy(me.name, mName, sizeof me.name);
+            me.type = xm->data->type;
+            me.x = ref->posX;
+            me.y = ref->posY;
+            me.canTravel = (flags & ExtraMapMarker::kFlag_CanTravel) != 0;
+        }
+    }
+}
+
 // X PluginAPI.h:96-110: RunScriptLine2(buf, callingRefr, suppressConsoleOutput) since
 // console kVersion 3; RunScriptLine(buf, object) before. Both return success.
 void run_console_line(void* ctx) {
@@ -354,17 +525,31 @@ proto::CommandResult NvseGame::getInventory() {
         return out;
     };
 
+    auto addOptMeta = [](nlohmann::json& obj, const engine::InvEntry* e) {
+        if (e->condition >= 0.0f) obj["condition"] = std::round(e->condition * 10.0f) / 10.0f;
+        if (e->hotkey > 0) obj["hotkey"] = static_cast<int>(e->hotkey);
+    };
+
     nlohmann::json wArr = nlohmann::json::array();
-    for (const auto* e : sortEquip(inv.weapons, inv.weaponCount))
-        wArr.push_back({{"formId", hex_form_id(e->formId)}, {"name", std::string(e->name)},
-                        {"equipped", e->equipped}, {"count", e->count}});
+    for (const auto* e : sortEquip(inv.weapons, inv.weaponCount)) {
+        nlohmann::json obj = {{"formId", hex_form_id(e->formId)}, {"name", std::string(e->name)},
+                              {"equipped", e->equipped}, {"count", e->count}};
+        addOptMeta(obj, e);
+        wArr.push_back(std::move(obj));
+    }
     nlohmann::json arArr = nlohmann::json::array();
-    for (const auto* e : sortEquip(inv.armor, inv.armorCount))
-        arArr.push_back({{"formId", hex_form_id(e->formId)}, {"name", std::string(e->name)},
-                         {"equipped", e->equipped}, {"count", e->count}, {"dt", e->dt}});
+    for (const auto* e : sortEquip(inv.armor, inv.armorCount)) {
+        nlohmann::json obj = {{"formId", hex_form_id(e->formId)}, {"name", std::string(e->name)},
+                              {"equipped", e->equipped}, {"count", e->count}, {"dt", e->dt}};
+        addOptMeta(obj, e);
+        arArr.push_back(std::move(obj));
+    }
     nlohmann::json aArr = nlohmann::json::array();
-    for (const auto* e : sortName(inv.aid, inv.aidCount))
-        aArr.push_back({{"formId", hex_form_id(e->formId)}, {"name", std::string(e->name)}, {"count", e->count}});
+    for (const auto* e : sortName(inv.aid, inv.aidCount)) {
+        nlohmann::json obj = {{"formId", hex_form_id(e->formId)}, {"name", std::string(e->name)}, {"count", e->count}};
+        if (e->hotkey > 0) obj["hotkey"] = static_cast<int>(e->hotkey);
+        aArr.push_back(std::move(obj));
+    }
     nlohmann::json amArr = nlohmann::json::array();
     for (const auto* e : sortName(inv.ammo, inv.ammoCount))
         amArr.push_back({{"formId", hex_form_id(e->formId)}, {"name", std::string(e->name)}, {"count", e->count}});
@@ -427,11 +612,27 @@ proto::CommandResult NvseGame::getCharacter() {
                         {"trait", pe->isTrait}});
     }
 
+    nlohmann::json rArr = nlohmann::json::array();
+    engine::ReputationRead rep;
+    if (guarded(kRep, "reputations", engine::read_reputations, &rep) && rep.ok) {
+        std::vector<const engine::ReputationEntry*> reps;
+        reps.reserve(rep.count);
+        for (uint32_t i = 0; i < rep.count; ++i) reps.push_back(&rep.entries[i]);
+        std::sort(reps.begin(), reps.end(), [](const auto* a, const auto* b) { return ci_less(a->name, b->name); });
+        for (const auto* re : reps) {
+            rArr.push_back({{"name", std::string(re->name)},
+                            {"famePct", std::round(re->famePct * 100.0f) / 100.0f},
+                            {"infamyPct", std::round(re->infamyPct * 100.0f) / 100.0f},
+                            {"standing", engine::rep_standing(re->famePct, re->infamyPct)}});
+        }
+    }
+
     proto::CommandResult r;
     r.ok = true;
     r.data = nlohmann::json{{"special", arrOfStats(ch.special, 7)},
                             {"skills", arrOfStats(ch.skills, 13)},
-                            {"perks", std::move(pArr)}};
+                            {"perks", std::move(pArr)},
+                            {"reputations", std::move(rArr)}};
     return r;
 }
 
@@ -512,6 +713,26 @@ proto::CommandResult NvseGame::dumpWorld() {
     if (!guarded(kWorld, "world", engine::read_world, &w) || !w.ok) return fail("world read failed");
     resolveInteriorWorldspace(w);  // own fault bit: a fault there keeps this command working
 
+    nlohmann::json mArr = nlohmann::json::array();
+    engine::MapMarkersRead mr;
+    if (guarded(kMarkers, "map markers", engine::read_map_markers, &mr) && mr.ok) {
+        std::vector<const engine::MapMarkerEntry*> ms;
+        ms.reserve(mr.count);
+        for (uint32_t i = 0; i < mr.count; ++i) ms.push_back(&mr.entries[i]);
+        auto dist2 = [&](const engine::MapMarkerEntry* e) {
+            const float dx = e->x - w.pos[0], dy = e->y - w.pos[1];
+            return dx * dx + dy * dy;
+        };
+        std::sort(ms.begin(), ms.end(), [&](const auto* a, const auto* b) { return dist2(a) < dist2(b); });
+        for (const auto* me : ms) {
+            mArr.push_back({{"name", std::string(me->name)},
+                            {"type", static_cast<int>(me->type)},
+                            {"x", me->x},
+                            {"y", me->y},
+                            {"canTravel", me->canTravel}});
+        }
+    }
+
     auto str = [](const char* s) { return s[0] ? nlohmann::json(std::string(s)) : nlohmann::json(nullptr); };
     proto::CommandResult r;
     r.ok = true;
@@ -519,7 +740,9 @@ proto::CommandResult NvseGame::dumpWorld() {
                             {"parentWorldspace", str(w.parentWorldspace)},
                             {"cell", str(w.cell)},
                             {"interior", w.interior},
-                            {"pos", nlohmann::json::array({w.pos[0], w.pos[1], w.pos[2]})}};
+                            {"pos", nlohmann::json::array({w.pos[0], w.pos[1], w.pos[2]})},
+                            {"rotZ", w.rotZ},
+                            {"markers", std::move(mArr)}};
     log_.info("dumpWorld: %s", r.data.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace).c_str());
     return r;
 }

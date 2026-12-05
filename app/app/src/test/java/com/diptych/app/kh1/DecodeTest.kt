@@ -64,6 +64,45 @@ class DecodeTest {
         assertEquals(emptyList<Int?>(), decodeSoraStatus(data.party, TestData.partyRegions()).itemSlots) // unknown
     }
 
+    @Test fun accessoriesSharedAbilitiesPuppiesTornPagesAndSynthDecode() {
+        val synthShared = ByteArray(111).also {
+            it[0] = 2 // Serenity Power (id 155)
+            it[2] = 4 // Mythril Stone (id 157)
+            it[0x2DE98E1 - 0x2DE9893] = 5 // Lucid Shard (id 233)
+            it[0x2DE98F7 - 0x2DE9893] = 3 // Orichalcum (id 255)
+            it[0x2DE98F9 - 0x2DE9893] = (0x80 or 1).toByte() // High Jump equipped
+            it[0x2DE98FA - 0x2DE9893] = 3 // Glide unlocked
+        }
+        val pupBytes = ByteArray(13).also {
+            it[0] = 0xE0.toByte() // Puppies 1, 2, 3 (Trio 0 complete!)
+        }
+        val regions = TestData.soraStatusRegions() + listOf(
+            RegionHex(0x2DE9893L, synthShared.joinToString("") { "%02x".format(it) }),
+            RegionHex(0x2DEA760L, "03"),
+            RegionHex(0x2DEAA63L, pupBytes.joinToString("") { "%02x".format(it) }),
+        )
+        val shared = decodeSharedAbilities(data.party, regions)
+        assertEquals(listOf("High Jump", "Glide"), shared.map { it.name })
+        assertTrue(shared[0].equipped)
+        assertEquals(false, shared[1].equipped)
+        val col = decodeCollectibles(data.party, regions)
+        assertEquals(3, col.puppiesFound)
+        assertTrue(col.puppyTriosFound[0])
+        assertEquals(false, col.puppyTriosFound[1])
+        assertEquals(3, col.tornPages)
+        assertEquals(5, col.synthMaterials.first { it.name == "Lucid Shard" }.count)
+        assertEquals(3, col.synthMaterials.first { it.name == "Orichalcum" }.count)
+    }
+
+    @Test fun egsBuildShiftOffsetsByA00() {
+        val egsParty = data.party.forBuild("egs-1.0.0.10")
+        assertEquals(data.party.battleBlock.offset + 0xA00L, egsParty.battleBlock.offset)
+        assertEquals(0x22DB02EL, egsParty.swap?.offset)
+        assertNull(egsParty.commandMenu)
+        val hbEgs = data.world(15)!!.forBuild("egs-1.0.0.10")
+        assertEquals(data.world(15)!!.chests[0].offset + 0xA00L, hbEgs.chests[0].offset)
+    }
+
     @Test fun actionStateDecodesShortcutsSwapAndCommandMenu() {
         val a = decodeActionState(data.party, TestData.actionRegions(shortcuts = "0003ff", swap = "01", menuType = 0))
         assertEquals(listOf(0, 3, null), a.shortcuts) // Fire, Cure, empty

@@ -20,19 +20,23 @@ Example frames for each message are in `fixtures/`.
 `frame:int`, `ms:int`, `snapUs:int|null`, `saveLoaded:bool`, `hp:float|null`, `hpMax:float|null`, `ap:float|null`, `apMax:float|null`,
 `rads:float|null`, `weight:float|null`, `carryMax:float|null`, `level:int|null`, `hardcore:bool|null`,
 `h2o:float|null`, `fod:float|null`, `slp:float|null`, `dt:float|null`, `dr:float|null`, `karma:int|null`,
-`xp:int|null`, `caps:int|null`, `equippedWeapon:string|null`, `activeQuest:string|null`, `gameTime:string|null`,
+`xp:int|null`, `caps:int|null`, `equippedWeapon:string|null`, `equippedWeaponCondition:float|null`,
+`equippedWeaponAmmo:string|null`, `equippedWeaponAmmoCount:int|null`, `equippedWeaponClip:int|null`,
+`activeQuest:string|null`, `gameTime:string|null`,
 `limbs:{head,torso,lArm,rArm,lLeg,rLeg}|null` (each int 0..100),
 `bInDCWasteland:int|null`, `bInNVWasteland:int|null`,
-`worldspace:string|null`, `cell:string|null`, `interior:bool|null`, `colors:{hudMain,hudAlt,terminal,pipboy,menu}|null`
+`worldspace:string|null`, `cell:string|null`, `interior:bool|null`,
+`pos:[x,y,z]|null`, `rotZ:float|null`, `radioStation:string|null`, `radioPower:int|null`,
+`colors:{hudMain,hudAlt,terminal,pipboy,menu}|null`
 where each color is `[r,g,b]`. (`h2o`, `fod`, `slp` are non-null only when `hardcore` is `true`.)
 
 ## command results
 
 - `spike.equipFirstWeapon` ok -> `data:{formId:"XXXXXXXX", name:string}`
-- `spike.dumpWorld` ok -> `data:{worldspace:string|null, parentWorldspace:string|null, cell:string|null, interior:bool, pos:[x,y,z]}`
-- `spike.inventory` ok -> `data:{weapons:[{formId,name,equipped,count}], armor:[{formId,name,equipped,count,dt}], aid:[{formId,name,count}], ammo:[{formId,name,count}], misc:[{formId,name,count}], caps:int}`
+- `spike.dumpWorld` ok -> `data:{worldspace:string|null, parentWorldspace:string|null, cell:string|null, interior:bool, pos:[x,y,z], rotZ:float, markers:[{name,type,x,y,canTravel}]}`
+- `spike.inventory` ok -> `data:{weapons:[{formId,name,equipped,count,condition?,hotkey?}], armor:[{formId,name,equipped,count,dt,condition?,hotkey?}], aid:[{formId,name,count,hotkey?}], ammo:[{formId,name,count}], misc:[{formId,name,count}], caps:int}`
 - `spike.equipItem` (`args:{formId:"XXXXXXXX"}`) ok -> `data:{formId:"XXXXXXXX", name:string, kind:"weapon"|"armor"|"aid", equipped?:bool}` (worn armor toggles unequip)
-- `spike.character` ok -> `data:{special:[{name,val,base}], skills:[{name,val,base}], perks:[{name,rank,trait}]}`
+- `spike.character` ok -> `data:{special:[{name,val,base}], skills:[{name,val,base}], perks:[{name,rank,trait}], reputations:[{name,famePct,infamyPct,standing}]}`
 - `spike.quests` ok -> `data:{activeQuestId:string|null, quests:[{formId,name,active,completed,stage,objectives:[{id,text,completed}]}]}`
 - `spike.action` (`args:{action:"quicksave"}`) ok -> `data:{action:string}`
 - Every failed `result` has `ok:false`, `error:<string below>`, `data:null`.

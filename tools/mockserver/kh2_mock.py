@@ -27,16 +27,36 @@ FAKE_BYTES = {
     SAVE_BASE + 1: ord("H"),
     SAVE_BASE + 2: ord("2"),
     SAVE_BASE + 3: ord("J"),
+    SAVE_BASE + 0x2440: 12450 & 0xFF,
+    SAVE_BASE + 0x2441: (12450 >> 8) & 0xFF,
+    SAVE_BASE + 0x2442: 0,
+    SAVE_BASE + 0x2443: 0,
+    SAVE_BASE + 0x24F0: 499 & 0xFF,
+    SAVE_BASE + 0x24F1: (499 >> 8) & 0xFF,
     SAVE_BASE + 0x24FF: 55,
     SAVE_BASE + 0x32F6: 5,
     SAVE_BASE + 0x332E: 4,
     SAVE_BASE + 0x3366: 6,
     SAVE_BASE + 0x339E: 7,
     SAVE_BASE + 0x33D6: 2,
+    SAVE_BASE + 0x3534 + 4 * 4: 0,
+    SAVE_BASE + 0x3534 + 4 * 4 + 1: 1,
+    SAVE_BASE + 0x3534 + 4 * 4 + 2: 2,
+    SAVE_BASE + 0x3534 + 4 * 4 + 3: 18,
+    SAVE_BASE + 0x3594: 3,
+    SAVE_BASE + 0x3595: 2,
+    SAVE_BASE + 0x3596: 3,
+    SAVE_BASE + 0x3597: 3,
+    SAVE_BASE + 0x3598: 3,
+    SAVE_BASE + 0x35CF: 2,
+    SAVE_BASE + 0x35D0: 3,
     SAVE_BASE + 0x36B2: 1,
     SAVE_BASE + 0x36B3: 1,
     SAVE_BASE + 0x36B4: 0,
-    SAVE_BASE + 0x36C0: 0x02 | 0x04 | 0x40,
+    SAVE_BASE + 0x36C0: 0x01 | 0x02 | 0x04 | 0x08 | 0x40,
+    SAVE_BASE + 0x36C4: 0x10 | 0x40 | 0x80,  # Genie + Reports 1, 2
+    SAVE_BASE + 0x36C5: 0x29,  # Reports 3, 6, 8
+    SAVE_BASE + 0x36C6: 0x00,
     SAVE_BASE + 0x36CA: 0x08,
 }
 
@@ -156,16 +176,28 @@ class Kh2Mock:
                         "pauseMenu",
                         "openMenu",
                         "loading",
+                        "munny",
+                        "tornPages",
                         "sora",
                         "allies",
                         "forms",
+                        "magic",
+                        "summons",
+                        "reportsMask",
                         "proofs",
                     )
                 )
             )
         else:
             bits1 = self.byte(SAVE_BASE + 0x36C0)
+            bits5 = self.byte(SAVE_BASE + 0x36C4)
+            bits6 = self.byte(SAVE_BASE + 0x36C5)
+            bits7 = self.byte(SAVE_BASE + 0x36C6)
             bits11 = self.byte(SAVE_BASE + 0x36CA)
+            munny_b = self.read(SAVE_BASE + 0x2440, 4)
+            wep_b = self.read(SAVE_BASE + 0x24F0, 2)
+            party_b = self.read(SAVE_BASE + 0x3534 + self.world * 4, 4) if self.world < 19 else None
+            reports_mask = ((bits5 >> 6) & 0x03) | (bits6 << 2) | ((bits7 & 0x07) << 10)
             d.update(
                 worldId=self.world,
                 roomId=self.room,
@@ -176,6 +208,8 @@ class Kh2Mock:
                 pauseMenu=0,
                 openMenu=255,
                 loading=False,
+                munny=int.from_bytes(munny_b, "little"),
+                tornPages=self.byte(SAVE_BASE + 0x3598),
                 sora={
                     "hp": 90,
                     "maxHp": 120,
@@ -185,10 +219,11 @@ class Kh2Mock:
                     "drive": 4,
                     "maxDrive": 7,
                     "level": self.byte(SAVE_BASE + 0x24FF),
+                    "weaponId": int.from_bytes(wep_b, "little"),
                 },
                 allies=[
-                    {"hp": 80, "maxHp": 95, "mp": 50, "maxMp": 110},
-                    {"hp": 110, "maxHp": 130, "mp": 70, "maxMp": 90},
+                    {"hp": 80, "maxHp": 95, "mp": 50, "maxMp": 110, "charId": party_b[1] if party_b else None},
+                    {"hp": 110, "maxHp": 130, "mp": 70, "maxMp": 90, "charId": party_b[2] if party_b else None},
                 ],
                 forms={
                     "valor": {"unlocked": bool(bits1 & 0x02), "level": self.byte(SAVE_BASE + 0x32F6)},
@@ -197,6 +232,21 @@ class Kh2Mock:
                     "master": {"unlocked": bool(bits1 & 0x40), "level": self.byte(SAVE_BASE + 0x339E)},
                     "final": {"unlocked": bool(bits1 & 0x10), "level": self.byte(SAVE_BASE + 0x33D6)},
                 },
+                magic={
+                    "fire": self.byte(SAVE_BASE + 0x3594),
+                    "blizzard": self.byte(SAVE_BASE + 0x3595),
+                    "thunder": self.byte(SAVE_BASE + 0x3596),
+                    "cure": self.byte(SAVE_BASE + 0x3597),
+                    "magnet": self.byte(SAVE_BASE + 0x35CF),
+                    "reflect": self.byte(SAVE_BASE + 0x35D0),
+                },
+                summons={
+                    "stitch": bool(bits1 & 0x01),
+                    "chickenLittle": bool(bits1 & 0x08),
+                    "genie": bool(bits5 & 0x10),
+                    "peterPan": bool(bits5 & 0x20),
+                },
+                reportsMask=reports_mask,
                 proofs={
                     "connection": self.byte(SAVE_BASE + 0x36B2),
                     "nonexistence": self.byte(SAVE_BASE + 0x36B3),

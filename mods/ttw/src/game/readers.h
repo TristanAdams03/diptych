@@ -55,7 +55,8 @@ public:
                               kAp = 1u << 11, kRads = 1u << 12, kWeight = 1u << 13,
                               kLevel = 1u << 14, kNeeds = 1u << 15,
                               kLimbs = 1u << 16, kStats = 1u << 17, kSnapInv = 1u << 18,
-                              kChar = 1u << 19, kQuests = 1u << 20;
+                              kChar = 1u << 19, kQuests = 1u << 20, kRadio = 1u << 21,
+                              kMarkers = 1u << 22, kRep = 1u << 23;
 
 private:
     bool onMainThread() const;

@@ -49,6 +49,15 @@ async def test_subscribe_streams_kh2_states():
         assert set(msg["data"]) == set(fixture("state_spike.json")["data"])
         assert msg["data"]["worldId"] == 4
         assert msg["data"]["roomId"] == 26
+        assert msg["data"]["munny"] == 12450
+        assert msg["data"]["tornPages"] == 3
+        assert msg["data"]["sora"]["weaponId"] == 499
+        assert msg["data"]["allies"][0]["charId"] == 1
+        assert msg["data"]["allies"][1]["charId"] == 2
+        assert msg["data"]["magic"]["reflect"] == 3
+        assert msg["data"]["summons"]["stitch"] is True
+        assert msg["data"]["summons"]["genie"] is True
+        assert msg["data"]["reportsMask"] == 167
         assert msg["data"]["forms"]["valor"] == {"unlocked": True, "level": 5}
 
 

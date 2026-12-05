@@ -1,5 +1,6 @@
 package com.diptych.app.ttw
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,8 +31,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
@@ -48,6 +53,8 @@ import com.diptych.app.kh1.ui.ConnectionLabel
 import com.diptych.app.notes.FieldNote
 import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.hypot
 
 /** The Pip-Boy's stock green: the theme until the game reports its own colour, or when that one is unreadable. */
 val PIP_GREEN = Color(0xFF1AFF80)
@@ -312,6 +319,7 @@ private fun Dashboard(
             TtwTab.Gear -> if (ui.inventory == null && ui.inventorySupported) onRefreshInventory()
             TtwTab.Char -> if (ui.character == null && ui.characterSupported) onRefreshCharacter()
             TtwTab.Quests -> if (ui.quests == null && ui.questsSupported) onRefreshQuests()
+            TtwTab.World -> if (ui.worldDump == null) onDumpWorld()
             else -> Unit
         }
     }
@@ -466,14 +474,26 @@ private fun StatusTab(
                 Text(cell, style = st.h18Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(world, style = st.h11Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 s.equippedWeapon?.let { w ->
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        "ARMED: $w",
-                        Modifier.clickable(role = Role.Button) { onOpenTab(TtwTab.Gear) },
-                        style = st.h11Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpenTab(TtwTab.Gear) },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("ARMED: $w", Modifier.weight(1f), style = st.h11Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        s.equippedWeaponCondition?.let { cnd ->
+                            Spacer(Modifier.width(6.dp))
+                            Text("CND ${cnd.toInt()}%", style = st.h10Bold)
+                        }
+                    }
+                    val ammoStr = weaponAmmoLine(s)
+                    if (ammoStr != null) {
+                        Text(ammoStr, style = st.h10DimBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                s.radioStation?.let { rad ->
+                    Spacer(Modifier.height(2.dp))
+                    val pwr = s.radioPower?.let { " · ${it}%" } ?: ""
+                    Text("RADIO: $rad$pwr", style = st.h10DimBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 s.activeQuest?.let { q ->
                     Spacer(Modifier.height(2.dp))
@@ -581,13 +601,15 @@ private fun GearTab(
                     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         items(list, key = { "${cat.name}:${it.formId}" }) { item ->
                             val actionable = cat != GearCategory.Ammo && cat != GearCategory.Misc
+                            val hk = item.hotkey?.let { "[$it] " } ?: ""
+                            val cnd = item.condition?.takeIf { it >= 0.0 }?.let { "${it.toInt()}% · " } ?: ""
                             val tag = when (cat) {
-                                GearCategory.Weapons -> if (item.equipped) "EQUIPPED" else if (item.count > 1) "×${item.count}" else "EQUIP"
+                                GearCategory.Weapons -> "$hk$cnd" + if (item.equipped) "EQUIPPED" else if (item.count > 1) "×${item.count}" else "EQUIP"
                                 GearCategory.Armor -> {
                                     val dtStr = item.dt?.takeIf { it > 0.0 }?.let { "DT ${it.toInt()} · " } ?: ""
-                                    dtStr + if (item.equipped) "WORN" else "EQUIP"
+                                    "$hk$cnd$dtStr" + if (item.equipped) "WORN" else "EQUIP"
                                 }
-                                GearCategory.Aid -> "USE ×${item.count}"
+                                GearCategory.Aid -> "${hk}USE ×${item.count}"
                                 GearCategory.Ammo, GearCategory.Misc -> "×${item.count}"
                             }
                             InventoryRow(
@@ -664,16 +686,36 @@ private fun CharTab(
                         }
                     }
                 }
-                PipPanel("SKILLS (${ch.skills.size})", pal, st, Modifier.weight(1f).fillMaxHeight()) {
-                    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        items(ch.skills, key = { it.name }) { sk ->
-                            Row(
-                                Modifier.fillMaxWidth().border(1.dp, pal.rim).padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(sk.name, Modifier.weight(1f), style = st.h12, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                val mod = if (sk.value != sk.base) " (${sk.base})" else ""
-                                Text("${sk.value}$mod", style = st.h12Bold)
+                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PipPanel("SKILLS (${ch.skills.size})", pal, st, Modifier.weight(1f).fillMaxWidth()) {
+                        LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            items(ch.skills, key = { it.name }) { sk ->
+                                Row(
+                                    Modifier.fillMaxWidth().border(1.dp, pal.rim).padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(sk.name, Modifier.weight(1f), style = st.h12, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    val mod = if (sk.value != sk.base) " (${sk.base})" else ""
+                                    Text("${sk.value}$mod", style = st.h12Bold)
+                                }
+                            }
+                        }
+                    }
+                    PipPanel("FACTIONS (${ch.reputations.size})", pal, st, Modifier.weight(0.75f).fillMaxWidth()) {
+                        if (ch.reputations.isEmpty()) {
+                            Text("No known wasteland standings yet", style = st.h12Dim)
+                        } else {
+                            LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                items(ch.reputations, key = { it.name }) { rep ->
+                                    Row(
+                                        Modifier.fillMaxWidth().border(1.dp, pal.rim).padding(horizontal = 8.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(rep.name, Modifier.weight(1f), style = st.h11Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(rep.standing.uppercase(Locale.ROOT), style = st.h10DimBold)
+                                    }
+                                }
                             }
                         }
                     }
@@ -858,22 +900,57 @@ private fun WorldTab(
 ) {
     val live = if (liveUiFlow != null) liveUiFlow.collectAsState().value else ui
     val liveState = live.state ?: s
+    val d = ui.worldDump
+    val curPos = liveState.pos ?: d?.pos
+    val curRotZ = liveState.rotZ ?: d?.rotZ
+    val markers = d?.markers.orEmpty()
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        PipPanel("WORLD SURVEY", pal, st, Modifier.weight(1.15f).fillMaxHeight()) {
-            val d = ui.worldDump
-            val (cell, world) = locationLines(s)
-            KeyValLine("CELL", d?.cell ?: cell, st)
-            KeyValLine("WORLDSPACE", d?.worldspace ?: world, st)
-            KeyValLine("PARENT", d?.parentWorldspace ?: "-", st)
-            KeyValLine("ZONE", if (s.interior == true || d?.interior == true) "Interior" else "Exterior", st)
-            val coords = d?.pos?.takeIf { it.size >= 3 }?.joinToString("  ") { "%.0f".format(Locale.ROOT, it) } ?: "Tap Survey below"
-            KeyValLine("COORDS", coords, st)
-            Spacer(Modifier.weight(1f))
-            PipButton("SURVEY LOCATION", pal, st, Modifier.fillMaxWidth(), height = 40, onClick = onDumpWorld)
+        PipPanel("LOCAL RADAR & LANDMARKS", pal, st, Modifier.weight(1.08f).fillMaxHeight()) {
+            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                LocalRadarCanvas(
+                    pos = curPos,
+                    rotZ = curRotZ,
+                    markers = markers,
+                    pal = pal,
+                    st = st,
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                )
+                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val (cell, world) = locationLines(s)
+                    Text(d?.cell ?: cell, style = st.h13Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${d?.worldspace ?: world} · ${if (s.interior == true || d?.interior == true) "INT" else "EXT"}", style = st.h10DimBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(compassHeadingText(curRotZ), style = st.h10Bold)
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(pal.rim))
+                    if (markers.isEmpty()) {
+                        Text("Tap Survey to scan local markers.", style = st.h11Dim)
+                    } else {
+                        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            items(markers.take(16), key = { "${it.name}:${it.x}:${it.y}" }) { m ->
+                                val dist = curPos?.takeIf { it.size >= 2 }?.let {
+                                    hypot(m.x - it[0], m.y - it[1]) / 70.0
+                                }
+                                Row(Modifier.fillMaxWidth().border(1.dp, pal.rim).padding(horizontal = 6.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(if (m.canTravel) "◆" else "◇", style = st.h10Bold)
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(m.name, Modifier.weight(1f), style = st.h10Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (dist != null) Text("${dist.toInt()}m", style = st.h9DimBold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            PipButton("SURVEY LOCATION", pal, st, Modifier.fillMaxWidth(), height = 36, onClick = onDumpWorld)
         }
-        PipPanel("CHARACTER & LINK", pal, st, Modifier.weight(1f).fillMaxHeight()) {
+        PipPanel("CHARACTER & LINK", pal, st, Modifier.weight(0.97f).fillMaxHeight()) {
             KeyValLine("XP", s.xp?.toString() ?: "-", st)
             KeyValLine("KARMA", karmaText(s.karma), st)
+            s.radioStation?.let { rad ->
+                val pwr = s.radioPower?.let { " ($it%)" } ?: ""
+                KeyValLine("RADIO", "$rad$pwr", st)
+            }
+            val coords = curPos?.takeIf { it.size >= 3 }?.joinToString(" ") { "%.0f".format(Locale.ROOT, it) } ?: "-"
+            KeyValLine("COORDS", coords, st)
             KeyValLine("PLUGIN", ui.welcome?.plugin ?: "-", st)
             KeyValLine("xNVSE", ui.welcome?.xnvse ?: "-", st)
             KeyValLine("SNAPSHOT", snapLatencyText(liveState.snapUs), st)
@@ -882,8 +959,75 @@ private fun WorldTab(
             KeyValLine("LINK", "$fps$rtt", st)
             Spacer(Modifier.weight(1f))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PipButton("QUICK SAVE", pal, st, Modifier.weight(1f), height = 40, onClick = onQuickSave)
-                PipButton("EQUIP NEXT", pal, st, Modifier.weight(1f), height = 40, onClick = onEquip)
+                PipButton("QUICK SAVE", pal, st, Modifier.weight(1f), height = 38, onClick = onQuickSave)
+                PipButton("EQUIP NEXT", pal, st, Modifier.weight(1f), height = 38, onClick = onEquip)
+            }
+        }
+    }
+}
+
+private fun weaponAmmoLine(s: TtwState): String? {
+    val ammo = s.equippedWeaponAmmo ?: return null
+    val cnt = s.equippedWeaponAmmoCount?.toString() ?: "-"
+    val clip = s.equippedWeaponClip?.takeIf { it > 0 }?.let { " · CLIP $it" } ?: ""
+    return "AMMO: $ammo ×$cnt$clip"
+}
+
+private fun compassHeadingText(rotZ: Double?): String {
+    if (rotZ == null || rotZ.isNaN()) return "HDG --"
+    val deg = (((rotZ * 180.0 / PI) % 360.0) + 360.0) % 360.0
+    val dirs = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+    val card = dirs[((deg + 22.5) / 45.0).toInt() % 8]
+    return "HDG ${deg.toInt()}° $card"
+}
+
+@Composable
+private fun LocalRadarCanvas(
+    pos: List<Double>?,
+    rotZ: Double?,
+    markers: List<TtwMapMarker>,
+    pal: PipPalette,
+    st: PipStyles,
+    modifier: Modifier,
+) {
+    Box(modifier.border(1.dp, pal.rim).background(Ground).padding(6.dp)) {
+        Text("N", Modifier.align(Alignment.TopCenter), style = st.h9DimBold)
+        Text("S", Modifier.align(Alignment.BottomCenter), style = st.h9DimBold)
+        Text("W", Modifier.align(Alignment.CenterStart), style = st.h9DimBold)
+        Text("E", Modifier.align(Alignment.CenterEnd), style = st.h9DimBold)
+        Canvas(Modifier.fillMaxSize().padding(10.dp)) {
+            val c = center
+            val radius = size.minDimension * 0.46f
+            drawCircle(pal.rim, radius = radius, center = c, style = Stroke(width = 1.5f))
+            drawCircle(pal.rim.copy(alpha = 0.25f), radius = radius * 0.55f, center = c, style = Stroke(width = 1f))
+            drawLine(pal.rim.copy(alpha = 0.25f), Offset(c.x - radius, c.y), Offset(c.x + radius, c.y), strokeWidth = 1f)
+            drawLine(pal.rim.copy(alpha = 0.25f), Offset(c.x, c.y - radius), Offset(c.x, c.y + radius), strokeWidth = 1f)
+
+            val px = pos?.getOrNull(0)
+            val py = pos?.getOrNull(1)
+            if (px != null && py != null) {
+                val maxRange = 6000.0
+                for (m in markers) {
+                    val dx = m.x - px
+                    val dy = m.y - py
+                    val d = hypot(dx, dy)
+                    if (d > maxRange) continue
+                    val scale = (radius / maxRange).toFloat()
+                    val mx = c.x + dx.toFloat() * scale
+                    val my = c.y - dy.toFloat() * scale
+                    drawCircle(if (m.canTravel) pal.pip else pal.dim, radius = if (m.canTravel) 4f else 3f, center = Offset(mx, my))
+                }
+            }
+            val deg = ((rotZ ?: 0.0) * 180.0 / PI).toFloat()
+            rotate(degrees = deg, pivot = c) {
+                val arrow = Path().apply {
+                    moveTo(c.x, c.y - 9f)
+                    lineTo(c.x + 6f, c.y + 6f)
+                    lineTo(c.x, c.y + 2f)
+                    lineTo(c.x - 6f, c.y + 6f)
+                    close()
+                }
+                drawPath(arrow, color = pal.pip)
             }
         }
     }
@@ -996,8 +1140,8 @@ private fun InventoryRow(
 @Composable
 private fun KeyValLine(label: String, value: String, st: PipStyles) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.width(84.dp), style = st.h11DimBold)
-        Text(value, Modifier.weight(1f), style = st.h12Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, Modifier.width(64.dp), style = st.h10DimBold)
+        Text(value, Modifier.weight(1f), style = st.h10Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

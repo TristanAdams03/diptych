@@ -179,6 +179,26 @@ void read_menu_state(void* ctx) {
     r->menuMode = CdeclCall<bool>(0x702360);
 }
 
+// Active Pip-Boy radio station (fallout_audio::FalloutRadio::CurrentPipboyStation @0x011DD42C):
+// FORadioStation* -> +0x00 TESObjectREFR* stationRef, +0x14 uint8_t cStationPower (0..100).
+void read_radio(void* ctx) {
+    auto* r = static_cast<engine::RadioRead*>(ctx);
+    void* st = *reinterpret_cast<void**>(0x011DD42C);
+    r->ok = true;
+    if (!st) return;
+    TESObjectREFR* stationRef = *reinterpret_cast<TESObjectREFR**>(st);
+    if (!is_type(stationRef, kFormType_TESObjectREFR)) return;
+    const char* name = stationRef->GetTheName();
+    if (!name || !name[0]) {
+        if (stationRef->baseForm) name = stationRef->baseForm->GetTheName();
+    }
+    if (!name || !name[0]) return;
+    if (!seh_copy_cstr(name, r->name, sizeof r->name) || !r->name[0]) return;
+    const uint8_t pwr = *reinterpret_cast<const uint8_t*>(reinterpret_cast<const char*>(st) + 0x14);
+    r->power = pwr > 100 ? 100 : static_cast<int32_t>(pwr);
+    r->active = true;
+}
+
 void copy_name(const char* src, char* dst, size_t n) {
     if (!seh_copy_cstr(src, dst, n)) dst[0] = 0;
 }
@@ -217,6 +237,7 @@ void read_world(void* ctx) {
     w->pos[0] = p->posX;
     w->pos[1] = p->posY;
     w->pos[2] = p->posZ;
+    w->rotZ = p->rotZ;
 
     copy_name(cell->GetTheName(), w->cell, sizeof w->cell);
     if (!w->cell[0]) copy_name(cell->GetEditorID(), w->cell, sizeof w->cell);
@@ -394,6 +415,10 @@ proto::SpikeSnapshot NvseGame::snapshot(int64_t frame, int64_t ms) {
     if (guarded(kSnapInv, "snapshot inv summary", engine::read_inv_summary, &sum) && sum.ok) {
         if (sum.capsSeen) s.caps = sum.caps;
         if (sum.equippedWeapon[0]) s.equippedWeapon = std::string(sum.equippedWeapon);
+        if (sum.hasWeaponCond && std::isfinite(sum.weaponCond)) s.equippedWeaponCondition = sum.weaponCond;
+        if (sum.weaponAmmo[0]) s.equippedWeaponAmmo = std::string(sum.weaponAmmo);
+        if (sum.weaponAmmoCount >= 0) s.equippedWeaponAmmoCount = sum.weaponAmmoCount;
+        if (sum.weaponClip >= 0) s.equippedWeaponClip = sum.weaponClip;
     }
 
     engine::WorldRead w;
@@ -402,6 +427,15 @@ proto::SpikeSnapshot NvseGame::snapshot(int64_t frame, int64_t ms) {
         s.interior = w.interior;
         if (w.worldspace[0]) s.worldspace = std::string(w.worldspace);
         if (w.cell[0]) s.cell = std::string(w.cell);
+        if (std::isfinite(w.pos[0]) && std::isfinite(w.pos[1]) && std::isfinite(w.pos[2]))
+            s.pos = std::array<float, 3>{w.pos[0], w.pos[1], w.pos[2]};
+        if (std::isfinite(w.rotZ)) s.rotZ = w.rotZ;
+    }
+
+    engine::RadioRead rr;
+    if (guarded(kRadio, "radio", read_radio, &rr) && rr.ok && rr.active && rr.name[0]) {
+        s.radioStation = std::string(rr.name);
+        s.radioPower = rr.power;
     }
 
     ColorRead c;

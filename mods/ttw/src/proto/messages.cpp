@@ -40,6 +40,8 @@ std::string state_json(const SpikeSnapshot& s) {
                  {"lLeg", s.limbs->lLeg},
                  {"rLeg", s.limbs->rLeg}};
     }
+    json posJson = nullptr;
+    if (s.pos) posJson = json::array({(*s.pos)[0], (*s.pos)[1], (*s.pos)[2]});
     json data = {{"frame", s.frame},
                  {"ms", s.ms},
                  {"snapUs", opt(s.snapUs)},
@@ -62,6 +64,10 @@ std::string state_json(const SpikeSnapshot& s) {
                  {"xp", opt(s.xp)},
                  {"caps", opt(s.caps)},
                  {"equippedWeapon", opt(s.equippedWeapon)},
+                 {"equippedWeaponCondition", opt(s.equippedWeaponCondition)},
+                 {"equippedWeaponAmmo", opt(s.equippedWeaponAmmo)},
+                 {"equippedWeaponAmmoCount", opt(s.equippedWeaponAmmoCount)},
+                 {"equippedWeaponClip", opt(s.equippedWeaponClip)},
                  {"activeQuest", opt(s.activeQuest)},
                  {"gameTime", opt(s.gameTime)},
                  {"limbs", limbs},
@@ -70,6 +76,10 @@ std::string state_json(const SpikeSnapshot& s) {
                  {"worldspace", opt(s.worldspace)},
                  {"cell", opt(s.cell)},
                  {"interior", opt(s.interior)},
+                 {"pos", posJson},
+                 {"rotZ", opt(s.rotZ)},
+                 {"radioStation", opt(s.radioStation)},
+                 {"radioPower", opt(s.radioPower)},
                  {"colors", colors}};
     return dump(json{{"type", "state"}, {"topic", "spike"}, {"data", data}});
 }

@@ -54,6 +54,8 @@ data class TtwInventoryItem(
     val count: Int = 1,
     val equipped: Boolean = false,
     val dt: Double? = null,
+    val condition: Double? = null,
+    val hotkey: Int? = null,
 )
 
 @Immutable
@@ -85,10 +87,20 @@ data class TtwPerk(
 
 @Immutable
 @Serializable
+data class TtwReputation(
+    val name: String,
+    val famePct: Double = 0.0,
+    val infamyPct: Double = 0.0,
+    val standing: String = "Neutral",
+)
+
+@Immutable
+@Serializable
 data class TtwCharacter(
     val special: List<TtwStat> = emptyList(),
     val skills: List<TtwStat> = emptyList(),
     val perks: List<TtwPerk> = emptyList(),
+    val reputations: List<TtwReputation> = emptyList(),
 )
 
 @Immutable
@@ -119,12 +131,24 @@ data class TtwQuestLog(
 
 @Immutable
 @Serializable
+data class TtwMapMarker(
+    val name: String,
+    val type: Int = 0,
+    val x: Double = 0.0,
+    val y: Double = 0.0,
+    val canTravel: Boolean = false,
+)
+
+@Immutable
+@Serializable
 data class TtwWorldDump(
     val worldspace: String? = null,
     val parentWorldspace: String? = null,
     val cell: String? = null,
     val interior: Boolean = false,
     val pos: List<Double> = emptyList(),
+    val rotZ: Double? = null,
+    val markers: List<TtwMapMarker> = emptyList(),
 )
 
 /** The game's HUD colours, each `[r,g,b]`. */
@@ -167,6 +191,10 @@ data class TtwState(
     val xp: Int? = null,
     val caps: Int? = null,
     val equippedWeapon: String? = null,
+    val equippedWeaponCondition: Double? = null,
+    val equippedWeaponAmmo: String? = null,
+    val equippedWeaponAmmoCount: Int? = null,
+    val equippedWeaponClip: Int? = null,
     val activeQuest: String? = null,
     val gameTime: String? = null,
     val limbs: TtwLimbs? = null,
@@ -175,10 +203,14 @@ data class TtwState(
     val worldspace: String? = null,
     val cell: String? = null,
     val interior: Boolean? = null,
+    val pos: List<Double>? = null,
+    val rotZ: Double? = null,
+    val radioStation: String? = null,
+    val radioPower: Int? = null,
     val colors: TtwColors? = null,
 ) {
-    /** Clears per-frame telemetry fields (`frame`, `ms`, `snapUs`) so stationary snapshots compare equal. */
-    fun steady(): TtwState = copy(frame = 0L, ms = 0L, snapUs = null)
+    /** Clears per-frame telemetry fields (`frame`, `ms`, `snapUs`, `pos`, `rotZ`) so stationary snapshots compare equal. */
+    fun steady(): TtwState = copy(frame = 0L, ms = 0L, snapUs = null, pos = null, rotZ = null)
 }
 
 /** Plugin -> app frames. The client -> plugin frames are the shared [com.diptych.app.net.ClientMsg]. */

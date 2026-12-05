@@ -39,6 +39,7 @@ class Kh1Session(
     val view: StateFlow<MapView?> = _view.asStateFlow()
 
     private var watchable = false
+    private var currentBuild: String? = null
     // All state below is touched only from the single sequential collector.
     private var watchedWorld: Int? = null
     private var hasWatch = false // a watch for [watchedWorld] was accepted by the link
@@ -54,8 +55,10 @@ class Kh1Session(
         when (m) {
             is ServerMsg.Welcome -> {
                 watchable = m.supported && "watch" in m.features
+                currentBuild = m.gameBuild
                 sentOffsets = emptySet()
                 hasWatch = false
+                lastPublishedKey = null
                 if (watchable) sendWatch(lastState?.world) else publish()
             }
             is ServerMsg.State -> {
@@ -70,8 +73,9 @@ class Kh1Session(
     }
 
     private fun sendWatch(w: Int?) {
-        val def = data.world(w)
-        val plan = planWatch(data.party, def)
+        val partyCfg = data.party.forBuild(currentBuild)
+        val def = data.world(w)?.forBuild(currentBuild)
+        val plan = planWatch(partyCfg, def)
         val regions = plan.regions
         if (!plan.chestsFit) log("kh1 watch: world $w chests exceed the watch limits; watching party only")
         else if (plan.merged > 0 || plan.dropped.isNotEmpty()) {
@@ -91,14 +95,14 @@ class Kh1Session(
      * spell that opens the target picker, [targetIdx] is the party member (0 = Sora). Refused plans send nothing.
      */
     suspend fun castShortcut(spellBit: Int, targetIdx: Int?): CastOutcome =
-        runPlan { v -> planShortcutCast(data.party, spellBit, targetIdx, v.party.size, v) }
+        runPlan { v -> planShortcutCast(data.party.forBuild(currentBuild), spellBit, targetIdx, v.party.size, v) }
 
     /**
      * Uses the equipped item [itemId] via the Battle Command Menu `Items` submenu (see [planItemUse]); for a
      * single-target item, [targetIdx] is the party member (0 = Sora). Refused plans send nothing.
      */
     suspend fun useItem(itemId: Int, targetIdx: Int?): CastOutcome =
-        runPlan { v -> planItemUse(data.party, itemId, targetIdx, v.party.size, v) }
+        runPlan { v -> planItemUse(data.party.forBuild(currentBuild), itemId, targetIdx, v.party.size, v) }
 
     private suspend fun runPlan(plan: (MapView) -> CastPlan): CastOutcome {
         val v = _view.value ?: return CastOutcome.Refused(BUSY_UNKNOWN)
@@ -116,6 +120,6 @@ class Kh1Session(
         val key = effective.steady()
         if (key == lastPublishedKey && _view.value != null) return
         lastPublishedKey = key
-        _view.value = buildMapView(data, effective)
+        _view.value = buildMapView(data, effective, currentBuild)
     }
 }

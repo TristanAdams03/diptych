@@ -7,6 +7,25 @@ namespace diptych::core {
 using nlohmann::json;
 
 namespace {
+constexpr Kh1Offsets kSteamOffsets{
+    kWorldOffset, kRoomOffset, kWorldAltOffset, kSoraHpOffset, kSoraHpMaxOffset,
+    kMenuOffset, kCutsceneOffset, kGummiOffset, kInputOffset, false,
+};
+
+// EGS 1.0.0.10 offsets (source: KH1-LUA-LIBRARY EGSGlobal_1_0_0_10.lua + 1fmAPConnector.lua).
+constexpr Kh1Offsets kEgsOffsets{
+    0x2340ECC,  // world
+    0x2340EC4,  // room
+    0x2340E5C,  // worldAlt (_WorldNumber)
+    0x2D5D64C,  // soraHp
+    0x2D5D650,  // soraHpMax
+    0x232E980,  // menu
+    0x237CEE0,  // cutscene
+    0x50832D,   // inGummi (u8 flag on EGS)
+    0x23413B4,  // inputAddress
+    true,
+};
+
 // Runs one read; a failed or throwing read yields null.
 template <class F>
 json field(F&& f) {
@@ -52,30 +71,47 @@ std::string to_hex(const std::vector<uint8_t>& b) {
     return s;
 }
 
+std::optional<Kh1Offsets> kh1_offsets(Build build) {
+    switch (build) {
+        case Build::Steam1002: return kSteamOffsets;
+        case Build::Egs10010: return kEgsOffsets;
+        default: return std::nullopt;
+    }
+}
+
 json kh1_spike_state(IMemory& m, int64_t seq, int64_t ms, bool supported) {
+    return kh1_spike_state(m, Build::Steam1002, seq, ms, supported);
+}
+
+json kh1_spike_state(IMemory& m, Build build, int64_t seq, int64_t ms, bool supported) {
     json d = json::object();
     d["seq"] = seq;
     d["ms"] = ms;
-    if (!supported) {
+    const std::optional<Kh1Offsets> off = supported ? kh1_offsets(build) : std::nullopt;
+    if (!off) {
         for (const char* k : {"world", "room", "worldAlt", "soraHp", "soraHpMax", "inMenu", "inCutscene",
                               "inGummi", "inputBytes"})
             d[k] = nullptr;
         return d;
     }
-    d["world"] = u8_field(m, kWorldOffset);
-    d["room"] = u8_field(m, kRoomOffset);
-    d["worldAlt"] = u8_field(m, kWorldAltOffset);
-    d["soraHp"] = u8_field(m, kSoraHpOffset);
-    d["soraHpMax"] = u8_field(m, kSoraHpMaxOffset);
+    d["world"] = u8_field(m, off->world);
+    d["room"] = u8_field(m, off->room);
+    d["worldAlt"] = u8_field(m, off->worldAlt);
+    d["soraHp"] = u8_field(m, off->soraHp);
+    d["soraHpMax"] = u8_field(m, off->soraHpMax);
     d["inMenu"] = field([&]() -> json {
-        auto v = m.u8(kMenuOffset);
+        auto v = m.u8(off->menu);
         if (!v) return nullptr;
         return *v != 0;
     });
-    d["inCutscene"] = flag32_field(m, kCutsceneOffset);
-    d["inGummi"] = flag32_field(m, kGummiOffset);
+    d["inCutscene"] = flag32_field(m, off->cutscene);
+    d["inGummi"] = off->gummiIsU8 ? field([&]() -> json {
+        auto v = m.u8(off->gummi);
+        if (!v) return nullptr;
+        return *v != 0;
+    }) : flag32_field(m, off->gummi);
     d["inputBytes"] = field([&]() -> json {
-        auto b = m.bytes(kInputOffset, 4);
+        auto b = m.bytes(off->input, 4);
         if (!b || b->size() != 4) return nullptr;
         return to_hex(*b);
     });
@@ -86,14 +122,21 @@ std::string spike_state_frame(const json& data) {
     return json{{"type", "state"}, {"topic", "kh1.spike"}, {"data", data}}.dump();
 }
 
-bool safe_now(IMemory& m) {
+bool safe_now(IMemory& m, Build build) {
     try {
-        auto menu = m.u8(kMenuOffset);
+        const auto off = kh1_offsets(build);
+        if (!off) return false;
+        auto menu = m.u8(off->menu);
         if (!menu || *menu != 0) return false;
-        auto cut = m.u32(kCutsceneOffset);
+        auto cut = m.u32(off->cutscene);
         if (!cut || *cut != 0) return false;
-        auto gummi = m.u32(kGummiOffset);
-        if (!gummi || *gummi != 0) return false;
+        if (off->gummiIsU8) {
+            auto gummi = m.u8(off->gummi);
+            if (!gummi || *gummi != 0) return false;
+        } else {
+            auto gummi = m.u32(off->gummi);
+            if (!gummi || *gummi != 0) return false;
+        }
         return true;
     } catch (...) {
         return false;
@@ -151,16 +194,18 @@ std::optional<std::vector<uint8_t>> DisablingMemory::bytes(uintptr_t off, size_t
 
 // ---- RawWatch ---------------------------------------------------------------------------------
 
-std::vector<std::string> RawWatch::poll(IMemory& m) {
+std::vector<std::string> RawWatch::poll(IMemory& m, Build build) {
     std::vector<std::string> out;
+    const auto off = kh1_offsets(build);
+    if (!off) return out;
     std::optional<uint32_t> cut;
     std::optional<std::vector<uint8_t>> hp;
     try {
-        cut = m.u32(kCutsceneOffset);
+        cut = m.u32(off->cutscene);
     } catch (...) {
     }
     try {
-        hp = m.bytes(kSoraHpMaxOffset - 1, 5);
+        hp = m.bytes(off->soraHpMax - 1, 5);
     } catch (...) {
     }
     if (!cutscene_ || *cutscene_ != cut) {

@@ -212,7 +212,7 @@ TEST_CASE("runtime_refuses_presses_when_the_xinput_hook_fails") {
 
 TEST_CASE("runtime_does_not_hook_an_unsupported_build") {
     RunningRuntime r;
-    r.build = core::Build::Egs10010;
+    r.build = core::Build::Unknown;
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
     r.halt();
     CHECK(r.hookInstalls.load() == 0);
@@ -378,7 +378,8 @@ TEST_CASE("runtime_stops_classifying_once_recognised") {
     REQUIRE(c.handshake());
     REQUIRE(c.sendFrame(0x1, fixture("hello.json")));
     json w = next_of_type(c, "welcome");
-    CHECK(w == json::parse(fixture("welcome_unsupported.json")));
+    CHECK(w["gameBuild"] == "egs-1.0.0.10");
+    CHECK(w["supported"] == true);
 }
 
 TEST_CASE("runtime_streams_watched_regions_to_the_watching_client_only") {

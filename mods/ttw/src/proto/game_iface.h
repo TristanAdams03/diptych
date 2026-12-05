@@ -23,9 +23,16 @@ struct SpikeSnapshot {
     std::optional<float> dt, dr;
     std::optional<int> karma, xp, caps;
     std::optional<std::string> equippedWeapon, activeQuest, gameTime;
+    std::optional<float> equippedWeaponCondition;
+    std::optional<std::string> equippedWeaponAmmo;
+    std::optional<int> equippedWeaponAmmoCount, equippedWeaponClip;
     std::optional<LimbState> limbs;
     std::optional<int> inDC, inNV;
     std::optional<std::string> worldspace, cell;
+    std::optional<std::array<float, 3>> pos;
+    std::optional<float> rotZ;
+    std::optional<std::string> radioStation;
+    std::optional<int> radioPower;
     std::optional<int64_t> snapUs;
     std::optional<std::array<std::array<int, 3>, 5>> colors;  // hudMain,hudAlt,terminal,pipboy,menu
 };

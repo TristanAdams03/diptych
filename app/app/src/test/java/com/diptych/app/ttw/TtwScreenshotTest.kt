@@ -32,16 +32,16 @@ class TtwScreenshotTest {
     private val welcome = parseTtw(Fixtures.load("ttw/welcome.json")) as TtwMsg.Welcome
     private val sampleInv = TtwInventory(
         weapons = listOf(
-            TtwInventoryItem("0001A6B9", "Lincoln's Repeater", count = 1, equipped = true),
-            TtwInventoryItem("00004347", "10mm Pistol", count = 1, equipped = false),
-            TtwInventoryItem("0000433C", "Hunting Rifle", count = 1, equipped = false),
+            TtwInventoryItem("0001A6B9", "Lincoln's Repeater", count = 1, equipped = true, condition = 92.5, hotkey = 1),
+            TtwInventoryItem("00004347", "10mm Pistol", count = 1, equipped = false, condition = 84.0, hotkey = 2),
+            TtwInventoryItem("0000433C", "Hunting Rifle", count = 1, equipped = false, condition = 78.0),
         ),
         armor = listOf(
-            TtwInventoryItem("0001CB5D", "Leather Armor", count = 1, equipped = true, dt = 10.0),
-            TtwInventoryItem("00023030", "Armored Vault 101 Jumpsuit", count = 1, equipped = false, dt = 6.0),
+            TtwInventoryItem("0001CB5D", "Leather Armor", count = 1, equipped = true, dt = 10.0, condition = 88.0),
+            TtwInventoryItem("00023030", "Armored Vault 101 Jumpsuit", count = 1, equipped = false, dt = 6.0, condition = 95.0),
         ),
         aid = listOf(
-            TtwInventoryItem("00015169", "Stimpak", count = 6),
+            TtwInventoryItem("00015169", "Stimpak", count = 6, hotkey = 4),
             TtwInventoryItem("00015167", "RadAway", count = 2),
             TtwInventoryItem("000151A3", "Purified Water", count = 3),
         ),
@@ -65,6 +65,25 @@ class TtwScreenshotTest {
         ),
         perks = listOf(
             TtwPerk("Educated", rank = 1), TtwPerk("Toughness", rank = 2), TtwPerk("Small Frame", rank = 1, trait = true),
+        ),
+        reputations = listOf(
+            TtwReputation("Megaton", 0.65, 0.0, "Liked"),
+            TtwReputation("Goodsprings", 1.0, 0.0, "Idolized"),
+            TtwReputation("NCR", 0.35, 0.1, "Accepted"),
+            TtwReputation("Caesar's Legion", 0.0, 0.6, "Hated"),
+        ),
+    )
+    private val sampleWorld = TtwWorldDump(
+        worldspace = "Wasteland",
+        cell = "Megaton",
+        interior = false,
+        pos = listOf(-4113.5, 5291.0, 1024.25),
+        rotZ = 0.75,
+        markers = listOf(
+            TtwMapMarker("Megaton", 1, -4110.0, 5300.0, true),
+            TtwMapMarker("Springvale", 2, -5200.0, 6400.0, true),
+            TtwMapMarker("Vault 101", 14, -6100.0, 6800.0, true),
+            TtwMapMarker("Super-Duper Mart", 6, -2400.0, 6900.0, false),
         ),
     )
     private val sampleQuests = TtwQuestLog(
@@ -96,6 +115,7 @@ class TtwScreenshotTest {
         inventory = sampleInv,
         character = sampleChar,
         quests = sampleQuests,
+        worldDump = sampleWorld,
         actionNote = "Equipped Lincoln's Repeater",
     )
 
@@ -118,6 +138,9 @@ class TtwScreenshotTest {
 
     /** Quests log + Field Notes tab in Pip-Boy amber. */
     @Test fun questsAndNotes() = snap(live, initialTab = TtwTab.Quests)
+
+    /** World Radar + Landmarks tab in Pip-Boy amber. */
+    @Test fun worldRadar() = snap(live, initialTab = TtwTab.World)
 
     /** No colours reported: stock green. An interior cell in the Mojave, hardcore, the loop stalled. */
     @Test fun mojaveInteriorStalled() = snap(

@@ -93,7 +93,7 @@ void Runtime::step(int64_t now) {
     state_(now);
     if (supported_() && o_.enableHooks && now >= nextRaw_) {
         nextRaw_ = now + kRawWatchMs;
-        for (auto& l : raw_.poll(guarded_)) log_(l);
+        for (auto& l : raw_.poll(guarded_, build_)) log_(l);
     }
     ++ticks_;
     if (now - tickWindowStart_ >= o_.tickReportMs) {
@@ -121,7 +121,8 @@ void Runtime::classify_(int64_t now) {
         } else if (o_.classify) {
             b = o_.classify();
             bn = core::build_name(b);
-            sup = (b == core::Build::Steam1002);
+            sup = (b == core::Build::Steam1002 || b == core::Build::Egs10010);
+            press_.set_build(b);
         }
     } catch (...) {
         bn = "unknown";
@@ -192,7 +193,7 @@ void Runtime::commands_(int64_t now) {
         std::string reply =
             o_.runCommand ? o_.runCommand(supported_(), cmd.id, cmd.name, cmd.args, &watch)
                           : core::run_kh1_command(*o_.mem, supported_(), cmd.id, cmd.name, cmd.args, press_, o_.ring,
-                                                  &guarded_, &watch);
+                                                  &guarded_, &watch, build_);
         if (watch) {
             if (watch->regions.empty())
                 watches_.erase(cmd.client);
@@ -227,7 +228,7 @@ void Runtime::state_(int64_t now) {
         return json{{"type", "state"}, {"topic", o_.spikeTopic}, {"data", d}}.dump();
     };
     json data = o_.buildState ? o_.buildState(guarded_, seq_++, now, supported_())
-                              : core::kh1_spike_state(guarded_, seq_++, now, supported_());
+                              : core::kh1_spike_state(guarded_, build_, seq_++, now, supported_());
     std::unordered_map<server::ClientId, std::string> perClient;
     bool allWatched = false;
     if (!watches_.empty()) {

@@ -50,14 +50,14 @@ class Kh1SessionTest {
         welcome()
         assertEquals(1, link.sent.size)
         assertEquals(data.party.watch, link.sent[0])
-        assertEquals(8, link.sent[0].size)
+        assertEquals(11, link.sent[0].size)
         assertEquals(Region(TestData.PARTY_BASE + 256, 16), link.sent[0][1])
         assertEquals(Region(TestData.SORA_STATS, 113), link.sent[0][3])
-        assertEquals(Region(TestData.SLOTS, 155), link.sent[0][4])
+        assertEquals(Region(TestData.SLOTS, 155), link.sent[0][7])
         // M3: the shortcuts, the A/B swap and the command menu that actions are planned from.
-        assertEquals(Region(TestData.SHORTCUTS, 3), link.sent[0][5])
-        assertEquals(Region(TestData.SWAP, 1), link.sent[0][6])
-        assertEquals(Region(TestData.COMMAND_MENU, 0x28), link.sent[0][7])
+        assertEquals(Region(TestData.SHORTCUTS, 3), link.sent[0][8])
+        assertEquals(Region(TestData.SWAP, 1), link.sent[0][9])
+        assertEquals(Region(TestData.COMMAND_MENU, 0x28), link.sent[0][10])
     }
 
     @Test fun worldChangeResendsWithNewSpans() {
@@ -123,7 +123,8 @@ class Kh1SessionTest {
         val logs = mutableListOf<String>()
         val l = FakeLink()
         val s = CoroutineScope(Dispatchers.Unconfined)
-        val far = WorldDef(98, "Far", watch = List(9) { Region(48150000L + it * 1000L, 10) }) // 8 + 9 = 17 > 16
+        val extraNeeded = MAX_WATCH_REGIONS + 1 - data.party.watch.size
+        val far = WorldDef(98, "Far", watch = List(extraNeeded) { Region(48150000L + it * 1000L, 10) }) // party + far = 17 > 16
         Kh1Session(l, data.copy(worlds = data.worlds + far), s, logs::add)
         l.bus.tryEmit(ServerMsg.Welcome("0.1.0", 0, "kh1", "steam-1.0.0.2", true, listOf("watch")))
         l.bus.tryEmit(ServerMsg.State("kh1.spike", state(98, 0, null)))
@@ -156,9 +157,10 @@ class Kh1SessionTest {
     }
 
     @Test fun closeSpansMergeBeforeAnythingIsDropped() {
-        // 7 party essentials + stats + 9 world spans = 17 > 16; two world spans 40 bytes apart merge into one.
+        // Party watch + world spans = 17 > 16; two world spans 40 bytes apart merge into one.
+        val neededWorldSpans = MAX_WATCH_REGIONS + 1 - data.party.watch.size
         val w = WorldDef(1, "x", watch = listOf(Region(48150000L, 10), Region(48150050L, 10)) +
-            List(7) { Region(48160000L + it * 1000L, 1) })
+            List(neededWorldSpans - 2) { Region(48160000L + it * 1000L, 1) })
         val plan = planWatch(data.party, w)
         assertEquals(1, plan.merged)
         assertTrue(plan.dropped.isEmpty())

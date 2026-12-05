@@ -154,3 +154,24 @@ TEST_CASE("RawWatch: logs raw inCutscene and maxHP bytes when they change") {
     REQUIRE(next.size() == 1);
     CHECK(next[0].find("0x00000002") != std::string::npos);
 }
+
+TEST_CASE("egs_1_0_0_10: state and safe_now read EGS offsets") {
+    auto off = kh1_offsets(Build::Egs10010);
+    REQUIRE(off.has_value());
+    CHECK(off->world == 0x2340ECC);
+    CHECK(off->room == 0x2340EC4);
+    CHECK(off->soraHp == 0x2D5D64C);
+    FakeMemory m;
+    m.set(off->world, 5);
+    m.set(off->room, 9);
+    m.set(off->soraHp, 42);
+    m.set(off->soraHpMax, 60);
+    const json d = kh1_spike_state(m, Build::Egs10010, 1, 2, true);
+    CHECK(d["world"] == 5);
+    CHECK(d["room"] == 9);
+    CHECK(d["soraHp"] == 42);
+    CHECK(d["soraHpMax"] == 60);
+    CHECK(safe_now(m, Build::Egs10010));
+    m.set(off->gummi, 1);
+    CHECK_FALSE(safe_now(m, Build::Egs10010));
+}

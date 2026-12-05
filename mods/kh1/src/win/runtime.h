@@ -99,7 +99,9 @@ private:
     void send_press_result_();
     void hook_();
     void go_inert_() noexcept;
-    bool supported_() const { return o_.classifyBuild ? buildSupported_ : (build_ == core::Build::Steam1002); }
+    bool supported_() const {
+        return o_.classifyBuild ? buildSupported_ : (build_ == core::Build::Steam1002 || build_ == core::Build::Egs10010);
+    }
     proto::Info info_() const;
 
     RuntimeOptions o_;

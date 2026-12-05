@@ -31,6 +31,7 @@ data class Kh2SoraState(
     val drive: Int? = null,
     val maxDrive: Int? = null,
     val level: Int? = null,
+    val weaponId: Int? = null,
 )
 
 @Immutable
@@ -40,6 +41,27 @@ data class Kh2AllyState(
     val maxHp: Int? = null,
     val mp: Int? = null,
     val maxMp: Int? = null,
+    val charId: Int? = null,
+)
+
+@Immutable
+@Serializable
+data class Kh2MagicState(
+    val fire: Int? = null,
+    val blizzard: Int? = null,
+    val thunder: Int? = null,
+    val cure: Int? = null,
+    val magnet: Int? = null,
+    val reflect: Int? = null,
+)
+
+@Immutable
+@Serializable
+data class Kh2SummonsState(
+    val stitch: Boolean? = null,
+    val chickenLittle: Boolean? = null,
+    val genie: Boolean? = null,
+    val peterPan: Boolean? = null,
 )
 
 @Immutable
@@ -84,9 +106,14 @@ data class Kh2State(
     val pauseMenu: Int? = null,
     val openMenu: Int? = null,
     val loading: Boolean? = null,
+    val munny: Int? = null,
+    val tornPages: Int? = null,
     val sora: Kh2SoraState? = null,
     val allies: List<Kh2AllyState>? = null,
     val forms: Kh2FormsState? = null,
+    val magic: Kh2MagicState? = null,
+    val summons: Kh2SummonsState? = null,
+    val reportsMask: Int? = null,
     val proofs: Kh2ProofsState? = null,
     val regions: List<RegionHex>? = null,
 ) {

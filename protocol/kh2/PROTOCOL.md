@@ -57,9 +57,14 @@ attach can still be diagnosed from the app.
 | `pauseMenu` | int\|null | `Pause` (`u8`) |
 | `openMenu` | int\|null | `CurrentOpenMenu` (`u8`) |
 | `loading` | bool\|null | `LoadingIndicator != 0` (`false` on EGS) |
-| `sora` | object\|null | `{hp, maxHp, mp, maxMp, driveCharge, drive, maxDrive, level}` |
-| `allies` | array\|null | `[{hp, maxHp, mp, maxMp}, {hp, maxHp, mp, maxMp}]` (`Slot2`, `Slot3`) |
+| `munny` | int\|null | `Save + 0x2440` (`u32` LE) |
+| `tornPages` | int\|null | `Save + 0x3598` (`u8`) |
+| `sora` | object\|null | `{hp, maxHp, mp, maxMp, driveCharge, drive, maxDrive, level, weaponId}` (`weaponId` = `u16` at `Save + 0x24F0`) |
+| `allies` | array\|null | `[{hp, maxHp, mp, maxMp, charId}, {hp, maxHp, mp, maxMp, charId}]` (`Slot2`, `Slot3`, `charId` from `Save + 0x3534 + worldId * 4`) |
 | `forms` | object\|null | `{valor, wisdom, limit, master, final}`, each `{unlocked:bool\|null, level:int\|null}` |
+| `magic` | object\|null | `{fire, blizzard, thunder, cure, magnet, reflect}` (`u8` `0..3` at `Save + 0x3594..0x3597, 0x35CF, 0x35D0`) |
+| `summons` | object\|null | `{stitch, chickenLittle, genie, peterPan}` (`bool\|null` from `Save + 0x36C0` & `0x36C4`) |
+| `reportsMask` | int\|null | 13-bit mask of Secret Ansem Reports 1..13 across `Save + 0x36C4..0x36C6` (`bits 0..12`) |
 | `proofs` | object\|null | `{connection:int\|null, nonexistence:int\|null, peace:int\|null}` (`Save + 0x36B2..0x36B4`) |
 | `regions` | array (only with a watch) | `[{offset:int, hex:string\|null}]`: this client's `kh2.watch` regions, in watch order |
 

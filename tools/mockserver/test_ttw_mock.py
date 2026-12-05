@@ -99,10 +99,11 @@ async def test_commands_ok_and_unknown():
         r = await rpc(ws, {"type": "command", "id": "c2", "name": "spike.dumpWorld", "args": {}})
         assert r["ok"] is True and r["error"] is None
         d = r["data"]
-        assert set(d) == {"worldspace", "parentWorldspace", "cell", "interior", "pos"}
+        assert set(d) == {"worldspace", "parentWorldspace", "cell", "interior", "pos", "rotZ", "markers"}
         assert d["worldspace"] == "Wasteland" and d["parentWorldspace"] is None
         assert d["cell"] == "Megaton" and d["interior"] is False
         assert isinstance(d["pos"], list) and len(d["pos"]) == 3
+        assert len(d["markers"]) >= 1 and d["markers"][0]["name"] == "Megaton"
         r = await rpc(ws, {"type": "command", "id": "c3", "name": "nope", "args": {}})
         assert r["ok"] is False and r["error"] == "unknown command" and r["id"] == "c3"
 
@@ -175,6 +176,7 @@ async def test_character_quests_and_action():
     async with server, connect(url) as ws:
         ch = await rpc(ws, {"type": "command", "id": "q1", "name": "spike.character", "args": {}})
         assert ch["ok"] is True and len(ch["data"]["special"]) == 7 and len(ch["data"]["skills"]) == 13
+        assert len(ch["data"]["reputations"]) >= 1 and ch["data"]["reputations"][0]["standing"] == "Liked"
         qu = await rpc(ws, {"type": "command", "id": "q2", "name": "spike.quests", "args": {}})
         assert qu["ok"] is True and qu["data"]["activeQuestId"] == "00014E86" and len(qu["data"]["quests"]) == 3
         ac = await rpc(ws, {"type": "command", "id": "q3", "name": "spike.action", "args": {"action": "quicksave"}})

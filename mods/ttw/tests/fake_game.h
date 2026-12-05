@@ -18,10 +18,18 @@ struct FakeGame : ttwds::proto::IGame {
             s.hp = 245.0f; s.hpMax = 280.0f; s.hardcore = false; s.interior = false;
             s.dt = 14.0f; s.dr = 0.0f; s.karma = 150; s.xp = 12450; s.caps = 482;
             s.equippedWeapon = "Lincoln's Repeater";
+            s.equippedWeaponCondition = 92.5f;
+            s.equippedWeaponAmmo = ".44 Magnum Round";
+            s.equippedWeaponAmmoCount = 24;
+            s.equippedWeaponClip = 15;
             s.activeQuest = "The Power of the Atom";
             s.gameTime = "14:30 \xC2\xB7 08.17.2277";
             s.limbs = ttwds::proto::LimbState{100, 92, 100, 100, 88, 100};
             s.worldspace = "WastelandNV"; s.cell = "Goodsprings";
+            s.pos = std::array<float, 3>{-70160.0f, 2872.5f, 8640.0f};
+            s.rotZ = 0.75f;
+            s.radioStation = "Radio New Vegas";
+            s.radioPower = 90;
             if (ttw) { s.inDC = 0; s.inNV = 1; }
         }
         return s;
@@ -54,7 +62,8 @@ struct FakeGame : ttwds::proto::IGame {
         return {true, "", nlohmann::json{
             {"special", nlohmann::json::array({{{"name", "Strength"}, {"val", 6}, {"base", 6}}})},
             {"skills", nlohmann::json::array({{{"name", "Guns"}, {"val", 82}, {"base", 80}}})},
-            {"perks", nlohmann::json::array({{{"name", "Educated"}, {"rank", 1}, {"trait", false}}})}}};
+            {"perks", nlohmann::json::array({{{"name", "Educated"}, {"rank", 1}, {"trait", false}}})},
+            {"reputations", nlohmann::json::array({{{"name", "Megaton"}, {"famePct", 0.65}, {"infamyPct", 0.0}, {"standing", "Liked"}}})}}};
     }
     ttwds::proto::CommandResult getQuests() override {
         ++questsCalls;

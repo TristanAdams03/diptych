@@ -59,18 +59,25 @@ data class MapView(
     /** Treasures grouped by room id across the current world, with live opened status. */
     val worldChests: Map<Int, List<RoomChest>> = emptyMap(),
     val isGummi: Boolean = false,
+    val sharedAbilities: List<SharedAbilityStatus> = emptyList(),
+    val collectibles: CollectiblesSummary = CollectiblesSummary(null, 99, emptyList(), null, 5, emptyList()),
 )
 
 /** The companion's view of one state frame; each learned spell and equipped item carries why it can't act now. */
-fun buildMapView(data: Kh1Data, state: SpikeData): MapView =
-    withItemActions(data.party, withSpellActions(data.party, buildBaseView(data, state)))
+fun buildMapView(data: Kh1Data, state: SpikeData, gameBuild: String? = null): MapView {
+    val party = data.party.forBuild(gameBuild)
+    return withItemActions(party, withSpellActions(party, buildBaseView(data, state, gameBuild)))
+}
 
-private fun buildBaseView(data: Kh1Data, state: SpikeData): MapView {
+private fun buildBaseView(data: Kh1Data, state: SpikeData, gameBuild: String? = null): MapView {
     val regions = state.regions.orEmpty()
-    val actions = decodeActionState(data.party, regions)
-    val world = data.world(state.world)
-    val party = decodeParty(data.party, regions)
-    val sora = decodeSoraStatus(data.party, regions)
+    val partyCfg = data.party.forBuild(gameBuild)
+    val actions = decodeActionState(partyCfg, regions)
+    val world = data.world(state.world)?.forBuild(gameBuild)
+    val party = decodeParty(partyCfg, regions)
+    val sora = decodeSoraStatus(partyCfg, regions)
+    val sharedAbilities = decodeSharedAbilities(partyCfg, regions)
+    val collectibles = decodeCollectibles(partyCfg, regions)
     val busyReason = busyReason(state, party.firstOrNull()?.mp)
     val canAct = busyReason == null
     val worldName = world?.name ?: "World ${state.world ?: "?"}"
@@ -92,6 +99,8 @@ private fun buildBaseView(data: Kh1Data, state: SpikeData): MapView {
             worlds = summaries,
             actions = actions,
             isGummi = state.inGummi == true,
+            sharedAbilities = sharedAbilities,
+            collectibles = collectibles,
         )
     }
 
@@ -153,6 +162,8 @@ private fun buildBaseView(data: Kh1Data, state: SpikeData): MapView {
         roomChests = currentChests,
         worldChests = byRoomChests,
         isGummi = state.inGummi == true,
+        sharedAbilities = sharedAbilities,
+        collectibles = collectibles,
     )
 }
 

@@ -21,7 +21,7 @@ Example frames for each message are in `fixtures/`. The mod listens on **127.0.0
 Addresses are offsets from `GetModuleHandleW(nullptr)`. Gate (source: `KH1-LUA-LIBRARY` `VersionCheck.lua`):
 
 - byte at `0x4698D2` == `0x6A` -> `steam-1.0.0.2`, `supported:true`
-- byte at `0x46A822` == `0x6A` -> `egs-1.0.0.10`, recognised, `supported:false` in M0
+- byte at `0x46A822` == `0x6A` -> `egs-1.0.0.10`, `supported:true` (EGS offsets: `world=0x2340ECC`, `room=0x2340EC4`, `worldAlt=0x2340E5C`, `soraHp=0x2D5D64C`, `soraHpMax=0x2D5D650`, `menu=0x232E980`, `cutscene=0x237CEE0`, `gummi=0x50832D`, `input=0x23413B4`; save/inventory block offsets shift `+0xA00` from Steam `1.0.0.2`)
 - anything else -> `unknown`, `supported:false`
 
 When `supported` is false, `state` carries `null` for every data field except `seq` and `ms` (see `state_unsupported.json`),
