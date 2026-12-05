@@ -307,7 +307,7 @@ def build_party():
         },
         "tornPages": {
             "offset": 0x2DEA760,
-            "length": 1,
+            "length": 20,
             "total": 5,
             "confidence": "source",
         },

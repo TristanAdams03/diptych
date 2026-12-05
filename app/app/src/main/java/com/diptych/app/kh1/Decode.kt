@@ -264,8 +264,9 @@ fun decodeSharedAbilities(party: PartyConfig, regions: List<RegionHex>): List<Sh
         val eqMap = mutableMapOf<Int, Boolean>()
         for (i in 0 until def.length) {
             val raw = b[base + i].toInt() and 0xFF
-            if (raw == 0) break
+            if (raw == 0) continue
             val id = raw and 0x7F
+            if (id.toString() !in def.names) continue
             val eq = (raw and 0x80) != 0
             counts[id] = (counts[id] ?: 0) + 1
             eqMap[id] = (eqMap[id] ?: false) || eq
@@ -280,7 +281,7 @@ fun decodeSharedAbilities(party: PartyConfig, regions: List<RegionHex>): List<Sh
     }.orEmpty()
 }
 
-/** Decodes Dalmatian puppy flags, Torn Pages available, and Synthesis material stock. */
+/** Decodes Dalmatian puppy flags, Torn Pages (vanilla + rando), and Synthesis material stock. */
 fun decodeCollectibles(party: PartyConfig, regions: List<RegionHex>): CollectiblesSummary {
     val pDef = party.puppies
     var puppiesFound: Int? = null
@@ -303,11 +304,21 @@ fun decodeCollectibles(party: PartyConfig, regions: List<RegionHex>): Collectibl
             trios = List(trioCount) { t -> foundBits[3 * t] && foundBits[3 * t + 1] && foundBits[3 * t + 2] }
         }
     }
-    val tornPages = party.tornPages?.let { readU8(regions, it.offset) }?.coerceIn(0, party.tornPages.total)
     val invBase = party.inventory?.offset
+    val randoTorn = party.tornPages?.let { readU8(regions, it.offset) }
+    val invTornReadable = invBase != null && readU8(regions, invBase + 212) != null
+    val tornPages = if (randoTorn != null || invTornReadable) {
+        var vanillaFound = 0
+        for (i in 0 until 5) {
+            val inBag = invBase?.let { (readU8(regions, it + 212 + i) ?: 0) > 0 } == true
+            val converted = party.tornPages?.let { (readU8(regions, it.offset + 0x0F + i) ?: 0) > 0 } == true
+            if (inBag || converted) vanillaFound++
+        }
+        maxOf(randoTorn ?: 0, vanillaFound).coerceIn(0, party.tornPages?.total ?: 5)
+    } else null
     val synthList = if (party.synth != null && invBase != null) {
         party.synth.materials.mapNotNull { m ->
-            val cnt = readU8(regions, invBase + (m.id - 1)) ?: return@mapNotNull null
+            val cnt = readU8(regions, invBase + m.id) ?: return@mapNotNull null
             SynthesisStock(m.name, cnt)
         }
     } else emptyList()

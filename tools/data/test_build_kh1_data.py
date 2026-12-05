@@ -285,7 +285,7 @@ def test_party_regions():
         {"offset": 0x2D5CE4C, "length": 16},
         {"offset": 0x2DE9364, "length": 113},
         {"offset": 0x2DE9893, "length": 111},
-        {"offset": 0x2DEA760, "length": 1},
+        {"offset": 0x2DEA760, "length": 20},
         {"offset": 0x2DEAA63, "length": 13},
         {"offset": 0x2DE97EF, "length": 155},
         {"offset": 0x2DE9BA4, "length": 3},

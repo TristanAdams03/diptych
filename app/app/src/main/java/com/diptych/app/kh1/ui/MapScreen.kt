@@ -1299,12 +1299,13 @@ private fun ColumnScope.CollectiblesPane(col: CollectiblesSummary) {
             }
         }
     }
+    val sortedSynth = remember(col.synthMaterials) { col.synthMaterials.sortedByDescending { it.count > 0 } }
     Text("SYNTHESIS MATERIALS (${col.synthMaterials.count { it.count > 0 }}/${col.synthMaterials.size})", color = Kh1Colors.Muted, fontFamily = Fredoka, fontWeight = FontWeight.W600, fontSize = 10.sp)
-    if (col.synthMaterials.isEmpty()) {
+    if (sortedSynth.isEmpty()) {
         EmptyNote("Synthesis inventory unavailable.")
     } else {
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            items(col.synthMaterials.chunked(2)) { pair ->
+            items(sortedSynth.chunked(2)) { pair ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (m in pair) {
                         val has = m.count > 0

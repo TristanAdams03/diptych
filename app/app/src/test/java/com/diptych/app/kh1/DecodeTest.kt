@@ -66,19 +66,25 @@ class DecodeTest {
 
     @Test fun accessoriesSharedAbilitiesPuppiesTornPagesAndSynthDecode() {
         val synthShared = ByteArray(111).also {
-            it[0] = 2 // Serenity Power (id 155)
-            it[2] = 4 // Mythril Stone (id 157)
-            it[0x2DE98E1 - 0x2DE9893] = 5 // Lucid Shard (id 233)
-            it[0x2DE98F7 - 0x2DE9893] = 3 // Orichalcum (id 255)
+            it[0x2DE9894 - 0x2DE9893] = 2 // Serenity Power (id 155)
+            it[0x2DE9896 - 0x2DE9893] = 4 // Mythril Stone (id 157)
+            it[0x2DE98CD - 0x2DE9893] = 1 // Torn Page id 212 in bag (vanilla KH1)
+            it[0x2DE98CE - 0x2DE9893] = 1 // Torn Page id 213 in bag (vanilla KH1)
+            it[0x2DE98E2 - 0x2DE9893] = 5 // Lucid Shard (id 233)
+            it[0x2DE98F8 - 0x2DE9893] = 3 // Orichalcum (id 255)
             it[0x2DE98F9 - 0x2DE9893] = (0x80 or 1).toByte() // High Jump equipped
-            it[0x2DE98FA - 0x2DE9893] = 3 // Glide unlocked
+            it[0x2DE98FB - 0x2DE9893] = 3 // Glide unlocked (after a 0 gap)
         }
         val pupBytes = ByteArray(13).also {
             it[0] = 0xE0.toByte() // Puppies 1, 2, 3 (Trio 0 complete!)
         }
+        val tornBytes = ByteArray(20).also {
+            it[0] = 0 // Rando byte 0 -> should still detect 2 in bag + 1 converted = 3
+            it[0x11] = 1 // Torn Page 3 converted in 100 Acre Wood
+        }
         val regions = TestData.soraStatusRegions() + listOf(
             RegionHex(0x2DE9893L, synthShared.joinToString("") { "%02x".format(it) }),
-            RegionHex(0x2DEA760L, "03"),
+            RegionHex(0x2DEA760L, tornBytes.joinToString("") { "%02x".format(it) }),
             RegionHex(0x2DEAA63L, pupBytes.joinToString("") { "%02x".format(it) }),
         )
         val shared = decodeSharedAbilities(data.party, regions)
@@ -90,6 +96,7 @@ class DecodeTest {
         assertTrue(col.puppyTriosFound[0])
         assertEquals(false, col.puppyTriosFound[1])
         assertEquals(3, col.tornPages)
+        assertEquals(2, col.synthMaterials.first { it.name == "Serenity Power" }.count)
         assertEquals(5, col.synthMaterials.first { it.name == "Lucid Shard" }.count)
         assertEquals(3, col.synthMaterials.first { it.name == "Orichalcum" }.count)
     }

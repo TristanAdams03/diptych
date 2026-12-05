@@ -92,22 +92,29 @@ class MapScreenshotTest {
         val pups = ByteArray(partyCfg.puppies!!.length).also {
             it[0] = 0xFF.toByte(); it[1] = 0xE7.toByte(); it[2] = 0x03
         }
-        val pages = byteArrayOf(3)
+        val pages = ByteArray(partyCfg.tornPages!!.length).also { it[0] = 3 }
         val invOffset = partyCfg.inventory!!.offset
         val baseRegions = party().map { r ->
             val len = (r.hex?.length ?: 0) / 2
             if (r.offset <= invOffset && invOffset < r.offset + len) {
                 val arr = r.hex!!.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
-                for ((idx, m) in partyCfg.synth!!.materials.take(3).withIndex()) {
-                    val pos = (invOffset + (m.id - 1) - r.offset).toInt()
-                    if (pos in arr.indices) arr[pos] = (5 - idx).toByte()
+                for ((idx, m) in partyCfg.synth!!.materials.take(2).withIndex()) {
+                    val pos = (invOffset + m.id - r.offset).toInt()
+                    if (pos in arr.indices) arr[pos] = (4 - idx).toByte()
                 }
                 r.copy(hex = hex(arr))
             } else r
         }
+        val synthDef = partyCfg.synth!!
+        val synthBytes = ByteArray(synthDef.length).also { b ->
+            b[(invOffset + 233 - synthDef.offset).toInt()] = 5 // Lucid Shard
+            b[(invOffset + 238 - synthDef.offset).toInt()] = 3 // Power Shard
+            b[(invOffset + 255 - synthDef.offset).toInt()] = 2 // Orichalcum
+        }
         val extra = listOf(
             RegionHex(partyCfg.puppies!!.offset, hex(pups)),
             RegionHex(partyCfg.tornPages!!.offset, hex(pages)),
+            RegionHex(synthDef.offset, hex(synthBytes)),
         )
         val view = buildMapView(TestData.data, safe(3, 2, baseRegions + extra))
         paparazzi.snapshot {
