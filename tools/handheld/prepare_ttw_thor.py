@@ -86,11 +86,13 @@ CUSTOM_OVERRIDES: dict[str, dict[str, str]] = {
 }
 
 NVTF_OVERRIDES: dict[str, dict[str, str]] = {
+    "Main": {
+        "bModifyDirectXBehavior": "1",
+    },
     "ThreadingTweaks": {
         "bAddPauseToSpinLocks": "0",
     },
     "DirectX": {
-        "bModifyDirectXBehavior": "1",
         "bUseDefaultPoolForTextures": "1",
     },
 }
