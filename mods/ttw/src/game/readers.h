@@ -35,6 +35,9 @@ public:
     void onExitToMainMenu();
     // Load-order index of TaleOfTwoWastelands.esm, -1 if absent or unreadable.
     int ttwModIndex();
+    // Cell name from the last snapshot ("" until one ran, e.g. no client connected). For the
+    // hitch log only: a cached copy, never a game read.
+    const char* lastCell() const { return lastCell_; }
 
     bool saveLoaded() override { return loaded_; }
     const char* blockedReason() override;
@@ -78,6 +81,7 @@ private:
     uint32_t lastColorsRaw_[5] = {};
     bool colorsLogged_ = false;
     bool firstSnapshotLogged_ = false;
+    char lastCell_[64] = {};
 };
 
 }  // namespace ttwds::game

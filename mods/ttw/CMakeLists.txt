@@ -38,7 +38,8 @@ endfunction()
 file(GLOB TTWDS_NET_SRC CONFIGURE_DEPENDS src/net/*.cpp)
 file(GLOB TTWDS_PROTO_SRC CONFIGURE_DEPENDS src/proto/*.cpp)
 # Engine-free parts of the game layer (unit-tested on Linux).
-set(TTWDS_GAME_PORTABLE_SRC src/game/config.cpp src/game/log.cpp src/game/format.cpp)
+set(TTWDS_GAME_PORTABLE_SRC src/game/config.cpp src/game/log.cpp src/game/format.cpp
+  src/game/doctor.cpp src/game/perf.cpp)
 set(TTWDS_SERVER_SRC)
 if(WIN32)
   file(GLOB TTWDS_SERVER_SRC CONFIGURE_DEPENDS src/server/*.cpp)
@@ -114,7 +115,8 @@ if(WIN32 AND MSVC)
   add_library(ttw_dualscreen SHARED
     src/game/nvse_main.cpp src/game/readers.cpp src/game/commands.cpp src/game/seh.cpp
     src/game/exports.def)
-  target_link_libraries(ttw_dualscreen PRIVATE ttwds_core xnvse_sdk)
+  # advapi32: registry (container doctor's Installed Path).
+  target_link_libraries(ttw_dualscreen PRIVATE ttwds_core xnvse_sdk advapi32)
   target_compile_options(ttw_dualscreen PRIVATE ${XNVSE_FLAGS})
   ttwds_warnings(ttw_dualscreen)
   set_target_properties(ttw_dualscreen PROPERTIES OUTPUT_NAME ttw_dualscreen PREFIX "")

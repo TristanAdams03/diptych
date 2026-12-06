@@ -760,7 +760,9 @@ proto::CommandResult NvseGame::dumpWorld() {
                             {"pos", nlohmann::json::array({w.pos[0], w.pos[1], w.pos[2]})},
                             {"rotZ", w.rotZ},
                             {"markers", std::move(mArr)}};
-    log_.info("dumpWorld: %s", r.data.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace).c_str());
+    // Many KB with TTW's marker list: debug only, and not even serialized below debug.
+    if (log_.level() >= LogLevel::Debug)
+        log_.debug("dumpWorld: %s", r.data.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace).c_str());
     return r;
 }
 

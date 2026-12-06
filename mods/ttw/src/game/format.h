@@ -1,5 +1,5 @@
 #pragma once
-// Pure formatting helpers for the xNVSE layer (portable, unit-tested).
+// Pure formatting / path / INI helpers for the xNVSE layer (portable, unit-tested).
 #include <array>
 #include <cstdint>
 #include <string>
@@ -22,5 +22,23 @@ std::array<int, 3> rgb_from_system_color(uint32_t raw);
 // Bethesda/TTW Capital Wasteland leaves internal region-grid markers ("DC01a".."DC25a")
 // marked Visible in Wasteland's persistent cell; skip them in player-facing marker lists.
 bool is_internal_map_marker(const char* name);
+
+// ---- Container doctor (see game/doctor.h) ----
+// Game root from this DLL's path, which must be <root>\Data\NVSE\Plugins\<file>
+// (case-insensitive, '\' or '/'). "A:\Data\NVSE\Plugins\x.dll" -> "A:". Empty if not.
+std::string game_root_from_plugin_path(const std::string& dllPath);
+// Registry "Installed Path" for a game root: the root plus exactly one trailing backslash.
+std::string installed_path_value(const std::string& root);
+// Same path ignoring ASCII case and '\' vs '/' (a trailing separator still counts).
+bool same_path_ci(const std::string& a, const std::string& b);
+// Raw first line (no EOL) holding `key` (key=value) inside [section]; empty if absent.
+// Section and key are case-insensitive; ';' / '#' comment lines are skipped.
+std::string ini_find_line(const std::string& text, const char* section, const char* key);
+// `text` with the first `key` line of [section] replaced by `line`. A missing key is inserted
+// right after the section header; a missing section is appended. Everything else is kept
+// byte for byte, and new line breaks follow the file's own style (CRLF unless it is LF only).
+std::string ini_set_line(const std::string& text, const char* section, const char* key, const std::string& line);
+// 64-bit FNV-1a, as 16 lowercase hex digits (change stamp of a staged file).
+std::string content_stamp(const std::string& data);
 
 }  // namespace ttwds::game

@@ -92,6 +92,12 @@ Config parse_config(std::string_view text) {
             else if (v == "info") c.logLevel = LogLevel::Info;
             else if (v == "debug") c.logLevel = LogLevel::Debug;
             else c.warnings.push_back("LogLevel '" + std::string(value) + "' unknown; using info");
+        } else if (section == "doctor" && key == "mode") {
+            const std::string v = lower(value);
+            if (v == "auto") c.doctor = DoctorMode::Auto;
+            else if (v == "on") c.doctor = DoctorMode::On;
+            else if (v == "off") c.doctor = DoctorMode::Off;
+            else c.warnings.push_back("Doctor Mode '" + std::string(value) + "' unknown; using auto");
         }
     }
     return c;

@@ -1,11 +1,14 @@
 #include <doctest/doctest.h>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <string>
 #include "game/config.h"
+#include "game/doctor.h"
 #include "game/format.h"
 #include "game/log.h"
+#include "game/perf.h"
 #include "test_paths.h"
 
 using namespace ttwds::game;
@@ -190,4 +193,254 @@ TEST_CASE("internal map marker filter rejects DC grid ids and keeps real places"
     CHECK_FALSE(is_internal_map_marker("Dogmeat's Territorial Mark"));
     CHECK_FALSE(is_internal_map_marker("D.C. Ruins"));
     CHECK_FALSE(is_internal_map_marker("DC Interiors"));
+}
+
+TEST_CASE("config doctor mode") {
+    CHECK(parse_config("").doctor == DoctorMode::Auto);
+    CHECK(parse_config("[Doctor]\nMode=OFF\n").doctor == DoctorMode::Off);
+    CHECK(parse_config("[doctor]\nmode = on ; force on a PC\n").doctor == DoctorMode::On);
+    const Config bad = parse_config("[Doctor]\nMode=sometimes\n");
+    CHECK(bad.doctor == DoctorMode::Auto);
+    CHECK(bad.warnings.size() == 1);
+    CHECK(parse_config("Mode=off\n[Debug]\nMode=off\n").doctor == DoctorMode::Auto);
+}
+
+TEST_CASE("game root from plugin path") {
+    CHECK(game_root_from_plugin_path("A:\\Data\\NVSE\\Plugins\\ttw_dualscreen.dll") == "A:");
+    CHECK(game_root_from_plugin_path("C:\\Games\\Fallout New Vegas\\data\\nvse\\plugins\\ttw_dualscreen.dll") ==
+          "C:\\Games\\Fallout New Vegas");
+    CHECK(game_root_from_plugin_path("Z:/fnv/Data/NVSE/Plugins/ttw_dualscreen.dll") == "Z:/fnv");
+    CHECK(game_root_from_plugin_path("C:\\x\\Data\\NVSE\\ttw_dualscreen.dll").empty());
+    CHECK(game_root_from_plugin_path("C:\\x\\Data\\NVSE\\Plugins\\").empty());
+    CHECK(game_root_from_plugin_path("Data\\NVSE\\Plugins\\ttw_dualscreen.dll").empty());
+    CHECK(game_root_from_plugin_path("ttw_dualscreen.dll").empty());
+    CHECK(game_root_from_plugin_path("").empty());
+}
+
+TEST_CASE("installed path value and path compare") {
+    CHECK(installed_path_value("A:") == "A:\\");
+    CHECK(installed_path_value("C:\\Games\\FNV\\") == "C:\\Games\\FNV\\");
+    CHECK(installed_path_value("C:/Games/FNV//") == "C:/Games/FNV\\");
+    CHECK(installed_path_value("").empty());
+    CHECK(same_path_ci("a:\\", "A:/"));
+    CHECK(same_path_ci("C:\\Games\\FNV\\", "c:/games/fnv/"));
+    CHECK_FALSE(same_path_ci("A:", "A:\\"));  // "A:" + "Data" would be drive-relative
+    CHECK_FALSE(same_path_ci("C:\\FNV\\", "D:\\FNV\\"));
+}
+
+TEST_CASE("ini_find_line is section-aware and case-insensitive") {
+    const std::string prefs =
+        "[General]\r\nsD3DDevice=\"wrong section\"\r\n"
+        "[Display]\r\n;sD3DDevice=\"commented\"\r\n  SD3DDEVICE = \"Turnip Adreno (TM) 740\"\r\niSize W=1280\r\n";
+    CHECK(ini_find_line(prefs, "display", "sD3DDevice") == "  SD3DDEVICE = \"Turnip Adreno (TM) 740\"");
+    CHECK(ini_find_line(prefs, "Display", "iSize W") == "iSize W=1280");
+    CHECK(ini_find_line(prefs, "Display", "iSize").empty());
+    CHECK(ini_find_line(prefs, "Water", "sD3DDevice").empty());
+    CHECK(ini_find_line("\xEF\xBB\xBF[Display]\nsD3DDevice=x", "Display", "sD3DDevice") == "sD3DDevice=x");
+}
+
+TEST_CASE("ini_set_line replaces, inserts and appends without touching anything else") {
+    const std::string dev = "sD3DDevice=\"Turnip Adreno (TM) 740\"";
+    // Replace in place; the rest is byte-identical (comments, odd spacing, CRLF).
+    CHECK(ini_set_line("[General]\r\nsD3DDevice=keep\r\n[Display]\r\n; c\r\nsD3DDevice=\"NVIDIA RTX\"\r\nx = 1\r\n",
+                       "Display", "sD3DDevice", dev) ==
+          "[General]\r\nsD3DDevice=keep\r\n[Display]\r\n; c\r\n" + dev + "\r\nx = 1\r\n");
+    // Missing key: right after the first matching header, LF style kept.
+    CHECK(ini_set_line("[display]\nx=1\n", "Display", "sD3DDevice", dev) == "[display]\n" + dev + "\nx=1\n");
+    // Header is the last line without a line break.
+    CHECK(ini_set_line("[A]\r\n[Display]", "Display", "sD3DDevice", dev) == "[A]\r\n[Display]\r\n" + dev + "\r\n");
+    // Missing section: appended, CRLF by default.
+    CHECK(ini_set_line("[A]\r\nk=v", "Display", "sD3DDevice", dev) == "[A]\r\nk=v\r\n[Display]\r\n" + dev + "\r\n");
+    CHECK(ini_set_line("", "Display", "sD3DDevice", dev) == "[Display]\r\n" + dev + "\r\n");
+    // Last line without a break is replaced and stays without one.
+    CHECK(ini_set_line("[Display]\nsD3DDevice=old", "Display", "sD3DDevice", dev) == "[Display]\n" + dev);
+}
+
+TEST_CASE("content stamp") {
+    CHECK(content_stamp("") == "cbf29ce484222325");  // FNV-1a 64 offset basis
+    CHECK(content_stamp("a") == "af63dc4c8601ec8c");
+    CHECK(content_stamp("abc") != content_stamp("abd"));
+    CHECK(content_stamp("x").size() == 16);
+}
+
+namespace {
+
+namespace fs = std::filesystem;
+
+void put(const fs::path& p, const std::string& data) {
+    fs::create_directories(p.parent_path());
+    std::ofstream f(p, std::ios::binary | std::ios::trunc);
+    f << data;
+}
+
+std::string get(const fs::path& p) {
+    std::ifstream f(p, std::ios::binary);
+    std::stringstream ss;
+    ss << f.rdbuf();
+    return ss.str();
+}
+
+struct DoctorFixture {
+    fs::path base;
+    DoctorPaths paths;
+    DoctorFixture() {
+        base = fs::temp_directory_path() / "ttwds_doctor_test";
+        std::error_code ec;
+        fs::remove_all(base, ec);
+        paths.root = (base / "game").string();
+        paths.docsDir = (base / "home" / "Documents" / "My Games" / "FalloutNV").string();
+        paths.appDir = (base / "home" / "AppData" / "Local" / "FalloutNV").string();
+        fs::create_directories(paths.root);
+    }
+    ~DoctorFixture() {
+        std::error_code ec;
+        fs::remove_all(base, ec);
+    }
+    fs::path cfg(const char* n) const { return fs::path(paths.root) / "config" / n; }
+    fs::path docs(const char* n) const { return fs::path(paths.docsDir) / n; }
+    fs::path app(const char* n) const { return fs::path(paths.appDir) / n; }
+};
+
+}  // namespace
+
+TEST_CASE("doctor without staged folders does nothing") {
+    DoctorFixture fx;
+    const DoctorResult r = sync_container_files(fx.paths);
+    CHECK_FALSE(r.stagedConfig);
+    CHECK_FALSE(r.stagedAppdata);
+    CHECK(r.written == 0);
+    CHECK(r.failed == 0);
+    CHECK_FALSE(fs::exists(fx.paths.docsDir));
+    CHECK(r.summary().find("nothing to sync") != std::string::npos);
+    CHECK(sync_container_files(DoctorPaths{}).failed == 0);
+}
+
+TEST_CASE("doctor syncs staged INIs and load order, then stays idle") {
+    DoctorFixture fx;
+    const std::string stagedPrefs = "[Display]\r\nsD3DDevice=\"NVIDIA GeForce RTX 3080\"\r\niPresentInterval=0\r\n";
+    put(fx.cfg("Fallout.ini"), "[General]\r\nsLanguage=ENGLISH\r\n");
+    put(fx.cfg("FalloutCustom.ini"), "[HAVOK]\r\niNumHavokThreads=1\r\n");
+    put(fx.cfg("FalloutPrefs.ini"), stagedPrefs);
+    put(fs::path(fx.paths.root) / "appdata" / "plugins.txt", "FalloutNV.esm\r\nTaleOfTwoWastelands.esm\r\n");
+    put(fs::path(fx.paths.root) / "appdata" / "loadorder.txt", "FalloutNV.esm\r\n");
+    fs::create_directories(fs::path(fx.paths.root) / "appdata" / "subdir");  // not recursed
+
+    // First boot: nothing at the destination yet.
+    DoctorResult r = sync_container_files(fx.paths);
+    CHECK(r.stagedConfig);
+    CHECK(r.stagedAppdata);
+    CHECK(r.written == 5);
+    CHECK(r.same == 0);
+    CHECK(r.failed == 0);
+    CHECK_FALSE(r.deviceKept);
+    CHECK(get(fx.docs("FalloutCustom.ini")) == "[HAVOK]\r\niNumHavokThreads=1\r\n");
+    CHECK(get(fx.docs("FalloutPrefs.ini")) == stagedPrefs);
+    CHECK(get(fx.app("plugins.txt")) == "FalloutNV.esm\r\nTaleOfTwoWastelands.esm\r\n");
+    CHECK_FALSE(fs::exists(fx.app("subdir")));
+    CHECK(fs::exists(fx.docs(kDoctorStampName)));
+
+    // Second boot: everything identical, nothing written.
+    r = sync_container_files(fx.paths);
+    CHECK(r.written == 0);
+    CHECK(r.same == 5);
+    CHECK(r.prefsKept);
+    CHECK(r.notes.empty());
+
+    // The game rewrites FalloutPrefs.ini (container GPU, a menu setting): kept, since the
+    // staged copy did not change. FalloutCustom.ini edited at the destination: staged copy wins.
+    const std::string livePrefs =
+        "[Display]\r\nsD3DDevice=\"Turnip Adreno (TM) 740\"\r\niPresentInterval=0\r\n[Audio]\r\nfMasterVolume=0.4\r\n";
+    put(fx.docs("FalloutPrefs.ini"), livePrefs);
+    put(fx.docs("FalloutCustom.ini"), "[HAVOK]\r\niNumHavokThreads=4\r\n");
+    r = sync_container_files(fx.paths);
+    CHECK(r.prefsKept);
+    CHECK(r.written == 1);
+    CHECK(get(fx.docs("FalloutPrefs.ini")) == livePrefs);
+    CHECK(get(fx.docs("FalloutCustom.ini")) == "[HAVOK]\r\niNumHavokThreads=1\r\n");
+
+    // A new staged FalloutPrefs.ini replaces the live one but keeps the container's sD3DDevice.
+    put(fx.cfg("FalloutPrefs.ini"), "[Display]\r\nsD3DDevice=\"NVIDIA GeForce RTX 3080\"\r\niPresentInterval=1\r\n");
+    r = sync_container_files(fx.paths);
+    CHECK_FALSE(r.prefsKept);
+    CHECK(r.deviceKept);
+    CHECK(r.written == 1);
+    CHECK(get(fx.docs("FalloutPrefs.ini")) == "[Display]\r\nsD3DDevice=\"Turnip Adreno (TM) 740\"\r\niPresentInterval=1\r\n");
+    CHECK(r.summary().find("1 written") != std::string::npos);
+    r = sync_container_files(fx.paths);
+    CHECK(r.prefsKept);
+    CHECK(r.written == 0);
+
+    // Live FalloutPrefs.ini deleted: synced again even though the stamp matches.
+    fs::remove(fx.docs("FalloutPrefs.ini"));
+    r = sync_container_files(fx.paths);
+    CHECK(r.written == 1);
+    CHECK(fs::exists(fx.docs("FalloutPrefs.ini")));
+}
+
+TEST_CASE("doctor clears read-only destinations") {
+    DoctorFixture fx;
+    put(fx.cfg("Fallout.ini"), "[General]\r\nA=1\r\n");
+    put(fx.docs("Fallout.ini"), "[General]\r\nA=0\r\n");
+    fs::permissions(fx.docs("Fallout.ini"),
+                    fs::perms::owner_write | fs::perms::group_write | fs::perms::others_write,
+                    fs::perm_options::remove);
+    const DoctorResult r = sync_container_files(fx.paths);
+    CHECK(r.failed == 0);
+    CHECK(r.written == 1);
+    CHECK(get(fx.docs("Fallout.ini")) == "[General]\r\nA=1\r\n");
+    CHECK((fs::status(fx.docs("Fallout.ini")).permissions() & fs::perms::owner_write) != fs::perms::none);
+}
+
+TEST_CASE("perf window buckets frames and rate-limits hitch logs") {
+    PerfWindow w;
+    CHECK_FALSE(w.troubled());
+    CHECK_FALSE(w.addFrame(16700));
+    CHECK_FALSE(w.addFrame(17000));   // exactly 17 ms is not slow
+    CHECK_FALSE(w.addFrame(17001));
+    CHECK_FALSE(w.addFrame(33001));
+    CHECK(w.addFrame(50000));         // hitch threshold is inclusive
+    CHECK(w.addFrame(100001));
+    CHECK(w.slow17 == 4);
+    CHECK(w.slow33 == 3);
+    CHECK(w.slow100 == 1);
+    CHECK(w.maxFrameUs == 100001);
+    CHECK(w.hitches == 2);
+    CHECK(w.troubled());
+    for (int i = 0; i < 20; ++i) w.addFrame(60000);
+    CHECK(w.hitches == 22);
+    CHECK(w.hitchesLogged == PerfWindow::kMaxHitchLogs);
+    w.addTick(100);
+    w.addTick(300);
+    const std::string line = w.summary("30s");
+    CHECK(line.find("perf (30s): frames=26 ") == 0);
+    CHECK(line.find("slow17=24 slow33=23 slow100=1 maxFrameMs=100 hitches=22 (8 logged)") != std::string::npos);
+    CHECK(line.find("plugin avgTick=200us maxTick=300us") != std::string::npos);
+    w.reset();
+    CHECK(w.frames == 0);
+    CHECK(w.hitchesLogged == 0);
+    CHECK(w.addFrame(70000));  // a new window logs again
+}
+
+TEST_CASE("perf window: troubled thresholds") {
+    PerfWindow ok;
+    for (int i = 0; i < 200; ++i) ok.addFrame(16600);
+    ok.addFrame(17500);  // 1 of 201 frames over 17 ms: < 1%
+    ok.addTick(1999);
+    CHECK_FALSE(ok.troubled());
+    ok.addFrame(17500);  // 2 of 202: still < 1%
+    CHECK_FALSE(ok.troubled());
+    ok.addTick(2000);
+    CHECK(ok.troubled());
+
+    PerfWindow missed;
+    for (int i = 0; i < 99; ++i) missed.addFrame(16600);
+    missed.addFrame(18000);  // 1 of 100: 1%
+    CHECK(missed.troubled());
+    CHECK(missed.summary("menu").find("avgFrameMs=16.6 ") != std::string::npos);
+}
+
+TEST_CASE("hitch line") {
+    CHECK(hitch_line(73449, 120, "Megaton") == "hitch: frameMs=73.4 pluginUs=120 cell=Megaton");
+    CHECK(hitch_line(50000, 0, "") == "hitch: frameMs=50.0 pluginUs=0 cell=?");
+    CHECK(hitch_line(1234567, 5, nullptr) == "hitch: frameMs=1234.6 pluginUs=5 cell=?");
 }

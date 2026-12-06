@@ -294,6 +294,7 @@ void NvseGame::resolveInteriorWorldspace(engine::WorldRead& w) {
 void NvseGame::dropState(const char* why) {
     loaded_ = false;
     dcId_ = nvId_ = hourId_ = dayId_ = monthId_ = yearId_ = 0;
+    lastCell_[0] = '\0';
     log_.debug("state dropped (%s)", why);
 }
 
@@ -427,6 +428,7 @@ proto::SpikeSnapshot NvseGame::snapshot(int64_t frame, int64_t ms) {
         s.interior = w.interior;
         if (w.worldspace[0]) s.worldspace = std::string(w.worldspace);
         if (w.cell[0]) s.cell = std::string(w.cell);
+        std::snprintf(lastCell_, sizeof lastCell_, "%s", w.cell);
         if (std::isfinite(w.pos[0]) && std::isfinite(w.pos[1]) && std::isfinite(w.pos[2]))
             s.pos = std::array<float, 3>{w.pos[0], w.pos[1], w.pos[2]};
         if (std::isfinite(w.rotZ)) s.rotZ = w.rotZ;

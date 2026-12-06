@@ -1,5 +1,6 @@
 #pragma once
-// ttw_dualscreen.ini: [Server] BindAddress, Port; [Debug] LogLevel. Portable, never throws.
+// ttw_dualscreen.ini: [Server] BindAddress, Port; [Debug] LogLevel; [Doctor] Mode.
+// Portable, never throws.
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -8,10 +9,15 @@
 
 namespace ttwds::game {
 
+// Container doctor (game/doctor.h): auto = only under Wine (GameNative/Winlator), so a PC
+// install is never touched; on = always; off = never.
+enum class DoctorMode { Auto, On, Off };
+
 struct Config {
     std::string bind = "127.0.0.1";
     uint16_t port = 7960;
     LogLevel logLevel = LogLevel::Info;
+    DoctorMode doctor = DoctorMode::Auto;
     std::vector<std::string> warnings;  // one per rejected value; logged after the log opens
 };
 

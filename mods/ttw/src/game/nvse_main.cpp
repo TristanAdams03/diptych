@@ -10,6 +10,10 @@
 // that (main menu not reached yet) reports ttw:false; DeferredInit then pushes an unsolicited
 // `welcome` with the final ServerInfo to every connected client.
 //
+// Container doctor: NVSEPlugin_Load runs before WinMain reads the INIs, so that is where the
+// staged <root>\config INIs and <root>\appdata load order are copied into place (game/doctor.h)
+// and the registry "Installed Path" is fixed. Under auto mode it only runs under Wine.
+//
 // Shutdown: WsServer::stop() joins a thread, so it is never called from DllMain or a static
 // destructor (loader lock). It runs on kMessage_ExitGame / kMessage_ExitGame_Console (main
 // thread); otherwise process exit tears the socket down. The server object is leaked on
@@ -20,8 +24,10 @@
 #include <string>
 
 #include "game/config.h"
+#include "game/doctor.h"
 #include "game/format.h"
 #include "game/log.h"
+#include "game/perf.h"
 #include "game/readers.h"
 #include "proto/messages.h"
 #include "proto/pump.h"
@@ -61,23 +67,19 @@ ULONGLONG g_t0 = 0;
 bool g_wrongThreadLogged = false;
 bool g_pumpErrorLogged = false;
 
-struct PerfWindow {
+struct PerfClock {
     LARGE_INTEGER freq{};
     LARGE_INTEGER prevTick{};
     ULONGLONG lastFlushMs = 0;
-    uint64_t ticks = 0;
-    uint64_t slow33 = 0;
-    uint64_t maxFrameMs = 0;
-    uint64_t totalTickUs = 0;
-    uint64_t maxTickUs = 0;
+    uint64_t lastTickUs = 0;  // plugin time in the previous main-loop call (inside this frame)
+    ttwds::game::PerfWindow win;
 
+    uint64_t us(LONGLONG ticks) const {
+        return freq.QuadPart > 0 ? static_cast<uint64_t>(ticks * 1000000LL / freq.QuadPart) : 0;
+    }
     void reset(ULONGLONG nowMs) {
         lastFlushMs = nowMs;
-        ticks = 0;
-        slow33 = 0;
-        maxFrameMs = 0;
-        totalTickUs = 0;
-        maxTickUs = 0;
+        win.reset();
     }
 } g_perf;
 
@@ -92,9 +94,14 @@ void log_container_inis() {
     auto rd = [](const std::string& p, const char* sec, const char* key, int defVal) -> int {
         return static_cast<int>(GetPrivateProfileIntA(sec, key, defVal, p.c_str()));
     };
+    // FalloutCustom.ini is applied last, so it overrides Fallout.ini and FalloutPrefs.ini.
     auto rdC = [&](const char* sec, const char* key, int defVal) -> int {
         const int cv = rd(fCustom, sec, key, -999);
         return cv != -999 ? cv : rd(fIni, sec, key, defVal);
+    };
+    auto rdP = [&](const char* sec, const char* key) -> int {
+        const int cv = rd(fCustom, sec, key, -999);
+        return cv != -999 ? cv : rd(fPrefs, sec, key, -1);
     };
     g_log.info(
         "ini diag (%s): ThreadedAI=%d HWThreads=%d HavokThreads=%d MultiAudio=%d AlwaysActive=%d | "
@@ -103,45 +110,112 @@ void log_container_inis() {
         rdC("General", "bUseThreadedAI", -1), rdC("General", "iNumHWThreads", -1),
         rdC("HAVOK", "iNumHavokThreads", -1), rdC("Audio", "bMultiThreadAudio", -1),
         rdC("General", "bAlwaysActive", -1),
-        rd(fPrefs, "Display", "iSize W", -1), rd(fPrefs, "Display", "iSize H", -1),
-        rd(fPrefs, "Display", "bFull Screen", -1), rd(fPrefs, "Display", "iPresentInterval", -1),
-        rd(fPrefs, "Display", "iMultiSample", -1), rd(fPrefs, "Display", "bDrawShadows", -1),
-        rd(fPrefs, "Display", "iShadowMapResolution", -1),
-        rd(fPrefs, "Display", "bDoActorShadows", -1),
-        rd(fPrefs, "Display", "iActorShadowCountExt", -1),
-        rd(fPrefs, "Display", "iActorShadowCountInt", -1),
-        rd(fPrefs, "Water", "bUseWaterReflections", -1),
-        rdC("Grass", "fGrassStartFadeDistance", rd(fPrefs, "Grass", "fGrassStartFadeDistance", -1)));
+        rdP("Display", "iSize W"), rdP("Display", "iSize H"), rdP("Display", "bFull Screen"),
+        rdP("Display", "iPresentInterval"), rdP("Display", "iMultiSample"), rdP("Display", "bDrawShadows"),
+        rdP("Display", "iShadowMapResolution"), rdP("Display", "bDoActorShadows"),
+        rdP("Display", "iActorShadowCountExt"), rdP("Display", "iActorShadowCountInt"),
+        rdP("Water", "bUseWaterReflections"), rdP("Grass", "fGrassStartFadeDistance"));
 }
 
 void flush_perf_window(const char* reason, ULONGLONG nowMs) {
-    if (g_perf.ticks == 0) {
-        g_perf.reset(nowMs);
-        return;
-    }
-    const uint64_t avgTickUs = g_perf.totalTickUs / g_perf.ticks;
-    g_log.info("perf (%s): frames=%llu slow33=%llu maxFrameMs=%llu | plugin avgTick=%lluus maxTick=%lluus",
-               reason, static_cast<unsigned long long>(g_perf.ticks),
-               static_cast<unsigned long long>(g_perf.slow33),
-               static_cast<unsigned long long>(g_perf.maxFrameMs),
-               static_cast<unsigned long long>(avgTickUs),
-               static_cast<unsigned long long>(g_perf.maxTickUs));
+    if (g_perf.win.frames > 0 || g_perf.win.ticks > 0) g_log.info("%s", g_perf.win.summary(reason).c_str());
     g_perf.reset(nowMs);
 }
 
-// Directory of this DLL, resolved from our own module handle (the game's working directory
-// is the FNV root, but we do not rely on it).
-std::string plugin_dir() {
+// Full path of this DLL, from our own module handle (the game's working directory is the FNV
+// root, but we do not rely on it). Empty if it cannot be resolved.
+std::string module_path() {
     HMODULE self = nullptr;
     if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                            reinterpret_cast<LPCSTR>(&plugin_dir), &self))
-        return "Data\\NVSE\\Plugins\\";
+                            reinterpret_cast<LPCSTR>(&module_path), &self))
+        return {};
     char buf[MAX_PATH * 2] = {};
     const DWORD n = GetModuleFileNameA(self, buf, static_cast<DWORD>(sizeof buf));
-    if (n == 0 || n >= sizeof buf) return "Data\\NVSE\\Plugins\\";
-    std::string path(buf, n);
+    if (n == 0 || n >= sizeof buf) return {};
+    return std::string(buf, n);
+}
+
+std::string plugin_dir() {
+    const std::string path = module_path();
+    if (path.empty()) return "Data\\NVSE\\Plugins\\";
     const size_t slash = path.find_last_of("\\/");
     return slash == std::string::npos ? std::string() : path.substr(0, slash + 1);
+}
+
+std::string env_var(const char* name) {
+    char buf[MAX_PATH * 2] = {};
+    const DWORD n = GetEnvironmentVariableA(name, buf, static_cast<DWORD>(sizeof buf));
+    return (n == 0 || n >= sizeof buf) ? std::string() : std::string(buf, n);
+}
+
+// GameNative / Winlator run the game under Wine (Proton). Wine's ntdll exports
+// wine_get_version unless a staging option hides it; every Wine prefix has HKCU\Software\Wine.
+bool running_under_wine() {
+    if (HMODULE nt = GetModuleHandleA("ntdll.dll"))
+        if (GetProcAddress(nt, "wine_get_version")) return true;
+    HKEY k = nullptr;
+    if (RegOpenKeyExA(HKEY_CURRENT_USER, "Software\\Wine", 0, KEY_QUERY_VALUE, &k) == ERROR_SUCCESS) {
+        RegCloseKey(k);
+        return true;
+    }
+    return false;
+}
+
+// HKLM\SOFTWARE\Bethesda Softworks\FalloutNV "Installed Path". From a 32-bit process the
+// 32-bit view (KEY_WOW64_32KEY) is HKLM\SOFTWARE\WOW6432Node\..., which is where FNV and
+// its tools (all 32-bit) look; naming WOW6432Node explicitly from a 32-bit process is not
+// portable across Windows and Wine.
+std::string ensure_installed_path(const std::string& want) {
+    HKEY k = nullptr;
+    LONG rc = RegCreateKeyExA(HKEY_LOCAL_MACHINE, "SOFTWARE\\Bethesda Softworks\\FalloutNV", 0, nullptr,
+                              REG_OPTION_NON_VOLATILE, KEY_QUERY_VALUE | KEY_SET_VALUE | KEY_WOW64_32KEY, nullptr,
+                              &k, nullptr);
+    if (rc != ERROR_SUCCESS) return "open failed (" + std::to_string(rc) + ")";
+    char cur[MAX_PATH * 2] = {};
+    DWORD type = 0;
+    DWORD cb = static_cast<DWORD>(sizeof cur - 1);
+    std::string result;
+    if (RegQueryValueExA(k, "Installed Path", nullptr, &type, reinterpret_cast<LPBYTE>(cur), &cb) == ERROR_SUCCESS &&
+        type == REG_SZ && ttwds::game::same_path_ci(cur, want)) {
+        result = "ok";
+    } else {
+        rc = RegSetValueExA(k, "Installed Path", 0, REG_SZ, reinterpret_cast<const BYTE*>(want.c_str()),
+                            static_cast<DWORD>(want.size() + 1));
+        result = rc == ERROR_SUCCESS ? "set (was '" + std::string(cur) + "')" : "set failed (" + std::to_string(rc) + ")";
+    }
+    RegCloseKey(k);
+    return result;
+}
+
+// See the header comment and game/doctor.h. Runs once, from NVSEPlugin_Load.
+void run_container_doctor() {
+    using ttwds::game::DoctorMode;
+    LARGE_INTEGER t0{}, t1{};
+    QueryPerformanceCounter(&t0);
+    const bool wine = running_under_wine();
+    if (g_cfg.doctor == DoctorMode::Off || (g_cfg.doctor == DoctorMode::Auto && !wine)) {
+        g_log.info("doctor: skipped (mode %s, wine=%d)", g_cfg.doctor == DoctorMode::Off ? "off" : "auto", wine ? 1 : 0);
+        return;
+    }
+    const std::string dll = module_path();
+    const std::string root = ttwds::game::game_root_from_plugin_path(dll);
+    if (root.empty()) {
+        g_log.info("doctor: skipped (plugin is not under <root>\\Data\\NVSE\\Plugins: '%s')", dll.c_str());
+        return;
+    }
+    const std::string reg = ensure_installed_path(ttwds::game::installed_path_value(root));
+    const std::string home = env_var("USERPROFILE");
+    ttwds::game::DoctorPaths paths;
+    paths.root = root;
+    if (!home.empty()) {
+        paths.docsDir = home + "\\Documents\\My Games\\FalloutNV";
+        paths.appDir = home + "\\AppData\\Local\\FalloutNV";
+    }
+    const ttwds::game::DoctorResult r = ttwds::game::sync_container_files(paths);
+    QueryPerformanceCounter(&t1);
+    for (const auto& n : r.notes) g_log.info("doctor: %s", n.c_str());
+    g_log.info("doctor: root=%s wine=%d registry=%s | %s | %lluus", root.c_str(), wine ? 1 : 0, reg.c_str(),
+               r.summary().c_str(), static_cast<unsigned long long>(g_perf.us(t1.QuadPart - t0.QuadPart)));
 }
 
 std::string read_file(const std::string& path) {
@@ -168,7 +242,6 @@ void init_once() {
     g_log.info("%s %s (log level %s)", kPluginName, kPluginVersionString, ttwds::game::log_level_name(g_cfg.logLevel));
     g_log.info("ini: %s%s", (g_dir + "ttw_dualscreen.ini").c_str(), ini.empty() ? " (missing or empty; defaults)" : "");
     for (const auto& w : g_cfg.warnings) g_log.info("ini warning: %s", w.c_str());
-    log_container_inis();
 }
 
 struct ServerTransport final : ttwds::proto::ITransport {
@@ -205,18 +278,24 @@ void on_main_loop() {
     const ULONGLONG nowMs = GetTickCount64();
     LARGE_INTEGER tStart{};
     QueryPerformanceCounter(&tStart);
-    if (g_perf.prevTick.QuadPart != 0 && g_perf.freq.QuadPart > 0) {
-        const uint64_t frameMs = static_cast<uint64_t>((tStart.QuadPart - g_perf.prevTick.QuadPart) * 1000LL / g_perf.freq.QuadPart);
-        if (frameMs > 33) ++g_perf.slow33;
-        if (frameMs > g_perf.maxFrameMs) g_perf.maxFrameMs = frameMs;
+    if (g_perf.prevTick.QuadPart != 0) {
+        const uint64_t frameUs = g_perf.us(tStart.QuadPart - g_perf.prevTick.QuadPart);
+        if (g_perf.win.addFrame(frameUs))
+            g_log.info("%s", ttwds::game::hitch_line(frameUs, g_perf.lastTickUs, g_game->lastCell()).c_str());
     }
     g_perf.prevTick = tStart;
 
     ServerTransport t(*g_server);
     try {
+        // Replies can be many KB (inventory, world markers): full text only at debug level so
+        // commands sent mid-fight do not write KBs to /sdcard on the main thread.
         g_pump.tick(*g_game, t, static_cast<int64_t>(nowMs - g_t0),
                     [](const std::string& id, const std::string& name, const std::string& reply) {
-                        g_log.info("command %s id=%s -> %s", name.c_str(), id.c_str(), reply.c_str());
+                        if (g_log.level() >= LogLevel::Debug)
+                            g_log.debug("command %s id=%s -> %s", name.c_str(), id.c_str(), reply.c_str());
+                        else if (reply.find("\"ok\":false") != std::string::npos)
+                            g_log.info("command %s id=%s failed (%zu bytes; LogLevel=debug for the reply)",
+                                       name.c_str(), id.c_str(), reply.size());
                     });
     } catch (...) {
         if (!g_pumpErrorLogged) g_log.info("frame pump threw a C++ exception; continuing");
@@ -225,16 +304,11 @@ void on_main_loop() {
 
     LARGE_INTEGER tEnd{};
     QueryPerformanceCounter(&tEnd);
-    if (g_perf.freq.QuadPart > 0) {
-        const uint64_t tickUs = static_cast<uint64_t>((tEnd.QuadPart - tStart.QuadPart) * 1000000LL / g_perf.freq.QuadPart);
-        ++g_perf.ticks;
-        g_perf.totalTickUs += tickUs;
-        if (tickUs > g_perf.maxTickUs) g_perf.maxTickUs = tickUs;
-    }
-    if (nowMs - g_perf.lastFlushMs >= 30000 && (g_perf.slow33 > 0 || g_perf.maxTickUs >= 2000)) {
-        flush_perf_window("30s", nowMs);
-    } else if (nowMs - g_perf.lastFlushMs >= 30000) {
-        g_perf.reset(nowMs);
+    g_perf.lastTickUs = g_perf.us(tEnd.QuadPart - tStart.QuadPart);
+    g_perf.win.addTick(g_perf.lastTickUs);
+    if (nowMs - g_perf.lastFlushMs >= 30000) {
+        if (g_perf.win.troubled()) flush_perf_window("30s", nowMs);
+        else g_perf.reset(nowMs);
     }
 }
 
@@ -320,6 +394,9 @@ bool NVSEPlugin_Query(const NVSEInterface* nvse, PluginInfo* info) {
 
 bool NVSEPlugin_Load(NVSEInterface* nvse) {
     init_once();
+    // Before anything else and before WinMain loads the INIs (see header comment).
+    run_container_doctor();
+    log_container_inis();
     g_handle = nvse->GetPluginHandle();
     g_messaging = static_cast<NVSEMessagingInterface*>(nvse->QueryInterface(kInterface_Messaging));
     if (!g_messaging) {
