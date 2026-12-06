@@ -458,6 +458,9 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             return 0;
         }
+        case WM_SETCURSOR:
+            SetCursor(nullptr);
+            return TRUE;
         case WM_PAINT:
             paint_window(hwnd);
             return 0;
