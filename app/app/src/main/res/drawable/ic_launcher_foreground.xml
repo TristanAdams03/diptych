@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Left & right dark screen interiors -->
+    <path
+        android:fillColor="#FF191620"
+        android:pathData="M29,34h18v40h-18z M61,34h18v40h-18z" />
+    <!-- Subtle inner telemetry accent inside the two leaves -->
+    <path
+        android:fillColor="#44D9B262"
+        android:pathData="M33,40h10v16h-10z M65,61h10v6h-10z" />
+    <path
+        android:fillColor="#88D9B262"
+        android:pathData="M33,61h10v5h-10z M65,40h10v16h-10z" />
+    <!-- Left leaf outer frame (26..50, 31..77) -->
+    <path
+        android:fillColor="#FFD9B262"
+        android:fillType="evenOdd"
+        android:pathData="M27.5,31h20.5c1.1,0 2,0.9 2,2v42c0,1.1 -0.9,2 -2,2h-20.5c-1.1,0 -2,-0.9 -2,-2v-42c0,-1.1 0.9,-2 2,-2z M30.5,36v36h14.5v-36z" />
+    <!-- Right leaf outer frame (58..82.5, 31..77) -->
+    <path
+        android:fillColor="#FFD9B262"
+        android:fillType="evenOdd"
+        android:pathData="M60,31h20.5c1.1,0 2,0.9 2,2v42c0,1.1 -0.9,2 -2,2h-20.5c-1.1,0 -2,-0.9 -2,-2v-42c0,-1.1 0.9,-2 2,-2z M63,36v36h14.5v-36z" />
+    <!-- Center brass hinge pin -->
+    <path
+        android:fillColor="#FFF2D492"
+        android:pathData="M52,41h4c0.8,0 1.5,0.7 1.5,1.5v23c0,0.8 -0.7,1.5 -1.5,1.5h-4c-0.8,0 -1.5,-0.7 -1.5,-1.5v-23c0,-0.8 0.7,-1.5 1.5,-1.5z" />
+</vector>
