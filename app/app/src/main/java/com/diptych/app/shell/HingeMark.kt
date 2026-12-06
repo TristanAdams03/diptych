@@ -7,33 +7,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 
-/** Two 9x16 dp outlined leaves (1.6 dp brass stroke, 2 dp radius) with a 2x8 dp brass pin between, 2 dp gaps. */
+/** Minimalist dual-pane Diptych mark matching the launcher icon: slate-white left pane + mint-teal right pane. */
 @Composable
 fun HingeMark(modifier: Modifier = Modifier) {
-    Canvas(modifier.size(9.dp + 2.dp + 2.dp + 2.dp + 9.dp, 16.dp)) {
-        val stroke = 1.6.dp.toPx()
-        val leafW = 9.dp.toPx()
-        val leafH = 16.dp.toPx()
-        val gap = 2.dp.toPx()
-        val pinW = 2.dp.toPx()
-        val r = CornerRadius(2.dp.toPx())
-        fun leaf(x: Float) = drawRoundRect(
-            ShellColors.Brass,
-            topLeft = Offset(x + stroke / 2, stroke / 2),
-            size = Size(leafW - stroke, leafH - stroke),
-            cornerRadius = r,
-            style = Stroke(stroke),
-        )
-        leaf(0f)
+    Canvas(modifier.size(9.5.dp + 3.dp + 9.5.dp, 16.dp)) {
+        val paneW = 9.5.dp.toPx()
+        val paneH = 16.dp.toPx()
+        val gap = 3.dp.toPx()
+        val r = CornerRadius(2.2.dp.toPx())
         drawRoundRect(
-            ShellColors.Brass,
-            topLeft = Offset(leafW + gap, (leafH - 8.dp.toPx()) / 2),
-            size = Size(pinW, 8.dp.toPx()),
-            cornerRadius = CornerRadius(1.dp.toPx()),
+            color = ShellColors.Ink,
+            topLeft = Offset.Zero,
+            size = Size(paneW, paneH),
+            cornerRadius = r,
         )
-        leaf(leafW + gap + pinW + gap)
+        drawRoundRect(
+            color = ShellColors.Brass,
+            topLeft = Offset(paneW + gap, 0f),
+            size = Size(paneW, paneH),
+            cornerRadius = r,
+        )
     }
 }
