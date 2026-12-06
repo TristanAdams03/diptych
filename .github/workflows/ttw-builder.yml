@@ -32,7 +32,7 @@ jobs:
           cd ttwright-rs
           rustup target add aarch64-linux-android
           export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-$ANDROID_NDK_ROOT}"
-          cargo ndk -t arm64-v8a --platform 26 -- build --release
+          cargo ndk -t arm64-v8a --platform 30 -- build --release
           mkdir -p ../dist-ttwright
           cp target/aarch64-linux-android/release/ttwright ../dist-ttwright/
           file ../dist-ttwright/ttwright
