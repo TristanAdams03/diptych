@@ -198,12 +198,6 @@ void paint_window(HWND hwnd) {
     FillRect(mem, &rc, bgBrush);
     DeleteObject(bgBrush);
 
-    // Subtle top accent band
-    RECT topBand{0, 0, w, 4};
-    HBRUSH bandBrush = CreateSolidBrush(RGB(235, 190, 92));
-    FillRect(mem, &topBand, bandBrush);
-    DeleteObject(bandBrush);
-
     // Outer frame accent + gold corner ticks
     RECT frame{28, 22, w - 28, h - 22};
     HPEN borderPen = CreatePen(PS_SOLID, 1, RGB(52, 86, 170));
@@ -510,9 +504,10 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR cmdLine, int showCmd) {
     wc.cbSize = sizeof(wc);
     wc.lpfnWndProc = wnd_proc;
     wc.hInstance = hInst;
-    wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    wc.hCursor = nullptr;
     wc.lpszClassName = L"DiptychKhLauncher";
     RegisterClassExW(&wc);
+    ShowCursor(FALSE);
 
     int screenW = GetSystemMetrics(SM_CXSCREEN);
     int screenH = GetSystemMetrics(SM_CYSCREEN);
