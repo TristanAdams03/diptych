@@ -157,11 +157,55 @@ suspend fun installModToGameFolder(
             entries["ttw_dualscreen.ini"]?.let { ini ->
                 writeTreeFile(resolver, treeUri, pluginsDocId, "ttw_dualscreen.ini", "text/plain", ini)
             }
+
+            fun tuneTreeIni(
+                dirId: String,
+                fileName: String,
+                overrides: Map<String, Map<String, String>>,
+                createIfMissing: Boolean,
+            ): Boolean {
+                val children = listChildren(resolver, treeUri, dirId)
+                val existing = findChild(children, fileName, wantDir = false)
+                if (existing == null && !createIfMissing) return false
+                val existingText = existing?.let {
+                    String(readTreeFile(resolver, treeUri, it.docId), Charsets.UTF_8)
+                }
+                if (existing != null && findChild(children, "$fileName.bak", wantDir = false) == null) {
+                    writeTreeFile(
+                        resolver, treeUri, dirId, "$fileName.bak", "application/octet-stream",
+                        existingText!!.toByteArray(Charsets.UTF_8),
+                    )
+                }
+                val merged = TtwTuning.mergeIni(existingText, overrides)
+                writeTreeFile(resolver, treeUri, dirId, fileName, "text/plain", merged.toByteArray(Charsets.UTF_8))
+                return true
+            }
+
+            tuneTreeIni(pluginsDocId, "NVTF.ini", TtwTuning.NVTF_OVERRIDES, createIfMissing = false)
+            tuneTreeIni(pluginsDocId, "nvse_stewie_tweaks.ini", TtwTuning.STEWIE_OVERRIDES, createIfMissing = false)
+
             var extras = ""
-            if ((hasData || hasExe) && findChild(rootChildren, "dxvk.conf", wantDir = false) == null) {
-                val dxvkConf = "d3d9.maxFrameRate = 60\ndxgi.maxFrameRate = 60\n".toByteArray()
-                writeTreeFile(resolver, treeUri, rootDocId, "dxvk.conf", "text/plain", dxvkConf)
-                extras = " + dxvk.conf (60 FPS cap)"
+            if (hasData || hasExe) {
+                val nvseDirId = findChild(
+                    listChildren(resolver, treeUri, findChild(rootChildren, "Data", wantDir = true)?.docId ?: rootDocId),
+                    "NVSE",
+                    wantDir = true,
+                )?.docId
+                if (nvseDirId != null) {
+                    tuneTreeIni(nvseDirId, "nvse_config.ini", TtwTuning.NVSE_CONFIG_OVERRIDES, createIfMissing = false)
+                }
+                val configId = ensureDir(resolver, treeUri, rootDocId, "config")
+                tuneTreeIni(configId, "FalloutCustom.ini", TtwTuning.CUSTOM_OVERRIDES, createIfMissing = true)
+                tuneTreeIni(configId, "FalloutPrefs.ini", TtwTuning.PREFS_OVERRIDES, createIfMissing = true)
+                writeTreeFile(
+                    resolver, treeUri, rootDocId, "dxvk.conf", "text/plain",
+                    TtwTuning.DXVK_CONF_TEXT.toByteArray(Charsets.UTF_8),
+                )
+                writeTreeFile(
+                    resolver, treeUri, rootDocId, "ttw_thor_setup.bat", "text/plain",
+                    TtwTuning.THOR_SETUP_BAT.toByteArray(Charsets.UTF_8),
+                )
+                extras = " + Thor 60 FPS INIs, dxvk.conf, and ttw_thor_setup.bat"
             }
             InstallResult.Ok("Installed TTW plugin into Data/NVSE/Plugins$extras", asset.versionTag)
         } else {

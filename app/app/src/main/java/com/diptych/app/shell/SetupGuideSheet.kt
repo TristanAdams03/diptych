@@ -38,18 +38,18 @@ data class WalkthroughStep(val title: String, val detail: String, val visualTag:
 fun walkthroughStepsFor(gameId: String): List<WalkthroughStep> = when (gameId) {
     "ttw" -> listOf(
         WalkthroughStep(
-            "1. Get the TTW plugin zip",
-            "Tap Download zip on TTW's card to save `Diptych-TTW-mod-*.zip` into `Download/Diptych/`.",
-            "Download/Diptych/",
+            "1. Build TTW from FO3 + FNV",
+            "On Thor (Termux) run `thor_ttw_install.sh` with your FO3, FNV, and TTW `.mpi` files—or copy your PC-built TTW folder.",
+            "FO3 + FNV → TTW",
         ),
         WalkthroughStep(
-            "2. Copy DLL + INI into NVSE\\Plugins",
-            "Extract `ttw_dualscreen.dll` and `ttw_dualscreen.ini` straight into `Data\\NVSE\\Plugins\\` (not in an extra folder).",
-            "Data\\NVSE\\Plugins",
+            "2. One-tap install & Thor tuning",
+            "Tap One-tap install on TTW's card and pick your FNV/TTW folder. Diptych installs `ttw_dualscreen.dll`, 60 FPS INIs, `dxvk.conf`, and `ttw_thor_setup.bat`.",
+            "One-tap install",
         ),
         WalkthroughStep(
-            "3. Launch New Vegas via xNVSE",
-            "Start the game with `TaleOfTwoWastelands.esm` active. Diptych opens the Pip-Boy dashboard on the bottom screen once in-game.",
+            "3. Run setup once & launch",
+            "Inside GameNative run `ttw_thor_setup.bat` once, then launch via `nvse_loader.exe` with `TaleOfTwoWastelands.esm` active.",
             "Top: FNV · Bottom: Pip-Boy",
         ),
     )

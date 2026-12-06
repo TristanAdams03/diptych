@@ -1,0 +1,47 @@
+name: ttw-builder-arm64
+
+on:
+  workflow_dispatch:
+    inputs:
+      ttwright_ref:
+        description: "ttwright-rs git tag or branch"
+        required: false
+        default: "v0.6.0"
+
+jobs:
+  build-android-arm64:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config cmake unzip
+
+      - name: Install Rust & cargo-ndk
+        run: |
+          rustup target add aarch64-linux-android
+          cargo install cargo-ndk --locked
+
+      - name: Checkout ttwright-rs
+        uses: actions/checkout@v5
+        with:
+          repository: JorisJonkers-dev/ttwright-rs
+          ref: ${{ inputs.ttwright_ref || 'v0.6.0' }}
+          path: ttwright-rs
+
+      - name: Build ttwright for aarch64-linux-android
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_LATEST_HOME }}
+        run: |
+          cd ttwright-rs
+          cargo ndk -t arm64-v8a -p 26 -- build --release
+          mkdir -p ../dist-ttwright
+          cp target/aarch64-linux-android/release/ttwright ../dist-ttwright/
+          file ../dist-ttwright/ttwright
+
+      - name: Upload ARM64 binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: ttwright-android-arm64
+          path: dist-ttwright/ttwright
+          if-no-files-found: error
