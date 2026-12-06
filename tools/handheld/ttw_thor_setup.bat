@@ -16,15 +16,17 @@ if errorlevel 1 (
 
 echo [2/4] Copying TTW load order into %NV_APPDATA% ...
 if not exist "%NV_APPDATA%" mkdir "%NV_APPDATA%"
+attrib -R "%NV_APPDATA%\*" >nul 2>&1
 if exist "%GAME_ROOT%\appdata" (
-    xcopy /Y /Q "%GAME_ROOT%\appdata\*" "%NV_APPDATA%\" >nul
+    xcopy /Y /Q /R "%GAME_ROOT%\appdata\*" "%NV_APPDATA%\" >nul
 )
 
 echo [3/4] Copying handheld-tuned INIs into %NV_DOCS% ...
 if not exist "%NV_DOCS%" mkdir "%NV_DOCS%"
+attrib -R "%NV_DOCS%\*.ini" >nul 2>&1
 if exist "%GAME_ROOT%\config" (
     for %%F in (Fallout.ini FalloutCustom.ini FalloutPrefs.ini) do (
-        if exist "%GAME_ROOT%\config\%%F" copy /Y "%GAME_ROOT%\config\%%F" "%NV_DOCS%\%%F" >nul
+        if exist "%GAME_ROOT%\config\%%F" copy /Y "%GAME_ROOT%\config\%%F" "%NV_DOCS%\%%F"
     )
 )
 

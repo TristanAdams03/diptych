@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Prepare a PC-built Tale of Two Wastelands directory for AYN Thor (GameNative / Winlator).
 
-Applies Snapdragon 8 Gen 2 / Adreno 740 GPU + Box64/FEX performance tuning across
-FalloutPrefs.ini, FalloutCustom.ini, NVTF.ini, and dxvk.conf, drops the one-click
-container setup script (`ttw_thor_setup.bat`) next to FalloutNV.exe, and optionally
-removes `.vortex_backup` duplicate archives (~6+ GB).
+Applies Snapdragon 8 Gen 2 / Adreno 740 GPU + FEXCore 32-bit performance tuning across
+FalloutPrefs.ini, FalloutCustom.ini, NVTF.ini, nvse_stewie_tweaks.ini, nvse_config.ini,
+and dxvk.conf, drops the one-click container setup script (`ttw_thor_setup.bat`), and
+optionally removes `.vortex_backup` duplicate archives (~6+ GB).
 """
 
 from __future__ import annotations
 
 import argparse
-import configparser
+import re
 import shutil
 from pathlib import Path
 
@@ -19,7 +19,7 @@ PREFS_OVERRIDES: dict[str, dict[str, str]] = {
         "iSize W": "1280",
         "iSize H": "720",
         "bFull Screen": "1",
-        "iPresentInterval": "1",
+        "iPresentInterval": "0",
         "iMultiSample": "0",
         "iWaterMultisamples": "0",
         "bDrawShadows": "0",
@@ -46,7 +46,7 @@ PREFS_OVERRIDES: dict[str, dict[str, str]] = {
     "Grass": {
         "fGrassStartFadeDistance": "4000",
     },
-    "Imagespace": {
+    "ImageSpace": {
         "bDoDepthOfField": "0",
     },
 }
@@ -60,7 +60,7 @@ CUSTOM_OVERRIDES: dict[str, dict[str, str]] = {
         "SIntroMovie": "",
     },
     "HAVOK": {
-        "iNumHavokThreads": "2",
+        "iNumHavokThreads": "1",
     },
     "Audio": {
         "bMultiThreadAudio": "1",
@@ -70,7 +70,7 @@ CUSTOM_OVERRIDES: dict[str, dict[str, str]] = {
     },
     "Display": {
         "bFull Screen": "1",
-        "iPresentInterval": "1",
+        "iPresentInterval": "0",
         "iMultiSample": "0",
         "bDrawShadows": "0",
         "bDoActorShadows": "0",
@@ -87,46 +87,117 @@ CUSTOM_OVERRIDES: dict[str, dict[str, str]] = {
 
 NVTF_OVERRIDES: dict[str, dict[str, str]] = {
     "Main": {
+        "bGTCFix": "1",
+        "bFastExit": "1",
+        "bRedoHashtables": "1",
         "bModifyDirectXBehavior": "1",
+        "bEnableThreadingTweaks": "1",
     },
-    "ThreadingTweaks": {
-        "bAddPauseToSpinLocks": "0",
+    "Hashtables": {
+        "bResizeHashtables": "1",
+    },
+    "GTC": {
+        "bFPSFix": "1",
+    },
+    "FPSFix": {
+        "bFPSFix": "1",
+        "iMaxFPSTolerance": "120",
+        "fMaxTimeLowerBoundary": "0.0175",
     },
     "DirectX": {
         "bUseDefaultPoolForTextures": "1",
+        "bToggleTripleBuffering": "0",
+    },
+}
+
+STEWIE_OVERRIDES: dict[str, dict[str, str]] = {
+    "Tweaks": {
+        "bDisableHitShader": "1",
+        "bDisableExplosionInFaceIMOD": "1",
+        "bPreventAutosaveInCombat": "1",
+    },
+}
+
+NVSE_CONFIG_OVERRIDES: dict[str, dict[str, str]] = {
+    "Logging": {
+        "EnableGameErrorLog": "0",
     },
 }
 
 DXVK_CONF_TEXT = """# Handheld DXVK configuration for Fallout: New Vegas / TTW on Snapdragon (Turnip)
+# Single frame-rate cap (keep iPresentInterval=0 and GameNative limiter off to avoid judder).
 d3d9.maxFrameRate = 60
-d3d9.presentInterval = 1
-dxvk.numCompilerThreads = 4
+dxvk.numCompilerThreads = 2
 """
+
+_SECTION_RE = re.compile(r"^\s*\[([^\]]+)\]\s*(?:[;#].*)?$")
+_KV_RE = re.compile(r"^(\s*)([^=;#\s][^=]*?)(\s*=\s*)(.*)$")
+
+
+def _split_inline_comment(rest: str) -> str:
+    """Return any trailing inline `; comment` suffix, preserving leading spaces before `;`."""
+    m = re.search(r"(\s+;.*)$", rest)
+    return m.group(1) if m else ""
 
 
 def update_ini_file(path: Path, overrides: dict[str, dict[str, str]], create: bool = False) -> None:
-    """Update INI sections/keys while preserving case and creating backups once."""
+    """Update INI sections/keys case-insensitively while preserving comments and formatting."""
     if not path.exists():
         if not create:
             return
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("", encoding="utf-8")
+        lines: list[str] = []
     else:
         backup = path.with_suffix(path.suffix + ".bak")
         if not backup.exists():
             shutil.copy2(path, backup)
+        raw = path.read_text(encoding="utf-8-sig")
+        lines = raw.splitlines()
 
-    cp = configparser.ConfigParser(interpolation=None, strict=False, comment_prefixes=(";", "#"))
-    cp.optionxform = str  # preserve original casing
-    cp.read(path, encoding="utf-8-sig")
-    for section, pairs in overrides.items():
-        if not cp.has_section(section):
-            cp.add_section(section)
-        for key, val in pairs.items():
-            cp.set(section, key, val)
+    # Case-insensitive lookup: section_lower -> (canonical_name, {key_lower: (canonical_key, val)})
+    pending: dict[str, tuple[str, dict[str, tuple[str, str]]]] = {}
+    for sec, kvs in overrides.items():
+        pending[sec.lower()] = (sec, {k.lower(): (k, v) for k, v in kvs.items()})
 
-    with path.open("w", encoding="utf-8", newline="\r\n") as fh:
-        cp.write(fh, space_around_delimiters=False)
+    out: list[str] = []
+    cur_sec_l: str | None = None
+
+    def flush_section(sec_l: str | None) -> None:
+        if sec_l and sec_l in pending:
+            _, rem = pending.pop(sec_l)
+            for k, v in rem.values():
+                out.append(f"{k}={v}")
+
+    for line in lines:
+        sm = _SECTION_RE.match(line)
+        if sm:
+            flush_section(cur_sec_l)
+            cur_sec_l = sm.group(1).strip().lower()
+            out.append(line)
+            continue
+        if cur_sec_l and cur_sec_l in pending:
+            km = _KV_RE.match(line)
+            if km:
+                indent, key_raw, eq, rest = km.groups()
+                key_l = key_raw.strip().lower()
+                _, rem = pending[cur_sec_l]
+                if key_l in rem:
+                    _, new_val = rem.pop(key_l)
+                    comment = _split_inline_comment(rest)
+                    out.append(f"{indent}{key_raw.strip()}{eq}{new_val}{comment}")
+                    continue
+        out.append(line)
+
+    flush_section(cur_sec_l)
+    for _, (sec_name, rem) in pending.items():
+        if out and out[-1].strip():
+            out.append("")
+        out.append(f"[{sec_name}]")
+        for k, v in rem.values():
+            out.append(f"{k}={v}")
+
+    content = "\r\n".join(out) + "\r\n"
+    path.write_bytes(content.encode("utf-8"))
 
 
 def prepare_tree(root: Path, prune_vortex_backups: bool = False) -> dict[str, int]:
@@ -137,11 +208,17 @@ def prepare_tree(root: Path, prune_vortex_backups: bool = False) -> dict[str, in
     config_dir = root / "config"
     update_ini_file(config_dir / "FalloutPrefs.ini", PREFS_OVERRIDES, create=False)
     update_ini_file(config_dir / "FalloutCustom.ini", CUSTOM_OVERRIDES, create=True)
-    update_ini_file(root / "Data" / "NVSE" / "Plugins" / "NVTF.ini", NVTF_OVERRIDES, create=False)
+    plugins_dir = root / "Data" / "NVSE" / "Plugins"
+    update_ini_file(plugins_dir / "NVTF.ini", NVTF_OVERRIDES, create=False)
+    update_ini_file(plugins_dir / "nvse_stewie_tweaks.ini", STEWIE_OVERRIDES, create=False)
+    update_ini_file(root / "Data" / "NVSE" / "nvse_config.ini", NVSE_CONFIG_OVERRIDES, create=False)
 
     dxvk_path = root / "dxvk.conf"
-    if not dxvk_path.exists():
-        dxvk_path.write_text(DXVK_CONF_TEXT, encoding="utf-8", newline="\n")
+    if dxvk_path.exists():
+        dxvk_bak = root / "dxvk.conf.bak"
+        if not dxvk_bak.exists():
+            shutil.copy2(dxvk_path, dxvk_bak)
+    dxvk_path.write_text(DXVK_CONF_TEXT, encoding="utf-8", newline="\n")
 
     bat_src = Path(__file__).with_name("ttw_thor_setup.bat")
     if bat_src.exists():
