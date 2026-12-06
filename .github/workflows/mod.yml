@@ -40,6 +40,30 @@ jobs:
           path: build/Release/dinput8.dll
           if-no-files-found: error
 
+  windows-kh-launcher:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Configure (x64)
+        run: cmake -S tools/kh-launcher -B build-kh-launcher -A x64
+      - name: Build
+        run: cmake --build build-kh-launcher --config Release
+      - name: Check static CRT
+        shell: pwsh
+        run: |
+          $exe = "build-kh-launcher/Release/KINGDOM HEARTS HD 1.5+2.5 ReMIX.exe"
+          if (-not (Test-Path $exe)) { throw "$exe not built" }
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
+          $deps = & $dumpbin.FullName /dependents $exe | Out-String
+          Write-Host $deps
+          if ($deps -match "(?i)vcruntime|msvcp|ucrtbase|mscoree") { throw "EXE has non-static or CLR dependencies" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: diptych-kh-launcher
+          path: build-kh-launcher/Release/KINGDOM HEARTS HD 1.5+2.5 ReMIX.exe
+          if-no-files-found: error
+
   windows-ttw:
     runs-on: windows-latest
     steps:

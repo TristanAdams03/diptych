@@ -1,0 +1,16 @@
+cmake_minimum_required(VERSION 3.25)
+project(kh_launcher LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
+if(WIN32)
+  add_executable(kh_launcher WIN32 kh_launcher.cpp)
+  target_compile_definitions(kh_launcher PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+  if(MSVC)
+    target_compile_options(kh_launcher PRIVATE /W4 /WX /utf-8)
+  endif()
+  target_link_libraries(kh_launcher PRIVATE user32 gdi32)
+  set_target_properties(kh_launcher PROPERTIES OUTPUT_NAME "KINGDOM HEARTS HD 1.5+2.5 ReMIX")
+endif()
