@@ -34,17 +34,19 @@ struct GameDef {
     const wchar_t* flag;
     const wchar_t* title;
     const wchar_t* subtitle;
+    const wchar_t* badge;
     const wchar_t* exe;
+    bool companion;
     bool optional;
 };
 
 const GameDef kAllGames[] = {
-    {L"-kh1", L"KINGDOM HEARTS FINAL MIX", L"Diptych Companion · Port 7970", L"KINGDOM HEARTS FINAL MIX.exe", false},
-    {L"-recom", L"KINGDOM HEARTS Re:Chain of Memories", L"Castle Oblivion", L"KINGDOM HEARTS Re_Chain of Memories.exe", false},
-    {L"-kh2", L"KINGDOM HEARTS II FINAL MIX", L"Diptych Companion · Port 7980", L"KINGDOM HEARTS II FINAL MIX.exe", false},
-    {L"-bbs", L"KINGDOM HEARTS Birth by Sleep FINAL MIX", L"Terra · Ventus · Aqua", L"KINGDOM HEARTS Birth by Sleep FINAL MIX.exe", false},
-    {L"-days", L"KINGDOM HEARTS 358/2 Days", L"Melon Mix / Custom", L"KINGDOM HEARTS 358_2 Days.exe", true},
-    {L"-recoded", L"KINGDOM HEARTS Re:coded", L"Melon Mix / Custom", L"KINGDOM HEARTS Re_coded.exe", true},
+    {L"-kh1", L"KINGDOM HEARTS FINAL MIX", L"Sora · Donald · Goofy", L"DIPTYCH · 7970", L"KINGDOM HEARTS FINAL MIX.exe", true, false},
+    {L"-recom", L"KINGDOM HEARTS Re:Chain of Memories", L"Castle Oblivion", L"STANDALONE", L"KINGDOM HEARTS Re_Chain of Memories.exe", false, false},
+    {L"-kh2", L"KINGDOM HEARTS II FINAL MIX", L"Roxas · Sora · Organization XIII", L"DIPTYCH · 7980", L"KINGDOM HEARTS II FINAL MIX.exe", true, false},
+    {L"-bbs", L"KINGDOM HEARTS Birth by Sleep FINAL MIX", L"Terra · Ventus · Aqua", L"STANDALONE", L"KINGDOM HEARTS Birth by Sleep FINAL MIX.exe", false, false},
+    {L"-days", L"KINGDOM HEARTS 358/2 Days", L"Melon Mix / Custom", L"CUSTOM", L"KINGDOM HEARTS 358_2 Days.exe", false, true},
+    {L"-recoded", L"KINGDOM HEARTS Re:coded", L"Melon Mix / Custom", L"CUSTOM", L"KINGDOM HEARTS Re_coded.exe", false, true},
 };
 
 struct GameItem {
@@ -63,6 +65,8 @@ struct AppState {
     WORD prevButtons = 0;
     int prevStickDir = 0;
     ULONGLONG lastMoveMs = 0;
+    ULONGLONG startMs = 0;
+    bool padPrimed = false;
     UINT_PTR timerId = 0;
 };
 
@@ -189,14 +193,20 @@ void paint_window(HWND hwnd) {
     HBITMAP bmp = CreateCompatibleBitmap(hdc, w, h);
     HGDIOBJ oldBmp = SelectObject(mem, bmp);
 
-    // Deep Kingdom Hearts navy background
-    HBRUSH bgBrush = CreateSolidBrush(RGB(10, 14, 34));
+    // Deep Kingdom Hearts midnight background
+    HBRUSH bgBrush = CreateSolidBrush(RGB(9, 13, 30));
     FillRect(mem, &rc, bgBrush);
     DeleteObject(bgBrush);
 
-    // Outer frame accent
-    RECT frame{24, 20, w - 24, h - 20};
-    HPEN borderPen = CreatePen(PS_SOLID, 2, RGB(70, 118, 224));
+    // Subtle top accent band
+    RECT topBand{0, 0, w, 4};
+    HBRUSH bandBrush = CreateSolidBrush(RGB(235, 190, 92));
+    FillRect(mem, &topBand, bandBrush);
+    DeleteObject(bandBrush);
+
+    // Outer frame accent + gold corner ticks
+    RECT frame{28, 22, w - 28, h - 22};
+    HPEN borderPen = CreatePen(PS_SOLID, 1, RGB(52, 86, 170));
     HGDIOBJ oldPen = SelectObject(mem, borderPen);
     HGDIOBJ oldBrush = SelectObject(mem, GetStockObject(HOLLOW_BRUSH));
     Rectangle(mem, frame.left, frame.top, frame.right, frame.bottom);
@@ -204,35 +214,62 @@ void paint_window(HWND hwnd) {
     SelectObject(mem, oldPen);
     DeleteObject(borderPen);
 
+    HBRUSH cornerBrush = CreateSolidBrush(RGB(235, 190, 92));
+    auto drawCorner = [&](int x, int y, int dx, int dy) {
+        int hx0 = dx > 0 ? x : x - 18;
+        int hx1 = dx > 0 ? x + 18 : x;
+        int hy0 = dy > 0 ? y : y - 2;
+        int hy1 = dy > 0 ? y + 2 : y;
+        RECT hBar{hx0, hy0, hx1, hy1};
+        int vx0 = dx > 0 ? x : x - 2;
+        int vx1 = dx > 0 ? x + 2 : x;
+        int vy0 = dy > 0 ? y : y - 18;
+        int vy1 = dy > 0 ? y + 18 : y;
+        RECT vBar{vx0, vy0, vx1, vy1};
+        FillRect(mem, &hBar, cornerBrush);
+        FillRect(mem, &vBar, cornerBrush);
+    };
+    drawCorner(frame.left, frame.top, 1, 1);
+    drawCorner(frame.right, frame.top, -1, 1);
+    drawCorner(frame.left, frame.bottom, 1, -1);
+    drawCorner(frame.right, frame.bottom, -1, -1);
+    DeleteObject(cornerBrush);
+
     SetBkMode(mem, TRANSPARENT);
 
-    HFONT titleFont = CreateFontW(30, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-                                  OUT_OUTLINE_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
-                                  DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
-    HFONT itemFont = CreateFontW(24, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-                                 OUT_OUTLINE_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
-                                 DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
-    HFONT subFont = CreateFontW(17, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-                                OUT_OUTLINE_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
-                                DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
+    auto makeFont = [](int px, int weight) {
+        return CreateFontW(px, 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                           OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                           DEFAULT_PITCH | FF_SWISS, L"Tahoma");
+    };
+    HFONT titleFont = makeFont(30, FW_BOLD);
+    HFONT itemFont = makeFont(23, FW_BOLD);
+    HFONT subFont = makeFont(16, FW_NORMAL);
+    HFONT badgeFont = makeFont(14, FW_BOLD);
 
     HGDIOBJ oldFont = SelectObject(mem, titleFont);
-    SetTextColor(mem, RGB(240, 244, 255));
-    RECT titleRc{48, 36, w - 48, 82};
-    DrawTextW(mem, L"KINGDOM HEARTS -HD 1.5+2.5 ReMIX-", -1, &titleRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    SetTextColor(mem, RGB(244, 247, 255));
+    RECT titleRc{56, 36, w - 56, 76};
+    DrawTextW(mem, L"KINGDOM HEARTS  HD 1.5+2.5 ReMIX", -1, &titleRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
     SelectObject(mem, subFont);
-    SetTextColor(mem, RGB(140, 174, 245));
-    RECT subHdrRc{48, 76, w - 48, 102};
-    DrawTextW(mem, L"Diptych Lightweight Launcher", -1, &subHdrRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    SetTextColor(mem, RGB(145, 178, 245));
+    RECT subHdrRc{56, 74, w - 56, 98};
+    DrawTextW(mem, L"Select a title to launch", -1, &subHdrRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+
+    // Header divider line
+    RECT divRc{56, 106, w - 56, 107};
+    HBRUSH divBrush = CreateSolidBrush(RGB(42, 68, 134));
+    FillRect(mem, &divRc, divBrush);
+    DeleteObject(divBrush);
 
     int n = static_cast<int>(g_app.items.size());
     int topY = 122;
-    int bottomY = h - 78;
+    int bottomY = h - 76;
     int gap = 12;
     int cardH = n > 0 ? (bottomY - topY - gap * (n - 1)) / n : 80;
-    if (cardH > 108) cardH = 108;
-    if (cardH < 56) cardH = 56;
+    if (cardH > 106) cardH = 106;
+    if (cardH < 58) cardH = 58;
 
     for (int i = 0; i < n; ++i) {
         int y0 = topY + i * (cardH + gap);
@@ -241,8 +278,9 @@ void paint_window(HWND hwnd) {
 
         bool sel = (i == g_app.selected);
         bool ok = g_app.items[i].exists;
-        COLORREF fill = sel ? RGB(26, 48, 108) : RGB(16, 23, 52);
-        COLORREF rim = sel ? RGB(255, 209, 102) : (ok ? RGB(54, 82, 152) : RGB(70, 50, 58));
+        bool comp = g_app.items[i].def->companion;
+        COLORREF fill = sel ? RGB(24, 46, 104) : RGB(14, 20, 46);
+        COLORREF rim = sel ? RGB(245, 200, 95) : (ok ? RGB(44, 72, 138) : RGB(76, 48, 56));
 
         HBRUSH cBrush = CreateSolidBrush(fill);
         FillRect(mem, &card, cBrush);
@@ -254,35 +292,75 @@ void paint_window(HWND hwnd) {
         Rectangle(mem, card.left, card.top, card.right, card.bottom);
         DeleteObject(cPen);
 
+        // Selected gold left accent bar
+        if (sel) {
+            RECT bar{card.left + 1, card.top + 1, card.left + 7, card.bottom - 1};
+            HBRUSH barBrush = CreateSolidBrush(RGB(245, 200, 95));
+            FillRect(mem, &bar, barBrush);
+            DeleteObject(barBrush);
+        }
+
+        // Right-side status pill badge
+        int badgeW = 166;
+        int badgeH = 28;
+        int badgeX1 = card.right - 22;
+        int badgeX0 = badgeX1 - badgeW;
+        int badgeY0 = card.top + (cardH - badgeH) / 2;
+        RECT badgeRc{badgeX0, badgeY0, badgeX1, badgeY0 + badgeH};
+
+        COLORREF badgeBg = !ok ? RGB(58, 26, 32) : (comp ? RGB(20, 62, 58) : RGB(28, 38, 72));
+        COLORREF badgeRim = !ok ? RGB(170, 75, 85) : (comp ? RGB(68, 210, 168) : RGB(78, 106, 170));
+        COLORREF badgeTxt = !ok ? RGB(240, 135, 140) : (comp ? RGB(110, 240, 198) : RGB(175, 195, 238));
+
+        HBRUSH bBrush = CreateSolidBrush(badgeBg);
+        FillRect(mem, &badgeRc, bBrush);
+        DeleteObject(bBrush);
+
+        HPEN bPen = CreatePen(PS_SOLID, 1, badgeRim);
+        SelectObject(mem, bPen);
+        SelectObject(mem, GetStockObject(HOLLOW_BRUSH));
+        Rectangle(mem, badgeRc.left, badgeRc.top, badgeRc.right, badgeRc.bottom);
+        DeleteObject(bPen);
+
+        SelectObject(mem, badgeFont);
+        SetTextColor(mem, badgeTxt);
+        DrawTextW(mem, ok ? g_app.items[i].def->badge : L"MISSING EXE", -1, &badgeRc,
+                  DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+
+        int textRight = badgeX0 - 18;
         SelectObject(mem, itemFont);
-        SetTextColor(mem, ok ? (sel ? RGB(255, 224, 130) : RGB(236, 240, 255)) : RGB(128, 132, 150));
-        RECT tRc{card.left + 22, card.top + 8, card.right - 22, card.top + cardH / 2 + 8};
-        std::wstring label = (sel ? L"▶  " : L"    ") + std::wstring(g_app.items[i].def->title);
+        SetTextColor(mem, ok ? (sel ? RGB(255, 224, 130) : RGB(236, 240, 255)) : RGB(130, 134, 152));
+        RECT tRc{card.left + 22, card.top + 10, textRight, card.top + cardH / 2 + 8};
+        std::wstring label = (sel ? L">  " : L"   ") + std::wstring(g_app.items[i].def->title);
         DrawTextW(mem, label.c_str(), -1, &tRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
         SelectObject(mem, subFont);
-        SetTextColor(mem, ok ? RGB(165, 188, 235) : RGB(220, 110, 110));
-        RECT sRc{card.left + 44, card.top + cardH / 2 + 2, card.right - 22, card.bottom - 8};
+        SetTextColor(mem, ok ? RGB(162, 186, 235) : RGB(220, 115, 120));
+        RECT sRc{card.left + 44, card.top + cardH / 2 + 2, textRight, card.bottom - 10};
         std::wstring sub = ok ? g_app.items[i].def->subtitle
-                              : (std::wstring(L"Missing: ") + g_app.items[i].def->exe);
+                              : (std::wstring(L"Expected: ") + g_app.items[i].def->exe);
         DrawTextW(mem, sub.c_str(), -1, &sRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     }
 
     SelectObject(mem, subFont);
-    RECT footRc{48, h - 62, w - 48, h - 30};
+    RECT footRc{56, h - 60, w - 56, h - 30};
     if (!g_app.status.empty()) {
-        SetTextColor(mem, RGB(255, 120, 120));
+        SetTextColor(mem, RGB(255, 125, 125));
         DrawTextW(mem, g_app.status.c_str(), -1, &footRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     } else {
-        SetTextColor(mem, RGB(145, 165, 210));
-        DrawTextW(mem, L"D-Pad / Arrows: Select    A / Enter / Tap: Launch    B / Esc: Exit", -1, &footRc,
+        SetTextColor(mem, RGB(155, 178, 224));
+        DrawTextW(mem, L"[D-PAD] Select     [A / ENTER] Launch     [B / ESC] Exit", -1, &footRc,
                   DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        SetTextColor(mem, RGB(105, 130, 185));
+        DrawTextW(mem, L"Diptych Lightweight Launcher", -1, &footRc,
+                  DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
     }
 
     SelectObject(mem, oldFont);
     DeleteObject(titleFont);
     DeleteObject(itemFont);
     DeleteObject(subFont);
+    DeleteObject(badgeFont);
 
     BitBlt(hdc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
     SelectObject(mem, oldBmp);
@@ -301,7 +379,18 @@ void poll_gamepad(HWND hwnd) {
     }
     if (res != ERROR_SUCCESS) return;
 
+    ULONGLONG now = GetTickCount64();
     WORD btn = st.Gamepad.wButtons;
+    if (!g_app.padPrimed) {
+        g_app.prevButtons = btn;
+        g_app.padPrimed = true;
+        return;
+    }
+    if (now - g_app.startMs < 300) {
+        g_app.prevButtons = btn;
+        return;
+    }
+
     WORD pressed = static_cast<WORD>(btn & ~g_app.prevButtons);
     g_app.prevButtons = btn;
 
@@ -309,7 +398,6 @@ void poll_gamepad(HWND hwnd) {
     if (st.Gamepad.sThumbLY > 16000) stickDir = -1;
     else if (st.Gamepad.sThumbLY < -16000) stickDir = 1;
 
-    ULONGLONG now = GetTickCount64();
     if (pressed & kPadUp) {
         move_selection(-1, hwnd);
         g_app.lastMoveMs = now;
@@ -415,6 +503,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR cmdLine, int showCmd) {
         g_app.selected = cliIdx;
     }
 
+    g_app.startMs = GetTickCount64();
     load_xinput();
 
     WNDCLASSEXW wc{};
@@ -425,8 +514,13 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR cmdLine, int showCmd) {
     wc.lpszClassName = L"DiptychKhLauncher";
     RegisterClassExW(&wc);
 
+    int screenW = GetSystemMetrics(SM_CXSCREEN);
+    int screenH = GetSystemMetrics(SM_CYSCREEN);
+    if (screenW <= 0) screenW = 1280;
+    if (screenH <= 0) screenH = 720;
+
     HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"KINGDOM HEARTS HD 1.5+2.5 ReMIX",
-                                WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1280, 720,
+                                WS_POPUP | WS_VISIBLE, 0, 0, screenW, screenH,
                                 nullptr, nullptr, hInst, nullptr);
     if (!hwnd) return 1;
     ShowWindow(hwnd, showCmd ? showCmd : SW_SHOW);

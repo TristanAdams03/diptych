@@ -1,18 +1,38 @@
-<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Left folio leaf -->
     <path
-        android:fillColor="#FF000000"
-        android:fillType="evenOdd"
-        android:pathData="M27.5,31h20.5c1.1,0 2,0.9 2,2v42c0,1.1 -0.9,2 -2,2h-20.5c-1.1,0 -2,-0.9 -2,-2v-42c0,-1.1 0.9,-2 2,-2z M30.5,36v36h14.5v-36z" />
+        android:fillColor="#00000000"
+        android:pathData="M25,31 L52,37 L52,78 L25,72 Z"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.6" />
+    <!-- Right folio leaf -->
     <path
-        android:fillColor="#FF000000"
-        android:fillType="evenOdd"
-        android:pathData="M60,31h20.5c1.1,0 2,0.9 2,2v42c0,1.1 -0.9,2 -2,2h-20.5c-1.1,0 -2,-0.9 -2,-2v-42c0,-1.1 0.9,-2 2,-2z M63,36v36h14.5v-36z" />
+        android:fillColor="#00000000"
+        android:pathData="M56,37 L83,31 L83,72 L56,78 Z"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.6" />
+    <!-- Central spine & clasps -->
     <path
-        android:fillColor="#FF000000"
-        android:pathData="M52,41h4c0.8,0 1.5,0.7 1.5,1.5v23c0,0.8 -0.7,1.5 -1.5,1.5h-4c-0.8,0 -1.5,-0.7 -1.5,-1.5v-23c0,-0.8 0.7,-1.5 1.5,-1.5z" />
+        android:fillColor="#FFFFFF"
+        android:pathData="M52,36.5 L56,36.5 L56,78.5 L52,78.5 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M50.8,43 L57.2,43 L57.2,47.5 L50.8,47.5 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M50.8,67.5 L57.2,67.5 L57.2,72 L50.8,72 Z" />
+    <!-- Telemetry pulse -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M60,55 L64.5,54 L67,44.5 L70.2,61.5 L73.4,49.5 L75.6,52.5 L79,51.8"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.4" />
 </vector>
