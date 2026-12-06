@@ -206,6 +206,7 @@ object TtwBuilder {
                 "--resume",
                 "--json",
             )
+            pb.environment()["LD_LIBRARY_PATH"] = bin.parentFile?.absolutePath ?: ""
             pb.redirectErrorStream(true)
             val proc = pb.start()
             proc.inputStream.bufferedReader().useLines { lines ->
