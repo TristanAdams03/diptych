@@ -35,10 +35,14 @@ jobs:
           $deps = & $dumpbin.FullName /dependents $dll | Out-String
           Write-Host $deps
           if ($deps -match "(?i)vcruntime|msvcp|ucrtbase") { throw "DLL depends on the dynamic CRT; expected /MT" }
-      - name: Zip (dinput8.dll only, at the zip root)
+      - name: Configure KH Launcher (x64)
+        run: cmake -S tools/kh-launcher -B build-kh-launcher -A x64
+      - name: Build KH Launcher
+        run: cmake --build build-kh-launcher --config Release
+      - name: Zip (dinput8.dll + lightweight KH launcher)
         shell: pwsh
         run: |
-          Compress-Archive -Path build/Release/dinput8.dll -DestinationPath "Diptych-KH1-mod-${{ github.ref_name }}.zip"
+          Compress-Archive -Path "build/Release/dinput8.dll", "build-kh-launcher/Release/KINGDOM HEARTS HD 1.5+2.5 ReMIX.exe" -DestinationPath "Diptych-KH1-mod-${{ github.ref_name }}.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: mod-zip
