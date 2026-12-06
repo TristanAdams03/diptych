@@ -15,8 +15,8 @@ android {
         applicationId = "com.diptych.app"
         minSdk = 30
         targetSdk = 35
-        versionCode = 18
-        versionName = "0.8.7"
+        versionCode = 19
+        versionName = "0.8.8"
     }
 
     buildTypes {
@@ -33,6 +33,12 @@ android {
     }
     buildFeatures {
         compose = true
+    }
+    packaging {
+        jniLibs {
+            // Ensure libttwright.so is extracted to nativeLibraryDir so ProcessBuilder can exec it.
+            useLegacyPackaging = true
+        }
     }
     sourceSets {
         getByName("test").resources.srcDir(layout.buildDirectory.dir("generated/protocolFixtures"))

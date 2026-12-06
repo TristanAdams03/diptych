@@ -15,6 +15,7 @@ import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
@@ -55,6 +56,9 @@ import com.diptych.app.shell.SeenStore
 import com.diptych.app.shell.artworkEnabled
 import com.diptych.app.shell.companionDisplayOverride
 import com.diptych.app.shell.InstallResult
+import com.diptych.app.shell.TtwBuildProgress
+import com.diptych.app.shell.TtwBuilder
+import com.diptych.app.shell.TtwBuilderPaths
 import com.diptych.app.shell.downloadModZipToDownloads
 import com.diptych.app.shell.installModToGameFolder
 import com.diptych.app.shell.downloadedModName
@@ -98,6 +102,42 @@ class MainActivity : ComponentActivity() {
     private val downloadedModTags = mutableStateOf<Map<String, String>>(emptyMap())
     private val downloadingModId = mutableStateOf<String?>(null)
     private val installingModId = mutableStateOf<String?>(null)
+    private val hasAllFilesAccess = mutableStateOf(false)
+    private val ttwBuilderPaths = mutableStateOf(
+        TtwBuilderPaths(
+            destPath = File(Environment.getExternalStorageDirectory(), "Games/TTW").absolutePath,
+        ),
+    )
+    private val ttwBuildProgress = mutableStateOf(TtwBuildProgress())
+    private var pendingTtwPickTarget: String? = null
+    private val pickTtwFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        val target = pendingTtwPickTarget
+        pendingTtwPickTarget = null
+        if (uri != null && target != null) {
+            val resolved = TtwBuilder.resolveTreeUri(uri)
+            if (resolved == null) {
+                Toast.makeText(this, "Pick a folder on internal storage or SD card", Toast.LENGTH_LONG).show()
+            } else {
+                val cur = ttwBuilderPaths.value
+                ttwBuilderPaths.value = when (target) {
+                    "fo3" -> cur.copy(fo3Path = resolved)
+                    "fnv" -> cur.copy(fnvPath = resolved)
+                    "dest" -> cur.copy(destPath = resolved)
+                    else -> cur
+                }
+            }
+        }
+    }
+    private val pickTtwMpiFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val resolved = TtwBuilder.resolveFileUri(uri)
+            if (resolved == null) {
+                Toast.makeText(this, "Pick the .mpi file from internal storage or Downloads", Toast.LENGTH_LONG).show()
+            } else {
+                ttwBuilderPaths.value = ttwBuilderPaths.value.copy(mpiPath = resolved)
+            }
+        }
+    }
     private var pendingInstallEntry: GameEntry? = null
     private val pickGameFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         val entry = pendingInstallEntry
@@ -177,6 +217,12 @@ class MainActivity : ComponentActivity() {
             checkUpdates = { refreshReleases(notify = true) },
             downloadMod = { entry -> downloadMod(entry, shellPrefs) },
             installMod = { entry -> startOneTapInstall(entry) },
+            grantFilesAccess = { openAllFilesAccessSettings() },
+            pickTtwFo3 = { pendingTtwPickTarget = "fo3"; pickTtwFolder.launch(null) },
+            pickTtwFnv = { pendingTtwPickTarget = "fnv"; pickTtwFolder.launch(null) },
+            pickTtwMpi = { pickTtwMpiFile.launch(arrayOf("*/*")) },
+            pickTtwDest = { pendingTtwPickTarget = "dest"; pickTtwFolder.launch(null) },
+            startTtwBuild = { startTtwOnDeviceBuild(shellPrefs) },
             selectDisplayOverride = { id ->
                 shellPrefs.setCompanionDisplayOverride(id)
                 displayOverride.value = id
@@ -218,6 +264,9 @@ class MainActivity : ComponentActivity() {
                     downloadedModTags = downloadedModTags.value,
                     downloadingModId = downloadingModId.value,
                     installingModId = installingModId.value,
+                    hasAllFilesAccess = hasAllFilesAccess.value,
+                    ttwBuilderPaths = ttwBuilderPaths.value,
+                    ttwBuildProgress = ttwBuildProgress.value,
                     displayOverride = displayOverride.value,
                     availableDisplays = availableDisplays.value,
                 ),
@@ -420,6 +469,7 @@ class MainActivity : ComponentActivity() {
     private fun refreshDevice() {
         gameNative.value = gameNativeVersion()
         batteryExempt.value = getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(GAMENATIVE)
+        hasAllFilesAccess.value = Environment.isExternalStorageManager()
         availableDisplays.value = displayManager.snapshot().filter { it.isOn && !it.isPrivate }.map { it.id }
     }
 
@@ -493,6 +543,40 @@ class MainActivity : ComponentActivity() {
                 }
                 is InstallResult.Failed -> {
                     Toast.makeText(this@MainActivity, res.reason, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun openAllFilesAccessSettings() {
+        val intent = Intent(
+            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+            Uri.parse("package:$packageName"),
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
+    private fun startTtwOnDeviceBuild(shellPrefs: SharedPreferences) {
+        if (ttwBuildProgress.value.running) return
+        val p = ttwBuilderPaths.value
+        val asset = release.value?.mods?.get("ttw")
+        lifecycleScope.launch {
+            TtwBuilder.runBuild(
+                context = this@MainActivity,
+                fo3Path = p.fo3Path,
+                fnvPath = p.fnvPath,
+                mpiPath = p.mpiPath,
+                destPath = p.destPath,
+                ttwAsset = asset,
+            ) { prog ->
+                ttwBuildProgress.value = prog
+                if (prog.finishedOk && asset != null) {
+                    shellPrefs.setDownloadedMod("ttw", asset.name, asset.versionTag)
+                    readDownloadedMods(shellPrefs)
                 }
             }
         }

@@ -127,6 +127,9 @@ data class ShellEnv(
     val downloadedModTags: Map<String, String> = emptyMap(),
     val downloadingModId: String? = null,
     val installingModId: String? = null,
+    val hasAllFilesAccess: Boolean = false,
+    val ttwBuilderPaths: TtwBuilderPaths = TtwBuilderPaths(),
+    val ttwBuildProgress: TtwBuildProgress = TtwBuildProgress(),
     val displayOverride: Int? = null,
     val availableDisplays: List<Int> = emptyList(),
 )
@@ -141,6 +144,12 @@ class ShellActions(
     val checkUpdates: () -> Unit = {},
     val downloadMod: (GameEntry) -> Unit = {},
     val installMod: (GameEntry) -> Unit = {},
+    val grantFilesAccess: () -> Unit = {},
+    val pickTtwFo3: () -> Unit = {},
+    val pickTtwFnv: () -> Unit = {},
+    val pickTtwMpi: () -> Unit = {},
+    val pickTtwDest: () -> Unit = {},
+    val startTtwBuild: () -> Unit = {},
     val selectDisplayOverride: (Int?) -> Unit = {},
     val openGameNativeSettings: () -> Unit = {},
 )
@@ -165,6 +174,7 @@ fun ShellRoot(
     var selectedId by remember { mutableStateOf(KH1_ID) }
     var settingsOpen by remember { mutableStateOf(false) }
     var walkthroughEntry by remember { mutableStateOf<GameEntry?>(null) }
+    var ttwBuilderOpen by remember { mutableStateOf(false) }
     var everLive by remember { mutableStateOf(false) }
     var lostAt by remember { mutableStateOf<Long?>(null) }
 
@@ -233,6 +243,7 @@ fun ShellRoot(
                         actions = actions,
                         onSettings = { settingsOpen = true },
                         onShowGuide = { walkthroughEntry = it },
+                        onBuildTtw = { ttwBuilderOpen = true },
                         backToGame = if (r.overGame && game != null) ({ go(Route.Companion(game)) }) else null,
                     )
                 }
@@ -242,6 +253,20 @@ fun ShellRoot(
                     entry = walkthroughEntry!!,
                     onOpenUrl = actions.openUrl,
                     onClose = { walkthroughEntry = null },
+                )
+            }
+            if (ttwBuilderOpen && !showDiagnostics) {
+                TtwBuilderSheet(
+                    hasAllFilesAccess = env.hasAllFilesAccess,
+                    paths = env.ttwBuilderPaths,
+                    progress = env.ttwBuildProgress,
+                    onGrantFilesAccess = actions.grantFilesAccess,
+                    onPickFo3 = actions.pickTtwFo3,
+                    onPickFnv = actions.pickTtwFnv,
+                    onPickMpi = actions.pickTtwMpi,
+                    onPickDest = actions.pickTtwDest,
+                    onStartBuild = actions.startTtwBuild,
+                    onClose = { ttwBuilderOpen = false },
                 )
             }
             if (settingsOpen && !showDiagnostics) {
@@ -274,6 +299,7 @@ fun ShellScreen(
     onSettings: () -> Unit = {},
     backToGame: (() -> Unit)? = null,
     onShowGuide: ((GameEntry) -> Unit)? = null,
+    onBuildTtw: (() -> Unit)? = null,
 ) {
     Column(Modifier.fillMaxSize().background(ShellColors.Ground)) {
         TopBar(
@@ -299,6 +325,7 @@ fun ShellScreen(
                     installingMod = env.installingModId == fold.entry.id,
                     onDownloadMod = actions.downloadMod,
                     onInstallMod = actions.installMod,
+                    onBuildTtw = onBuildTtw,
                     onShowGuide = onShowGuide,
                 )
                 route.tab == ShellTab.Shelf -> ShelfScreen(

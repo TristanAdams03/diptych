@@ -118,6 +118,7 @@ fun FoldOut(
     installingMod: Boolean = false,
     onDownloadMod: ((GameEntry) -> Unit)? = null,
     onInstallMod: ((GameEntry) -> Unit)? = null,
+    onBuildTtw: (() -> Unit)? = null,
     onShowGuide: ((GameEntry) -> Unit)? = null,
 ) {
     val loader = imageLoader ?: ArtLoader.get(LocalContext.current)
@@ -133,6 +134,7 @@ fun FoldOut(
             installingMod = installingMod,
             onDownloadMod = onDownloadMod,
             onInstallMod = onInstallMod,
+            onBuildTtw = onBuildTtw,
             onShowGuide = onShowGuide,
             onOpenUrl = onOpenUrl,
             modifier = Modifier.weight(1f).fillMaxHeight(),
@@ -239,6 +241,7 @@ private fun RightLeaf(
     installingMod: Boolean,
     onDownloadMod: ((GameEntry) -> Unit)?,
     onInstallMod: ((GameEntry) -> Unit)?,
+    onBuildTtw: (() -> Unit)?,
     onShowGuide: ((GameEntry) -> Unit)?,
     onOpenUrl: (String) -> Unit,
     modifier: Modifier,
@@ -278,6 +281,9 @@ private fun RightLeaf(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            if (e.id == "ttw" && onBuildTtw != null) {
+                ShellButton("Build TTW", primary = false) { onBuildTtw() }
+            }
             if (remoteMod != null && onInstallMod != null) {
                 val installLabel = if (installingMod) "Installing…" else "One-tap install"
                 ShellButton(installLabel, primary = true) {
