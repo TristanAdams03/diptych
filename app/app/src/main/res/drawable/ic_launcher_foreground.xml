@@ -3,55 +3,11 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-
-    <!-- Soft drop shadow under open diptych folio -->
+    <!-- Minimalist dual-pane diptych mark: crisp slate-white host pane + mint-teal companion pane -->
     <path
-        android:fillColor="#44000000"
-        android:pathData="M26,35 L52,41 L56,41 L82,35 L82,78 L56,83 L52,83 L26,78 Z" />
-
-    <!-- Left folio leaf (Primary / Host) -->
+        android:fillColor="#E6ECF5"
+        android:pathData="M31,34 C31,31.8 32.8,30 35,30 L47,30 C49.2,30 51,31.8 51,34 L51,74 C51,76.2 49.2,78 47,78 L35,78 C32.8,78 31,76.2 31,74 Z" />
     <path
-        android:fillColor="#1D243B"
-        android:pathData="M25,31 L52,37 L52,78 L25,72 Z"
-        android:strokeColor="#E2B659"
-        android:strokeLineJoin="round"
-        android:strokeWidth="2.4" />
-
-    <!-- Left leaf subtle inner bars -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M31,42 L46,45.5 M31,49 L43,51.8 M31,56 L45,59.2"
-        android:strokeColor="#6475A6"
-        android:strokeLineCap="round"
-        android:strokeWidth="2.2" />
-
-    <!-- Right folio leaf (Companion / Live Telemetry) -->
-    <path
-        android:fillColor="#13192B"
-        android:pathData="M56,37 L83,31 L83,72 L56,78 Z"
-        android:strokeColor="#F2CA74"
-        android:strokeLineJoin="round"
-        android:strokeWidth="2.4" />
-
-    <!-- Right leaf emerald-cyan telemetry waveform -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M60,55 L64.5,54 L67,44.5 L70.2,61.5 L73.4,49.5 L75.6,52.5 L79,51.8"
-        android:strokeColor="#4CE0B3"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:strokeWidth="2.4" />
-
-    <!-- Central brass diptych spine -->
-    <path
-        android:fillColor="#F2CA74"
-        android:pathData="M52,36.5 L56,36.5 L56,78.5 L52,78.5 Z" />
-
-    <!-- Upper & lower hinge clasps -->
-    <path
-        android:fillColor="#FFF1C2"
-        android:pathData="M50.8,43 L57.2,43 L57.2,47.5 L50.8,47.5 Z" />
-    <path
-        android:fillColor="#FFF1C2"
-        android:pathData="M50.8,67.5 L57.2,67.5 L57.2,72 L50.8,72 Z" />
+        android:fillColor="#5EEAD4"
+        android:pathData="M57,34 C57,31.8 58.8,30 61,30 L73,30 C75.2,30 77,31.8 77,34 L77,74 C77,76.2 75.2,78 73,78 L61,78 C58.8,78 57,76.2 57,74 Z" />
 </vector>

@@ -54,7 +54,9 @@ import com.diptych.app.shell.SHELL_PREFS
 import com.diptych.app.shell.SeenStore
 import com.diptych.app.shell.artworkEnabled
 import com.diptych.app.shell.companionDisplayOverride
+import com.diptych.app.shell.InstallResult
 import com.diptych.app.shell.downloadModZipToDownloads
+import com.diptych.app.shell.installModToGameFolder
 import com.diptych.app.shell.downloadedModName
 import com.diptych.app.shell.downloadedModTag
 import com.diptych.app.shell.fetchLatestReleases
@@ -95,6 +97,15 @@ class MainActivity : ComponentActivity() {
     private val downloadedMods = mutableStateOf<Map<String, String>>(emptyMap())
     private val downloadedModTags = mutableStateOf<Map<String, String>>(emptyMap())
     private val downloadingModId = mutableStateOf<String?>(null)
+    private val installingModId = mutableStateOf<String?>(null)
+    private var pendingInstallEntry: GameEntry? = null
+    private val pickGameFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        val entry = pendingInstallEntry
+        pendingInstallEntry = null
+        if (uri != null && entry != null) {
+            runOneTapInstall(entry, uri)
+        }
+    }
     private val displayOverride = mutableStateOf<Int?>(null)
     private val availableDisplays = mutableStateOf<List<Int>>(emptyList())
     // Held here: SharedPreferences keeps only a weak reference to its listeners.
@@ -165,6 +176,7 @@ class MainActivity : ComponentActivity() {
             },
             checkUpdates = { refreshReleases(notify = true) },
             downloadMod = { entry -> downloadMod(entry, shellPrefs) },
+            installMod = { entry -> startOneTapInstall(entry) },
             selectDisplayOverride = { id ->
                 shellPrefs.setCompanionDisplayOverride(id)
                 displayOverride.value = id
@@ -205,6 +217,7 @@ class MainActivity : ComponentActivity() {
                     downloadedMods = downloadedMods.value,
                     downloadedModTags = downloadedModTags.value,
                     downloadingModId = downloadingModId.value,
+                    installingModId = installingModId.value,
                     displayOverride = displayOverride.value,
                     availableDisplays = availableDisplays.value,
                 ),
@@ -444,6 +457,41 @@ class MainActivity : ComponentActivity() {
                     Toast.makeText(this@MainActivity, "Saved Download/Diptych/${res.fileName}", Toast.LENGTH_LONG).show()
                 }
                 is DownloadResult.Failed -> {
+                    Toast.makeText(this@MainActivity, res.reason, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun startOneTapInstall(entry: GameEntry) {
+        if (release.value?.mods?.get(entry.id) == null) {
+            openUrl(entry.modAsset ?: GITHUB_RELEASES_PAGE)
+            return
+        }
+        pendingInstallEntry = entry
+        val hint = if (entry.id == "ttw") {
+            "Select your Fallout New Vegas folder"
+        } else {
+            "Select your KINGDOM HEARTS 1.5+2.5 folder"
+        }
+        Toast.makeText(this, hint, Toast.LENGTH_SHORT).show()
+        pickGameFolder.launch(null)
+    }
+
+    private fun runOneTapInstall(entry: GameEntry, treeUri: Uri) {
+        val asset = release.value?.mods?.get(entry.id)
+        val shellPrefs = getSharedPreferences("diptych_shell", Context.MODE_PRIVATE)
+        installingModId.value = entry.id
+        lifecycleScope.launch {
+            val res = installModToGameFolder(this@MainActivity, entry, treeUri, asset)
+            installingModId.value = null
+            when (res) {
+                is InstallResult.Ok -> {
+                    shellPrefs.setDownloadedMod(entry.id, asset?.name ?: "${entry.id}.zip", res.versionTag)
+                    readDownloadedMods(shellPrefs)
+                    Toast.makeText(this@MainActivity, res.summary, Toast.LENGTH_LONG).show()
+                }
+                is InstallResult.Failed -> {
                     Toast.makeText(this@MainActivity, res.reason, Toast.LENGTH_LONG).show()
                 }
             }

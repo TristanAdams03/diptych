@@ -126,6 +126,7 @@ data class ShellEnv(
     val downloadedMods: Map<String, String> = emptyMap(),
     val downloadedModTags: Map<String, String> = emptyMap(),
     val downloadingModId: String? = null,
+    val installingModId: String? = null,
     val displayOverride: Int? = null,
     val availableDisplays: List<Int> = emptyList(),
 )
@@ -139,6 +140,7 @@ class ShellActions(
     val setReleaseChecks: (Boolean) -> Unit = {},
     val checkUpdates: () -> Unit = {},
     val downloadMod: (GameEntry) -> Unit = {},
+    val installMod: (GameEntry) -> Unit = {},
     val selectDisplayOverride: (Int?) -> Unit = {},
     val openGameNativeSettings: () -> Unit = {},
 )
@@ -294,7 +296,9 @@ fun ShellScreen(
                     downloadedModZip = env.downloadedMods[fold.entry.id],
                     remoteMod = env.release?.mods?.get(fold.entry.id),
                     downloadingMod = env.downloadingModId == fold.entry.id,
+                    installingMod = env.installingModId == fold.entry.id,
                     onDownloadMod = actions.downloadMod,
+                    onInstallMod = actions.installMod,
                     onShowGuide = onShowGuide,
                 )
                 route.tab == ShellTab.Shelf -> ShelfScreen(

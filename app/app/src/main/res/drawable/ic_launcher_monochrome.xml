@@ -3,36 +3,11 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Left folio leaf -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M25,31 L52,37 L52,78 L25,72 Z"
-        android:strokeColor="#FFFFFF"
-        android:strokeLineJoin="round"
-        android:strokeWidth="2.6" />
-    <!-- Right folio leaf -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M56,37 L83,31 L83,72 L56,78 Z"
-        android:strokeColor="#FFFFFF"
-        android:strokeLineJoin="round"
-        android:strokeWidth="2.6" />
-    <!-- Central spine & clasps -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M52,36.5 L56,36.5 L56,78.5 L52,78.5 Z" />
+        android:pathData="M31,34 C31,31.8 32.8,30 35,30 L47,30 C49.2,30 51,31.8 51,34 L51,74 C51,76.2 49.2,78 47,78 L35,78 C32.8,78 31,76.2 31,74 Z" />
     <path
+        android:fillAlpha="0.65"
         android:fillColor="#FFFFFF"
-        android:pathData="M50.8,43 L57.2,43 L57.2,47.5 L50.8,47.5 Z" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M50.8,67.5 L57.2,67.5 L57.2,72 L50.8,72 Z" />
-    <!-- Telemetry pulse -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M60,55 L64.5,54 L67,44.5 L70.2,61.5 L73.4,49.5 L75.6,52.5 L79,51.8"
-        android:strokeColor="#FFFFFF"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:strokeWidth="2.4" />
+        android:pathData="M57,34 C57,31.8 58.8,30 61,30 L73,30 C75.2,30 77,31.8 77,34 L77,74 C77,76.2 75.2,78 73,78 L61,78 C58.8,78 57,76.2 57,74 Z" />
 </vector>

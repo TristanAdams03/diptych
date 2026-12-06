@@ -115,7 +115,7 @@ fun SharedPreferences.setDownloadedMod(gameId: String, fileName: String, version
         .apply()
 }
 
-private val ReleaseClient: OkHttpClient by lazy {
+internal val ReleaseClient: OkHttpClient by lazy {
     OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)

@@ -9,21 +9,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.diptych.app.R
 
-/** Warm charcoal and brass (spec §6; docs/superpowers/specs/mockups/diptych-v4.html). Never navy in the shell. */
+/** Minimalist matte obsidian and mint-teal palette matching the Diptych icon. */
 object ShellColors {
-    val Ground = Color(0xFF151412)
-    val Surface = Color(0xFF1E1C19)
-    val Raised = Color(0xFF26231F)
-    val Ink = Color(0xFFF2ECE1)
-    val Muted = Color(0xFFA39A8B)
-    val Brass = Color(0xFFC9A45C)
-    val Line = Color(0xFF3A352E)
+    val Ground = Color(0xFF0E1117)
+    val Surface = Color(0xFF161B24)
+    val Raised = Color(0xFF1E2532)
+    val Ink = Color(0xFFE6ECF5)
+    val Muted = Color(0xFF8C97AB)
+    val Brass = Color(0xFF5EEAD4)
+    val Line = Color(0xFF2B3445)
     /** SET UP / UPDATE and other "needs you" text. */
-    val Amber = Color(0xFFE8B75D)
+    val Amber = Color(0xFF7DD3FC)
     /** Something Diptych checked and found fine (the status line's GameNative). */
-    val Ok = Color(0xFF9FD49A)
-    /** Text on a brass fill. */
-    val OnBrass = Color(0xFF1A1611)
+    val Ok = Color(0xFF6EE7B7)
+    /** Text on a primary accent fill. */
+    val OnBrass = Color(0xFF081414)
 }
 
 @OptIn(ExperimentalTextApi::class)

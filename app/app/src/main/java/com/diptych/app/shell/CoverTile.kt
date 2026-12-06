@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.sp
 import coil.ImageLoader
 import coil.compose.AsyncImage
 
-private val Amber = Color(0xFFE8B75D)
+private val Amber = ShellColors.Amber
 private val TileShape = RoundedCornerShape(6.dp)
 
 private fun ribbonLabel(s: GameStatus) = when (s) {
@@ -155,7 +155,7 @@ private fun Half(
         Text(
             label,
             Modifier.padding(4.dp),
-            color = Color(0xFF1A1611),
+            color = ShellColors.OnBrass,
             fontFamily = ShellType.display,
             fontWeight = FontWeight.Bold,
             fontSize = initialsSp.sp,

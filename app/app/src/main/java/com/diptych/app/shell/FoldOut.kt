@@ -115,7 +115,9 @@ fun FoldOut(
     downloadedModZip: String? = null,
     remoteMod: ReleaseAsset? = null,
     downloadingMod: Boolean = false,
+    installingMod: Boolean = false,
     onDownloadMod: ((GameEntry) -> Unit)? = null,
+    onInstallMod: ((GameEntry) -> Unit)? = null,
     onShowGuide: ((GameEntry) -> Unit)? = null,
 ) {
     val loader = imageLoader ?: ArtLoader.get(LocalContext.current)
@@ -128,7 +130,9 @@ fun FoldOut(
             downloadedModZip = downloadedModZip,
             remoteMod = remoteMod,
             downloadingMod = downloadingMod,
+            installingMod = installingMod,
             onDownloadMod = onDownloadMod,
+            onInstallMod = onInstallMod,
             onShowGuide = onShowGuide,
             onOpenUrl = onOpenUrl,
             modifier = Modifier.weight(1f).fillMaxHeight(),
@@ -193,7 +197,7 @@ private fun LeftLeaf(game: ShelfGame, artworkEnabled: Boolean, loader: ImageLoad
     }
 }
 
-private val LeafInk = Color(0xFFE9E1D1)
+private val LeafInk = Color(0xFFE6ECF5)
 
 /** The first of [artUrls] that loads; nothing (the leaf's own fallback shows) when none does. */
 @Composable
@@ -232,7 +236,9 @@ private fun RightLeaf(
     downloadedModZip: String?,
     remoteMod: ReleaseAsset?,
     downloadingMod: Boolean,
+    installingMod: Boolean,
     onDownloadMod: ((GameEntry) -> Unit)?,
+    onInstallMod: ((GameEntry) -> Unit)?,
     onShowGuide: ((GameEntry) -> Unit)?,
     onOpenUrl: (String) -> Unit,
     modifier: Modifier,
@@ -272,14 +278,20 @@ private fun RightLeaf(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            if (remoteMod != null && onInstallMod != null) {
+                val installLabel = if (installingMod) "Installing…" else "One-tap install"
+                ShellButton(installLabel, primary = true) {
+                    if (!installingMod && !downloadingMod) onInstallMod(e)
+                }
+            }
             if (remoteMod != null && onDownloadMod != null) {
                 val label = when {
                     downloadingMod -> "Downloading…"
                     downloadedModZip != null -> "Update zip"
                     else -> "Download zip"
                 }
-                ShellButton(label, primary = downloadedModZip == null || game.status.status == GameStatus.Update) {
-                    if (!downloadingMod) onDownloadMod(e)
+                ShellButton(label, primary = onInstallMod == null && (downloadedModZip == null || game.status.status == GameStatus.Update)) {
+                    if (!downloadingMod && !installingMod) onDownloadMod(e)
                 }
             }
             if (e.port != null && onShowGuide != null) {

@@ -15,8 +15,8 @@ android {
         applicationId = "com.diptych.app"
         minSdk = 30
         targetSdk = 35
-        versionCode = 15
-        versionName = "0.8.4"
+        versionCode = 16
+        versionName = "0.8.5"
     }
 
     buildTypes {
