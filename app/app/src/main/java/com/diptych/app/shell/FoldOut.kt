@@ -250,7 +250,7 @@ private fun RightLeaf(
     Column(modifier.padding(10.dp)) {
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Block("Before you play") {
                 beforeYouPlay(e, seen, downloadedModZip).forEachIndexed { i, item -> CheckRow(i + 1, item, onOpenUrl) }
@@ -274,21 +274,29 @@ private fun RightLeaf(
                 if (game.status.status == GameStatus.Update) {
                     Text(game.status.reason, color = ShellColors.Amber, style = bodyText(12.sp))
                 }
+                e.changelogUrl?.let { url ->
+                    Text(
+                        "View changelog",
+                        Modifier.clickable(role = Role.Button) { onOpenUrl(url) },
+                        color = ShellColors.Brass,
+                        style = bodyText(12.sp).copy(fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline),
+                    )
+                }
             }
         }
         FlowRow(
-            Modifier.padding(top = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.padding(top = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (e.id == "ttw" && onBuildTtw != null) {
-                ShellButton("Build TTW", primary = false) { onBuildTtw() }
-            }
             if (remoteMod != null && onInstallMod != null) {
                 val installLabel = if (installingMod) "Installing…" else "One-tap install"
                 ShellButton(installLabel, primary = true) {
                     if (!installingMod && !downloadingMod) onInstallMod(e)
                 }
+            }
+            if (e.id == "ttw" && onBuildTtw != null) {
+                ShellButton("Build TTW", primary = false) { onBuildTtw() }
             }
             if (remoteMod != null && onDownloadMod != null) {
                 val label = when {
@@ -301,11 +309,10 @@ private fun RightLeaf(
                 }
             }
             if (e.port != null && onShowGuide != null) {
-                ShellButton("Show me how", primary = remoteMod == null) { onShowGuide(e) }
+                ShellButton("Guide", primary = remoteMod == null) { onShowGuide(e) }
             } else {
-                e.guideUrl?.let { url -> ShellButton("Show me how", primary = true) { onOpenUrl(url) } }
+                e.guideUrl?.let { url -> ShellButton("Guide", primary = true) { onOpenUrl(url) } }
             }
-            e.changelogUrl?.let { url -> ShellButton("Changelog", primary = false) { onOpenUrl(url) } }
         }
     }
 }
