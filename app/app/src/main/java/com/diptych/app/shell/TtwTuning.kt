@@ -107,6 +107,8 @@ object TtwTuning {
             "bDisableHitShader" to "1",
             "bDisableExplosionInFaceIMOD" to "1",
             "bPreventAutosaveInCombat" to "1",
+            // Avoids BaseExtraList::GetByType crash in older JIP LN builds when streaming dropped weapons.
+            "bWeaponDamageStagesFix" to "0",
         ),
     )
 

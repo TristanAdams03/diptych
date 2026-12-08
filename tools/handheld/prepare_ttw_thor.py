@@ -115,6 +115,7 @@ STEWIE_OVERRIDES: dict[str, dict[str, str]] = {
         "bDisableHitShader": "1",
         "bDisableExplosionInFaceIMOD": "1",
         "bPreventAutosaveInCombat": "1",
+        "bWeaponDamageStagesFix": "0",
     },
 }
 
