@@ -354,21 +354,16 @@ private fun Dashboard(
 ) {
     var activeTab by remember { mutableStateOf(initialTab) }
 
+    // One refresh per tab switch (or save load). No periodic poll: every heavy read runs on the game's main
+    // thread, and TtwClient already re-fetches when the 5 Hz snapshot shows the data changed.
     LaunchedEffect(activeTab, s.saveLoaded) {
         if (!s.saveLoaded) return@LaunchedEffect
-        fun refreshActiveTab() {
-            when (activeTab) {
-                TtwTab.Gear -> if (ui.inventorySupported) onRefreshInventory()
-                TtwTab.Char -> if (ui.characterSupported) onRefreshCharacter()
-                TtwTab.Quests -> if (ui.questsSupported) onRefreshQuests()
-                TtwTab.World -> onDumpWorld()
-                else -> Unit
-            }
-        }
-        refreshActiveTab()
-        while (activeTab == TtwTab.Gear || activeTab == TtwTab.Char || activeTab == TtwTab.Quests) {
-            kotlinx.coroutines.delay(8000L)
-            refreshActiveTab()
+        when (activeTab) {
+            TtwTab.Gear -> if (ui.inventorySupported) onRefreshInventory()
+            TtwTab.Char -> if (ui.characterSupported) onRefreshCharacter()
+            TtwTab.Quests -> if (ui.questsSupported) onRefreshQuests()
+            TtwTab.World -> onDumpWorld()
+            else -> Unit
         }
     }
 

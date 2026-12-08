@@ -33,6 +33,25 @@ PREFS_OVERRIDES: dict[str, dict[str, str]] = {
         "iShadowMapResolution": "512",
         "iShadowFilter": "1",
         "iMaxDecalsPerFrame": "5",
+        # GPU relief for Adreno 740 at 1080p: no transparency AA, cheaper anisotropic filtering.
+        "bTransparencyMultisampling": "0",
+        "iMaxAnisotropy": "4",
+        # Drop the extra shadow passes (alpha-tested grass/trees are worst-case for Adreno binning).
+        "bShadowsOnGrass": "0",
+        "bActorSelfShadowing": "0",
+        "bTreesReceiveShadows": "0",
+        "bDrawLandShadows": "0",
+        "bDoStaticAndArchShadows": "0",
+        "fShadowLODStartFade": "200",
+        "fSpecularLODStartFade": "1000",
+        "fLightLODStartFade": "1000",
+        "bDynamicWindowReflections": "0",
+        "bSkinnedDecals": "0",
+    },
+    "LOD": {
+        "fLODFadeOutMultItems": "10",
+        "fLODFadeOutMultObjects": "10",
+        "fLODFadeOutMultActors": "10",
     },
     "Water": {
         "bUseWaterReflections": "0",
@@ -42,9 +61,19 @@ PREFS_OVERRIDES: dict[str, dict[str, str]] = {
         "bUseWaterDepth": "1",
         "iWaterReflectWidth": "256",
         "iWaterReflectHeight": "256",
+        "bUseWaterHiRes": "0",
+        "bUseWaterDisplacements": "0",
     },
     "Grass": {
-        "fGrassStartFadeDistance": "4500",
+        "iMinGrassSize": "100",
+        "fGrassStartFadeDistance": "3500",
+    },
+    "Decals": {
+        "fDecalLifetime": "10",
+    },
+    "TerrainManager": {
+        "fBlockLevel0Distance": "20000",
+        "fBlockLevel1Distance": "35000",
     },
     "ImageSpace": {
         "bDoDepthOfField": "0",
@@ -55,7 +84,7 @@ CUSTOM_OVERRIDES: dict[str, dict[str, str]] = {
     "General": {
         "bUseThreadedAI": "1",
         "iNumHWThreads": "3",
-        "bPreemptivelyUnloadCells": "1",
+        "bPreemptivelyUnloadCells": "0",
         "bAlwaysActive": "1",
         "SIntroMovie": "",
     },
@@ -76,16 +105,9 @@ CUSTOM_OVERRIDES: dict[str, dict[str, str]] = {
         "bDoActorShadows": "1",
         "iActorShadowCountInt": "2",
         "iActorShadowCountExt": "1",
-        "bTransparencyMultisampling": "0",
-        "iMaxAnisotropy": "4",
-    },
-    "LOD": {
-        "fLODFadeOutMultItems": "10",
-        "fLODFadeOutMultObjects": "10",
-        "fLODFadeOutMultActors": "10",
     },
     "Grass": {
-        "fGrassStartFadeDistance": "4500",
+        "fGrassStartFadeDistance": "3500",
     },
     "BlurShader": {
         "bUseBlurShader": "0",
@@ -115,6 +137,10 @@ NVTF_OVERRIDES: dict[str, dict[str, str]] = {
         "bUseDefaultPoolForTextures": "1",
         "bToggleTripleBuffering": "0",
     },
+    "ThreadingTweaks": {
+        "iReplaceTextureCreationLocks": "1",
+        "bAddPauseToSpinLocks": "1",
+    },
 }
 
 STEWIE_OVERRIDES: dict[str, dict[str, str]] = {
@@ -135,11 +161,15 @@ NVSE_CONFIG_OVERRIDES: dict[str, dict[str, str]] = {
 DXVK_CONF_TEXT = """# Handheld DXVK configuration for Fallout: New Vegas / TTW on Snapdragon (Turnip)
 # Single frame-rate cap (keep iPresentInterval=0 and GameNative limiter off to avoid judder).
 d3d9.maxFrameRate = 60
-dxvk.numCompilerThreads = 2
-dxgi.emulateUMA = True
-d3d9.maxFrameLatency = 1
-dxgi.maxFrameLatency = 1
+dxgi.maxFrameRate = 60
+dxvk.numCompilerThreads = 3
+# Two queued frames: latency 1 serialises CPU/GPU at ~96% GPU and costs frames under FEX.
+d3d9.maxFrameLatency = 2
+dxgi.maxFrameLatency = 2
+# Never force MSAA on the swapchain.
 d3d9.forceSwapchainMSAA = 0
+# Enforce 4x AF regardless of the game's iMaxAnisotropy handling.
+d3d9.samplerAnisotropy = 4
 """
 
 _SECTION_RE = re.compile(r"^\s*\[([^\]]+)\]\s*(?:[;#].*)?$")

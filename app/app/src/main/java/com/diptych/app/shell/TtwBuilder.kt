@@ -233,14 +233,31 @@ object TtwBuilder {
             val (dll, ini) = fetchTtwPluginPair(ttwAsset)
             applyThorTuningToDir(destDir, dll, ini)
 
-            val pluginNote = if (dll != null) " + ttw_dualscreen.dll" else " (use One-tap install to add DLL)"
+            // With the plugin in Data/NVSE/Plugins, its container doctor copies config/*.ini and appdata/ into
+            // place (and fixes the registry) on every launch, so the setup .bat is only a fallback.
+            val pluginWarning = if (dll == null) {
+                val why = if (ttwAsset == null) "no plugin release found" else "plugin download failed"
+                "Warning: ttw_dualscreen.dll not installed ($why). Use One-tap install to add it, " +
+                    "or run ttw_thor_setup.bat once in GameNative after every INI update."
+            } else {
+                null
+            }
+            if (pluginWarning != null) pushLog(pluginWarning)
+            val status = if (dll != null) {
+                "TTW built & Thor-optimized + ttw_dualscreen.dll! Launch via nvse_loader.exe: the plugin " +
+                    "auto-syncs INIs on start (ttw_thor_setup.bat is only a fallback)."
+            } else {
+                "TTW built & Thor-optimized, without ttw_dualscreen.dll."
+            }
             onProgress(
                 TtwBuildProgress(
                     running = false,
                     fraction = 1f,
-                    status = "TTW built & Thor-optimized$pluginNote! Run ttw_thor_setup.bat once in GameNative.",
+                    status = status,
                     logTail = tail.toList(),
                     finishedOk = true,
+                    // Shown in amber instead of the status line; the build itself still succeeded.
+                    error = pluginWarning,
                 ),
             )
         } catch (e: Exception) {

@@ -118,7 +118,8 @@ void log_container_inis() {
 }
 
 void flush_perf_window(const char* reason, ULONGLONG nowMs) {
-    if (g_perf.win.frames > 0 || g_perf.win.ticks > 0) g_log.info("%s", g_perf.win.summary(reason).c_str());
+    if (g_perf.win.frames > 0 || g_perf.win.ticks > 0)
+        g_log.info("%s | heavy cmds waiting=%zu", g_perf.win.summary(reason).c_str(), g_pump.deferred());
     g_perf.reset(nowMs);
 }
 
@@ -288,7 +289,9 @@ void on_main_loop() {
     ServerTransport t(*g_server);
     try {
         // Replies can be many KB (inventory, world markers): full text only at debug level so
-        // commands sent mid-fight do not write KBs to /sdcard on the main thread.
+        // commands sent mid-fight do not write KBs to /sdcard on the main thread. The pump runs
+        // at most one heavy read per frame, none on a snapshot-push frame and none while
+        // loading (proto/pump.h), so the plugin's share of a 16.7 ms frame stays small.
         g_pump.tick(*g_game, t, static_cast<int64_t>(nowMs - g_t0),
                     [](const std::string& id, const std::string& name, const std::string& reply) {
                         if (g_log.level() >= LogLevel::Debug)

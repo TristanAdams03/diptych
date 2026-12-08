@@ -358,13 +358,17 @@ TEST_CASE("doctor syncs staged INIs and load order, then stays idle") {
     CHECK(get(fx.docs("FalloutPrefs.ini")) == livePrefs);
     CHECK(get(fx.docs("FalloutCustom.ini")) == "[HAVOK]\r\niNumHavokThreads=1\r\n");
 
-    // A new staged FalloutPrefs.ini replaces the live one but keeps the container's sD3DDevice.
+    // A new staged FalloutPrefs.ini is merged key by key: staged keys win, the live-only
+    // [Audio] section survives, and the container's sD3DDevice is kept.
     put(fx.cfg("FalloutPrefs.ini"), "[Display]\r\nsD3DDevice=\"NVIDIA GeForce RTX 3080\"\r\niPresentInterval=1\r\n");
     r = sync_container_files(fx.paths);
     CHECK_FALSE(r.prefsKept);
     CHECK(r.deviceKept);
     CHECK(r.written == 1);
-    CHECK(get(fx.docs("FalloutPrefs.ini")) == "[Display]\r\nsD3DDevice=\"Turnip Adreno (TM) 740\"\r\niPresentInterval=1\r\n");
+    CHECK(get(fx.docs("FalloutPrefs.ini")) ==
+          "[Display]\r\nsD3DDevice=\"Turnip Adreno (TM) 740\"\r\niPresentInterval=1\r\n[Audio]\r\nfMasterVolume=0.4\r\n");
+    REQUIRE_FALSE(r.notes.empty());
+    CHECK(r.notes.back() == "FalloutPrefs.ini: merged 1 staged keys (kept live sD3DDevice)");
     CHECK(r.summary().find("1 written") != std::string::npos);
     r = sync_container_files(fx.paths);
     CHECK(r.prefsKept);
@@ -375,6 +379,24 @@ TEST_CASE("doctor syncs staged INIs and load order, then stays idle") {
     r = sync_container_files(fx.paths);
     CHECK(r.written == 1);
     CHECK(fs::exists(fx.docs("FalloutPrefs.ini")));
+}
+
+TEST_CASE("doctor merges staged FalloutPrefs.ini keys into the live file") {
+    DoctorFixture fx;
+    put(fx.docs("FalloutPrefs.ini"),
+        "; live header\r\n[Display]\r\nsD3DDevice=\"Turnip Adreno (TM) 740\"\r\niSize W=1280\r\n"
+        "bDrawShadows=1 ; game\r\n[Controls]\r\nfMouseSensitivity=0.002\r\n");
+    put(fx.cfg("FalloutPrefs.ini"),
+        "; staged comment\r\n[display]\r\niSize W=1920\r\nbShadowsOnGrass=0\r\n\r\n[Grass]\r\n"
+        "iMinGrassSize=100\r\nnot a key line\r\n[LOD]\r\nfLODFadeOutMultItems=10\r\n");
+    const DoctorResult r = sync_container_files(fx.paths);
+    CHECK(r.failed == 0);
+    CHECK(r.written == 1);
+    CHECK(r.deviceKept);  // live sD3DDevice is never replaced
+    CHECK(get(fx.docs("FalloutPrefs.ini")) ==
+          "; live header\r\n[Display]\r\nbShadowsOnGrass=0\r\nsD3DDevice=\"Turnip Adreno (TM) 740\"\r\n"
+          "iSize W=1920\r\nbDrawShadows=1 ; game\r\n[Controls]\r\nfMouseSensitivity=0.002\r\n"
+          "[Grass]\r\niMinGrassSize=100\r\n[LOD]\r\nfLODFadeOutMultItems=10\r\n");
 }
 
 TEST_CASE("doctor clears read-only destinations") {
@@ -396,11 +418,13 @@ TEST_CASE("perf window buckets frames and rate-limits hitch logs") {
     CHECK_FALSE(w.troubled());
     CHECK_FALSE(w.addFrame(16700));
     CHECK_FALSE(w.addFrame(17000));   // exactly 17 ms is not slow
-    CHECK_FALSE(w.addFrame(17001));
+    CHECK_FALSE(w.addFrame(17001));   // jitter around a 60 FPS cap is not counted
+    CHECK_FALSE(w.addFrame(20000));   // exactly 20 ms is not slow
     CHECK_FALSE(w.addFrame(33001));
     CHECK(w.addFrame(50000));         // hitch threshold is inclusive
     CHECK(w.addFrame(100001));
-    CHECK(w.slow17 == 4);
+    CHECK(w.slow20 == 3);
+    CHECK(w.slow25 == 3);
     CHECK(w.slow33 == 3);
     CHECK(w.slow100 == 1);
     CHECK(w.maxFrameUs == 100001);
@@ -412,8 +436,8 @@ TEST_CASE("perf window buckets frames and rate-limits hitch logs") {
     w.addTick(100);
     w.addTick(300);
     const std::string line = w.summary("30s");
-    CHECK(line.find("perf (30s): frames=26 ") == 0);
-    CHECK(line.find("slow17=24 slow33=23 slow100=1 maxFrameMs=100 hitches=22 (8 logged)") != std::string::npos);
+    CHECK(line.find("perf (30s): frames=27 ") == 0);
+    CHECK(line.find("slow20=23 slow25=23 slow33=23 slow100=1 maxFrameMs=100 hitches=22 (8 logged)") != std::string::npos);
     CHECK(line.find("plugin avgTick=200us maxTick=300us") != std::string::npos);
     w.reset();
     CHECK(w.frames == 0);
@@ -424,17 +448,17 @@ TEST_CASE("perf window buckets frames and rate-limits hitch logs") {
 TEST_CASE("perf window: troubled thresholds") {
     PerfWindow ok;
     for (int i = 0; i < 200; ++i) ok.addFrame(16600);
-    ok.addFrame(17500);  // 1 of 201 frames over 17 ms: < 1%
+    ok.addFrame(20500);  // 1 of 201 frames over 20 ms: < 1%
     ok.addTick(1999);
     CHECK_FALSE(ok.troubled());
-    ok.addFrame(17500);  // 2 of 202: still < 1%
+    ok.addFrame(20500);  // 2 of 202: still < 1%
     CHECK_FALSE(ok.troubled());
     ok.addTick(2000);
     CHECK(ok.troubled());
 
     PerfWindow missed;
     for (int i = 0; i < 99; ++i) missed.addFrame(16600);
-    missed.addFrame(18000);  // 1 of 100: 1%
+    missed.addFrame(21000);  // 1 of 100: 1%
     CHECK(missed.troubled());
     CHECK(missed.summary("menu").find("avgFrameMs=16.6 ") != std::string::npos);
 }

@@ -37,12 +37,17 @@ def test_prepare_tree_tunes_inis_preserves_comments_and_avoids_duplicate_section
     dxvk = (tmp_path / "dxvk.conf").read_text(encoding="utf-8")
     assert "d3d9.maxFrameRate = 60" in dxvk
     assert "d3d9.presentInterval" not in dxvk
-    assert "dxvk.numCompilerThreads = 2" in dxvk
+    assert "dxvk.numCompilerThreads = 3" in dxvk
+    assert "d3d9.maxFrameLatency = 2" in dxvk
+    assert "d3d9.samplerAnisotropy = 4" in dxvk
 
     prefs = (cfg / "FalloutPrefs.ini").read_text(encoding="utf-8")
     assert "; Prefs header" in prefs
     assert "iMultiSample=0" in prefs
-    assert "iActorShadowCountExt=0" in prefs
+    assert "iActorShadowCountExt=1" in prefs
+    assert "bTransparencyMultisampling=0" in prefs
+    assert "iMaxAnisotropy=4" in prefs
+    assert "iMinGrassSize=100" in prefs
     assert "iPresentInterval=0" in prefs
     assert "bUseWaterReflections=0" in prefs
     assert "bDoDepthOfField=0" in prefs

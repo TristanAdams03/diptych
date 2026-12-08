@@ -10,8 +10,10 @@
 //   whose size and bytes already match is not rewritten.
 // - FalloutPrefs.ini: the game and its launcher write this file (menu settings, sD3DDevice), so
 //   it is synced only when the staged copy changed since the last sync (content stamp in
-//   kDoctorStampName next to it) or the live copy is missing. The live file's [Display]
-//   sD3DDevice line is carried over so the launcher does not see a new GPU and reset settings.
+//   kDoctorStampName next to it) or the live copy is missing. A missing live copy is replaced
+//   by the staged file; otherwise each staged key is merged into the live file (ini_set_line),
+//   so the game's own keys survive, and the live [Display] sD3DDevice line is never replaced
+//   so the launcher does not see a new GPU and reset settings.
 // - Read-only attributes on every destination file are cleared.
 #include <string>
 #include <vector>

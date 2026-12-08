@@ -1,5 +1,6 @@
 #include "game/doctor.h"
 
+#include <cctype>
 #include <cstdint>
 #include <exception>
 #include <filesystem>
@@ -77,6 +78,52 @@ void sync_file(const fs::path& src, const fs::path& dst, DoctorResult& r) {
     }
 }
 
+// Applies every `key=value` line of `staged` to `live` with ini_set_line (staged line verbatim;
+// missing keys and sections are added). Comments and blank lines of `staged` are ignored.
+// [Display] sD3DDevice is skipped when `keepDevice`. `count` = staged key lines applied.
+std::string merge_ini_keys(const std::string& live, const std::string& staged, bool keepDevice, int& count) {
+    auto trim = [](std::string v) {
+        const size_t b = v.find_first_not_of(" \t");
+        if (b == std::string::npos) return std::string();
+        const size_t e = v.find_last_not_of(" \t");
+        return v.substr(b, e - b + 1);
+    };
+    auto iequals = [](const std::string& a, const char* b) {
+        size_t i = 0;
+        for (; i < a.size() && b[i]; ++i)
+            if (std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i])))
+                return false;
+        return i == a.size() && !b[i];
+    };
+    std::string out = live;
+    std::string section;
+    count = 0;
+    size_t pos = 0;
+    const std::string body = staged.rfind("\xEF\xBB\xBF", 0) == 0 ? staged.substr(3) : staged;
+    while (pos <= body.size()) {
+        size_t eol = body.find('\n', pos);
+        if (eol == std::string::npos) eol = body.size();
+        std::string raw = body.substr(pos, eol - pos);
+        pos = eol + 1;
+        if (!raw.empty() && raw.back() == '\r') raw.pop_back();
+        const std::string t = trim(raw);
+        if (t.empty() || t[0] == ';' || t[0] == '#') continue;
+        if (t.front() == '[') {
+            const size_t close = t.find(']');
+            section = close == std::string::npos ? std::string() : trim(t.substr(1, close - 1));
+            continue;
+        }
+        const size_t eq = t.find('=');
+        if (section.empty() || eq == std::string::npos) continue;
+        const std::string key = trim(t.substr(0, eq));
+        if (key.empty()) continue;
+        if (keepDevice && iequals(section, "Display") && iequals(key, "sD3DDevice")) continue;
+        out = ini_set_line(out, section.c_str(), key.c_str(), raw);
+        ++count;
+    }
+    return out;
+}
+
 void sync_prefs(const fs::path& src, const fs::path& dst, const fs::path& stampPath, DoctorResult& r) {
     std::string s;
     if (!read_all(src, s)) {
@@ -97,19 +144,24 @@ void sync_prefs(const fs::path& src, const fs::path& dst, const fs::path& stampP
 
     std::string d;
     const bool haveDst = dstExists && read_all(dst, d);
-    std::string want = s;
+    std::string want;
+    int merged = 0;
     if (haveDst) {
-        const std::string device = ini_find_line(d, "Display", "sD3DDevice");
-        if (!device.empty()) {
-            want = ini_set_line(s, "Display", "sD3DDevice", device);
-            r.deviceKept = true;
-        }
+        // Merge per key: the live file keeps the game's own settings (menu choices, [Audio],
+        // [Controls], ...) and every staged key wins. The live sD3DDevice is never replaced, so
+        // the launcher does not see a new GPU and reset settings.
+        r.deviceKept = !ini_find_line(d, "Display", "sD3DDevice").empty();
+        want = merge_ini_keys(d, s, r.deviceKept, merged);
+    } else {
+        want = s;  // first sync: nothing live to keep
     }
     if (haveDst && d == want) {
         ++r.same;
     } else if (write_all(dst, want)) {
         ++r.written;
-        r.notes.push_back(std::string("FalloutPrefs.ini: synced") + (r.deviceKept ? " (kept live sD3DDevice)" : ""));
+        r.notes.push_back(std::string("FalloutPrefs.ini: ") +
+                          (haveDst ? "merged " + std::to_string(merged) + " staged keys" : std::string("synced")) +
+                          (r.deviceKept ? " (kept live sD3DDevice)" : ""));
     } else {
         ++r.failed;
         r.notes.push_back("FalloutPrefs.ini: write failed");

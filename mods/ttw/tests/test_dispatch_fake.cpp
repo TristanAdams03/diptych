@@ -79,19 +79,118 @@ TEST_CASE("TTW-absent FakeGame snapshot reports null TTW globals") {
 TEST_CASE("pump counts frames and drains at most 8 commands per frame") {
     FakeGame g;
     FakeTransport t;
-    for (int i = 0; i < 11; ++i) t.cmds.push_back({"id" + std::to_string(i), "spike.dumpWorld"});
+    for (int i = 0; i < 11; ++i) t.cmds.push_back({"id" + std::to_string(i), "spike.equipFirstWeapon"});
     std::vector<std::string> seen;
     FramePump p;
     p.tick(g, t, 0, [&](const std::string& id, const std::string&, const std::string&) { seen.push_back(id); });
     CHECK(p.frame() == 1);
-    CHECK(g.dumpCalls == 8);
+    CHECK(g.equipCalls == 8);
     CHECK(t.sent.size() == 8);
     CHECK(seen.size() == 8);
     CHECK(json::parse(t.sent[0])["id"] == "id0");
     p.tick(g, t, 16, nullptr);
     CHECK(p.frame() == 2);
-    CHECK(g.dumpCalls == 11);
+    CHECK(g.equipCalls == 11);
     CHECK(t.sent.size() == 11);
+}
+
+TEST_CASE("pump runs at most one heavy read per frame, in order, light commands unthrottled") {
+    FakeGame g;
+    FakeTransport t;
+    t.cmds.push_back({"h1", "spike.inventory"});
+    t.cmds.push_back({"h2", "spike.character"});
+    t.cmds.push_back({"l1", "spike.equipFirstWeapon"});
+    t.cmds.push_back({"h3", "spike.quests"});
+    t.cmds.push_back({"h4", "spike.dumpWorld"});
+    std::vector<std::string> seen;
+    auto obs = [&](const std::string& id, const std::string&, const std::string&) { seen.push_back(id); };
+    FramePump p;
+    p.tick(g, t, 0, obs);
+    CHECK(seen == std::vector<std::string>{"h1", "l1"});
+    CHECK(p.deferred() == 3);
+    p.tick(g, t, 16, obs);
+    p.tick(g, t, 33, obs);
+    p.tick(g, t, 50, obs);
+    CHECK(seen == std::vector<std::string>{"h1", "l1", "h2", "h3", "h4"});
+    CHECK(p.deferred() == 0);
+    CHECK(g.invCalls == 1);
+    CHECK(g.charCalls == 1);
+    CHECK(g.questsCalls == 1);
+    CHECK(g.dumpCalls == 1);
+    CHECK(is_heavy_command("spike.dumpWorld"));
+    CHECK_FALSE(is_heavy_command("spike.equipItem"));
+}
+
+TEST_CASE("pump runs no heavy read on a snapshot-push frame") {
+    FakeGame g;
+    FakeTransport t;
+    t.subscribed = true;
+    t.rate = 5;  // 200 ms
+    t.cmds.push_back({"h1", "spike.inventory"});
+    FramePump p;
+    p.tick(g, t, 1000, nullptr);  // first push is immediate: heavy waits
+    CHECK(g.invCalls == 0);
+    CHECK(g.snapshotCalls == 1);
+    REQUIRE(t.sent.size() == 1);
+    CHECK(json::parse(t.sent[0])["type"] == "state");
+    p.tick(g, t, 1016, nullptr);  // no push due: heavy runs
+    CHECK(g.invCalls == 1);
+    CHECK(g.snapshotCalls == 1);
+    CHECK(json::parse(t.sent[1])["id"] == "h1");
+}
+
+TEST_CASE("pump: a starving heavy read takes a push frame and the push moves one frame") {
+    FakeGame g;
+    FakeTransport t;
+    t.subscribed = true;
+    t.rate = 10;  // 100 ms; ticks 100 ms apart: every frame is a push frame
+    t.cmds.push_back({"h1", "spike.quests"});
+    FramePump p;
+    p.tick(g, t, 0, nullptr);    // frame 1: deferred
+    p.tick(g, t, 100, nullptr);  // frame 2
+    p.tick(g, t, 200, nullptr);  // frame 3
+    CHECK(g.questsCalls == 0);
+    CHECK(g.snapshotCalls == 3);
+    p.tick(g, t, 300, nullptr);  // frame 4: waited 3 frames -> runs, no push
+    CHECK(g.questsCalls == 1);
+    CHECK(g.snapshotCalls == 3);
+    p.tick(g, t, 316, nullptr);  // overdue push happens on the next frame
+    CHECK(g.snapshotCalls == 4);
+}
+
+TEST_CASE("pump defers heavy reads while loading, not while in a menu") {
+    FakeGame g;
+    FakeTransport t;
+    g.blocked = "loading";
+    t.cmds.push_back({"h1", "spike.inventory"});
+    FramePump p;
+    p.tick(g, t, 0, nullptr);
+    p.tick(g, t, 16, nullptr);
+    CHECK(g.invCalls == 0);
+    CHECK(t.sent.empty());
+    CHECK(p.deferred() == 1);
+    g.blocked = "in menu";  // read-only commands still run in menus
+    p.tick(g, t, 33, nullptr);
+    CHECK(g.invCalls == 1);
+    REQUIRE(t.sent.size() == 1);
+    CHECK(json::parse(t.sent[0])["ok"] == true);
+}
+
+TEST_CASE("pump answers busy when too many heavy reads wait") {
+    FakeGame g;
+    FakeTransport t;
+    g.blocked = "loading";
+    const int n = static_cast<int>(FramePump::kMaxDeferred) + 1;
+    for (int i = 0; i < n; ++i) t.cmds.push_back({"h" + std::to_string(i), "spike.dumpWorld"});
+    FramePump p;
+    for (int f = 0; f < 3; ++f) p.tick(g, t, f * 16, nullptr);
+    CHECK(p.deferred() == FramePump::kMaxDeferred);
+    REQUIRE(t.sent.size() == 1);
+    const json busy = json::parse(t.sent[0]);
+    CHECK(busy["id"] == "h" + std::to_string(n - 1));
+    CHECK(busy["ok"] == false);
+    CHECK(busy["error"] == "busy");
+    CHECK(g.dumpCalls == 0);
 }
 
 TEST_CASE("pump pushes state only when subscribed and rate-limited") {

@@ -8,7 +8,8 @@ bool PerfWindow::addFrame(uint64_t frameUs) {
     ++frames;
     totalFrameUs += frameUs;
     if (frameUs > maxFrameUs) maxFrameUs = frameUs;
-    if (frameUs > kSlow17Us) ++slow17;
+    if (frameUs > kSlow20Us) ++slow20;
+    if (frameUs > kSlow25Us) ++slow25;
     if (frameUs > kSlow33Us) ++slow33;
     if (frameUs > kSlow100Us) ++slow100;
     if (frameUs < kHitchUs) return false;
@@ -25,17 +26,18 @@ void PerfWindow::addTick(uint64_t tickUs) {
 }
 
 bool PerfWindow::troubled() const {
-    return slow33 > 0 || maxTickUs >= 2000 || (frames > 0 && slow17 * 100 >= frames);
+    return slow33 > 0 || maxTickUs >= 2000 || (frames > 0 && slow20 * 100 >= frames);
 }
 
 std::string PerfWindow::summary(const char* reason) const {
     const unsigned long long avgFrame10 = frames ? (totalFrameUs / frames + 50) / 100 : 0;  // 0.1 ms
     char b[320];
     std::snprintf(b, sizeof b,
-                  "perf (%s): frames=%llu avgFrameMs=%llu.%llu slow17=%llu slow33=%llu slow100=%llu "
+                  "perf (%s): frames=%llu avgFrameMs=%llu.%llu slow20=%llu slow25=%llu slow33=%llu slow100=%llu "
                   "maxFrameMs=%llu hitches=%u (%u logged) | plugin avgTick=%lluus maxTick=%lluus",
                   reason, static_cast<unsigned long long>(frames), avgFrame10 / 10, avgFrame10 % 10,
-                  static_cast<unsigned long long>(slow17), static_cast<unsigned long long>(slow33),
+                  static_cast<unsigned long long>(slow20), static_cast<unsigned long long>(slow25),
+                  static_cast<unsigned long long>(slow33),
                   static_cast<unsigned long long>(slow100), static_cast<unsigned long long>(maxFrameUs / 1000),
                   hitches, hitchesLogged, static_cast<unsigned long long>(ticks ? totalTickUs / ticks : 0),
                   static_cast<unsigned long long>(maxTickUs));

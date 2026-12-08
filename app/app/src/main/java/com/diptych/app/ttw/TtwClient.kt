@@ -123,6 +123,7 @@ class TtwClient(
     @Volatile private var lastAutoCharMs = 0L
     @Volatile private var lastAutoQuestMs = 0L
     @Volatile private var lastAutoWorldMs = 0L
+    @Volatile private var initialFetchJob: Job? = null
     private val noteSeq = AtomicInteger(0)
 
     override fun log(line: String) {
@@ -187,6 +188,37 @@ class TtwClient(
     /** Equips/unequips a weapon or armor, or consumes an aid item by FormID (`XXXXXXXX`). */
     fun equipItem(formId: String): String? =
         command(CMD_EQUIP_ITEM, buildJsonObject { put("formId", formId) })
+
+    /**
+     * First snapshot of a loaded save: fetches inventory, character and quests [INITIAL_FETCH_GAP_MS] apart instead
+     * of in one burst, so the plugin (which drains several queued commands per game frame) does not run all three
+     * heavy readers in the frame right after the load. The change-detection throttles start at [now], as before.
+     * Stops early if the save unloads or the socket drops.
+     */
+    private fun staggerInitialFetches(curUi: TtwUi, now: Long) {
+        val steps = mutableListOf<() -> Unit>()
+        if (curUi.inventorySupported) {
+            lastAutoInvMs = now
+            steps.add { fetchInventory() }
+        }
+        if (curUi.characterSupported) {
+            lastAutoCharMs = now
+            steps.add { fetchCharacter() }
+        }
+        if (curUi.questsSupported) {
+            lastAutoQuestMs = now
+            steps.add { fetchQuests() }
+        }
+        initialFetchJob?.cancel()
+        if (steps.isEmpty()) return
+        initialFetchJob = scope.launch {
+            steps.forEachIndexed { i, step ->
+                if (i > 0) delay(INITIAL_FETCH_GAP_MS)
+                if (!autoFetchedForSave || ws == null) return@launch
+                step()
+            }
+        }
+    }
 
     private suspend fun connectLoop() {
         var backoff = BACKOFF_START_MS
@@ -302,13 +334,12 @@ class TtwClient(
                 if (!m.data.saveLoaded) {
                     autoFetchedForSave = false
                     prevAutoState = null
+                    initialFetchJob?.cancel()
                 } else if (ws != null) {
                     val curUi = _ui.value
                     if (!autoFetchedForSave) {
                         autoFetchedForSave = true
-                        if (curUi.inventorySupported) { lastAutoInvMs = now; fetchInventory() }
-                        if (curUi.characterSupported) { lastAutoCharMs = now; fetchCharacter() }
-                        if (curUi.questsSupported) { lastAutoQuestMs = now; fetchQuests() }
+                        staggerInitialFetches(curUi, now)
                     } else if (prevState != null) {
                         val throttleMs = 2500L
                         val invChanged = prevState.weight != m.data.weight ||
@@ -506,5 +537,7 @@ class TtwClient(
         const val BACKOFF_CAP_MS = 3000L
         const val LOG_LINES = 50
         const val ACTION_NOTE_MS = 4000L
+        /** Gap between the inventory/character/quests fetches after a save loads (several game frames at 60 FPS). */
+        const val INITIAL_FETCH_GAP_MS = 150L
     }
 }

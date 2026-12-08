@@ -28,6 +28,17 @@ object TtwTuning {
             // GPU relief for Adreno 740 at 1080p: no transparency AA, cheaper anisotropic filtering.
             "bTransparencyMultisampling" to "0",
             "iMaxAnisotropy" to "4",
+            // Shadow passes the handheld cannot afford: keep actor shadows only.
+            "bShadowsOnGrass" to "0",
+            "bActorSelfShadowing" to "0",
+            "bTreesReceiveShadows" to "0",
+            "bDrawLandShadows" to "0",
+            "bDoStaticAndArchShadows" to "0",
+            "fShadowLODStartFade" to "200",
+            "fSpecularLODStartFade" to "1000",
+            "fLightLODStartFade" to "1000",
+            "bDynamicWindowReflections" to "0",
+            "bSkinnedDecals" to "0",
         ),
         "LOD" to linkedMapOf(
             "fLODFadeOutMultItems" to "10",
@@ -42,9 +53,19 @@ object TtwTuning {
             "bUseWaterDepth" to "1",
             "iWaterReflectWidth" to "256",
             "iWaterReflectHeight" to "256",
+            "bUseWaterHiRes" to "0",
+            "bUseWaterDisplacements" to "0",
         ),
         "Grass" to linkedMapOf(
-            "fGrassStartFadeDistance" to "4500",
+            "iMinGrassSize" to "100",
+            "fGrassStartFadeDistance" to "3500",
+        ),
+        "Decals" to linkedMapOf(
+            "fDecalLifetime" to "10",
+        ),
+        "TerrainManager" to linkedMapOf(
+            "fBlockLevel0Distance" to "20000",
+            "fBlockLevel1Distance" to "35000",
         ),
         "ImageSpace" to linkedMapOf(
             "bDoDepthOfField" to "0",
@@ -55,7 +76,7 @@ object TtwTuning {
         "General" to linkedMapOf(
             "bUseThreadedAI" to "1",
             "iNumHWThreads" to "3",
-            "bPreemptivelyUnloadCells" to "1",
+            "bPreemptivelyUnloadCells" to "0",
             "bAlwaysActive" to "1",
             "SIntroMovie" to "",
         ),
@@ -78,7 +99,7 @@ object TtwTuning {
             "iActorShadowCountExt" to "1",
         ),
         "Grass" to linkedMapOf(
-            "fGrassStartFadeDistance" to "4500",
+            "fGrassStartFadeDistance" to "3500",
         ),
         "BlurShader" to linkedMapOf(
             "bUseBlurShader" to "0",
@@ -108,6 +129,10 @@ object TtwTuning {
             "bUseDefaultPoolForTextures" to "1",
             "bToggleTripleBuffering" to "0",
         ),
+        "ThreadingTweaks" to linkedMapOf(
+            "iReplaceTextureCreationLocks" to "1",
+            "bAddPauseToSpinLocks" to "1",
+        ),
     )
 
     val STEWIE_OVERRIDES: Map<String, Map<String, String>> = linkedMapOf(
@@ -131,14 +156,14 @@ object TtwTuning {
             "# Single frame-rate cap (keep iPresentInterval=0 and GameNative limiter off to avoid judder).\n" +
             "d3d9.maxFrameRate = 60\n" +
             "dxgi.maxFrameRate = 60\n" +
-            "dxvk.numCompilerThreads = 2\n" +
-            "# Snapdragon shares system memory with the GPU.\n" +
-            "dxgi.emulateUMA = True\n" +
-            "# Minimise input latency / queued frames.\n" +
-            "d3d9.maxFrameLatency = 1\n" +
-            "dxgi.maxFrameLatency = 1\n" +
+            "dxvk.numCompilerThreads = 3\n" +
+            "# Two queued frames: low latency without starving the GPU under FEX.\n" +
+            "d3d9.maxFrameLatency = 2\n" +
+            "dxgi.maxFrameLatency = 2\n" +
             "# Never force MSAA on the swapchain.\n" +
-            "d3d9.forceSwapchainMSAA = 0\n"
+            "d3d9.forceSwapchainMSAA = 0\n" +
+            "# Matches FalloutPrefs iMaxAnisotropy=4.\n" +
+            "d3d9.samplerAnisotropy = 4\n"
 
     val THOR_SETUP_BAT: String = """
         @echo off
