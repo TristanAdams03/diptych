@@ -25,6 +25,14 @@ object TtwTuning {
             "iShadowMapResolution" to "512",
             "iShadowFilter" to "1",
             "iMaxDecalsPerFrame" to "5",
+            // GPU relief for Adreno 740 at 1080p: no transparency AA, cheaper anisotropic filtering.
+            "bTransparencyMultisampling" to "0",
+            "iMaxAnisotropy" to "4",
+        ),
+        "LOD" to linkedMapOf(
+            "fLODFadeOutMultItems" to "10",
+            "fLODFadeOutMultObjects" to "10",
+            "fLODFadeOutMultActors" to "10",
         ),
         "Water" to linkedMapOf(
             "bUseWaterReflections" to "0",
@@ -123,7 +131,14 @@ object TtwTuning {
             "# Single frame-rate cap (keep iPresentInterval=0 and GameNative limiter off to avoid judder).\n" +
             "d3d9.maxFrameRate = 60\n" +
             "dxgi.maxFrameRate = 60\n" +
-            "dxvk.numCompilerThreads = 2\n"
+            "dxvk.numCompilerThreads = 2\n" +
+            "# Snapdragon shares system memory with the GPU.\n" +
+            "dxgi.emulateUMA = True\n" +
+            "# Minimise input latency / queued frames.\n" +
+            "d3d9.maxFrameLatency = 1\n" +
+            "dxgi.maxFrameLatency = 1\n" +
+            "# Never force MSAA on the swapchain.\n" +
+            "d3d9.forceSwapchainMSAA = 0\n"
 
     val THOR_SETUP_BAT: String = """
         @echo off

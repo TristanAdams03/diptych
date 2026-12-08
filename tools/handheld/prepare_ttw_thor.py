@@ -76,6 +76,13 @@ CUSTOM_OVERRIDES: dict[str, dict[str, str]] = {
         "bDoActorShadows": "1",
         "iActorShadowCountInt": "2",
         "iActorShadowCountExt": "1",
+        "bTransparencyMultisampling": "0",
+        "iMaxAnisotropy": "4",
+    },
+    "LOD": {
+        "fLODFadeOutMultItems": "10",
+        "fLODFadeOutMultObjects": "10",
+        "fLODFadeOutMultActors": "10",
     },
     "Grass": {
         "fGrassStartFadeDistance": "4500",
@@ -129,6 +136,10 @@ DXVK_CONF_TEXT = """# Handheld DXVK configuration for Fallout: New Vegas / TTW o
 # Single frame-rate cap (keep iPresentInterval=0 and GameNative limiter off to avoid judder).
 d3d9.maxFrameRate = 60
 dxvk.numCompilerThreads = 2
+dxgi.emulateUMA = True
+d3d9.maxFrameLatency = 1
+dxgi.maxFrameLatency = 1
+d3d9.forceSwapchainMSAA = 0
 """
 
 _SECTION_RE = re.compile(r"^\s*\[([^\]]+)\]\s*(?:[;#].*)?$")
