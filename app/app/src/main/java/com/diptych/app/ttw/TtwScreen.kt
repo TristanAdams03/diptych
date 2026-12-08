@@ -356,12 +356,19 @@ private fun Dashboard(
 
     LaunchedEffect(activeTab, s.saveLoaded) {
         if (!s.saveLoaded) return@LaunchedEffect
-        when (activeTab) {
-            TtwTab.Gear -> if (ui.inventory == null && ui.inventorySupported) onRefreshInventory()
-            TtwTab.Char -> if (ui.character == null && ui.characterSupported) onRefreshCharacter()
-            TtwTab.Quests -> if (ui.quests == null && ui.questsSupported) onRefreshQuests()
-            TtwTab.World -> if (ui.worldDump == null) onDumpWorld()
-            else -> Unit
+        fun refreshActiveTab() {
+            when (activeTab) {
+                TtwTab.Gear -> if (ui.inventorySupported) onRefreshInventory()
+                TtwTab.Char -> if (ui.characterSupported) onRefreshCharacter()
+                TtwTab.Quests -> if (ui.questsSupported) onRefreshQuests()
+                TtwTab.World -> onDumpWorld()
+                else -> Unit
+            }
+        }
+        refreshActiveTab()
+        while (activeTab == TtwTab.Gear || activeTab == TtwTab.Char || activeTab == TtwTab.Quests) {
+            kotlinx.coroutines.delay(8000L)
+            refreshActiveTab()
         }
     }
 

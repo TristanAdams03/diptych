@@ -20,14 +20,14 @@ class TtwTuningTest {
         val merged = TtwTuning.mergeIni(
             src,
             mapOf(
-                "Display" to mapOf("iSize W" to "1280", "bFull Screen" to "1"),
+                "Display" to mapOf("iSize W" to "1920", "bFull Screen" to "1"),
                 "FPSFix" to mapOf("iMaxFPSTolerance" to "120"),
                 "NewSec" to mapOf("bEnable" to "1"),
             ),
         )
 
         assertTrue(merged.contains("; Header comment"))
-        assertTrue(merged.contains("isize w=1280 ; original res"))
+        assertTrue(merged.contains("isize w=1920 ; original res"))
         assertTrue(merged.contains("iMultiSample=4"))
         assertTrue(merged.contains("bFull Screen=1"))
         assertTrue(merged.contains("iMaxFPSTolerance = 120 ; cap"))

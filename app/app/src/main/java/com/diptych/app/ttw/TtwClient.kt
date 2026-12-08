@@ -118,6 +118,11 @@ class TtwClient(
     private var job: Job? = null
     private val pendingCmds = ConcurrentHashMap<String, String>()
     @Volatile private var autoFetchedForSave = false
+    @Volatile private var prevAutoState: TtwState? = null
+    @Volatile private var lastAutoInvMs = 0L
+    @Volatile private var lastAutoCharMs = 0L
+    @Volatile private var lastAutoQuestMs = 0L
+    @Volatile private var lastAutoWorldMs = 0L
     private val noteSeq = AtomicInteger(0)
 
     override fun log(line: String) {
@@ -293,11 +298,48 @@ class TtwClient(
                         worldDump = if (!m.data.saveLoaded) null else it.worldDump,
                     )
                 }
+                val prevState = prevAutoState
                 if (!m.data.saveLoaded) {
                     autoFetchedForSave = false
-                } else if (!autoFetchedForSave && _ui.value.inventorySupported && ws != null) {
-                    autoFetchedForSave = true
-                    fetchInventory()
+                    prevAutoState = null
+                } else if (ws != null) {
+                    val curUi = _ui.value
+                    if (!autoFetchedForSave) {
+                        autoFetchedForSave = true
+                        if (curUi.inventorySupported) { lastAutoInvMs = now; fetchInventory() }
+                        if (curUi.characterSupported) { lastAutoCharMs = now; fetchCharacter() }
+                        if (curUi.questsSupported) { lastAutoQuestMs = now; fetchQuests() }
+                    } else if (prevState != null) {
+                        val throttleMs = 2500L
+                        val invChanged = prevState.weight != m.data.weight ||
+                            prevState.carryMax != m.data.carryMax ||
+                            prevState.caps != m.data.caps ||
+                            prevState.equippedWeapon != m.data.equippedWeapon ||
+                            prevState.equippedWeaponAmmo != m.data.equippedWeaponAmmo ||
+                            prevState.equippedWeaponAmmoCount != m.data.equippedWeaponAmmoCount ||
+                            prevState.equippedWeaponClip != m.data.equippedWeaponClip
+                        if (invChanged && curUi.inventorySupported && now - lastAutoInvMs >= throttleMs) {
+                            lastAutoInvMs = now
+                            fetchInventory()
+                        }
+                        val charChanged = prevState.level != m.data.level ||
+                            prevState.xp != m.data.xp ||
+                            prevState.karma != m.data.karma ||
+                            prevState.rads != m.data.rads
+                        if (charChanged && curUi.characterSupported && now - lastAutoCharMs >= throttleMs) {
+                            lastAutoCharMs = now
+                            fetchCharacter()
+                        }
+                        if (prevState.activeQuest != m.data.activeQuest && curUi.questsSupported && now - lastAutoQuestMs >= throttleMs) {
+                            lastAutoQuestMs = now
+                            fetchQuests()
+                        }
+                        if ((prevState.cell != m.data.cell || prevState.worldspace != m.data.worldspace) && now - lastAutoWorldMs >= throttleMs) {
+                            lastAutoWorldMs = now
+                            dumpWorld()
+                        }
+                    }
+                    prevAutoState = m.data
                 }
             }
             is TtwMsg.Pong -> {
