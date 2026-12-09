@@ -77,6 +77,8 @@ TEST_CASE("shipped ini parses cleanly") {
     CHECK(c.frameCapHz == 0.0);  // shipped off: GameNative's own limiter stays in charge
     CHECK_FALSE(c.profilerOn);   // measurement only, never on by default
     CHECK(c.profilerThresholdMs == doctest::Approx(20.0));
+    CHECK(c.profilerArmMs == doctest::Approx(25.0));
+    CHECK(c.profilerSampleMs == 2);
     CHECK(c.warnings.empty());
 }
 
@@ -110,6 +112,29 @@ TEST_CASE("config [Profiler]: Mode off|on, ThresholdMs 1..1000") {
     CHECK(bad.warnings.size() == 2);
     CHECK(parse_config("[Profiler]\nThresholdMs=1001\n").warnings.size() == 1);
     CHECK(parse_config("[Pacing]\nMode=on\n").profilerOn == false);  // Mode outside [Profiler]
+}
+
+TEST_CASE("config [Profiler]: on = hitch mode, continuous, ArmMs and SampleMs") {
+    Config d = parse_config("");
+    CHECK_FALSE(d.profilerContinuous);
+    CHECK(d.profilerArmMs == doctest::Approx(25.0));
+    CHECK(d.profilerSampleMs == 2);
+    for (const char* m : {"on", "hitch", "HITCH"}) {
+        Config c = parse_config(std::string("[Profiler]\nMode=") + m + "\n");
+        CHECK_MESSAGE(c.profilerOn, m);
+        CHECK_FALSE(c.profilerContinuous);
+    }
+    Config cont = parse_config("[Profiler]\nMode=continuous\nArmMs=40.5\nSampleMs=3\n");
+    CHECK(cont.profilerOn);
+    CHECK(cont.profilerContinuous);
+    CHECK(cont.profilerArmMs == doctest::Approx(40.5));
+    CHECK(cont.profilerSampleMs == 3);
+    CHECK(cont.warnings.empty());
+    Config bad = parse_config("[Profiler]\nArmMs=0\nSampleMs=2.5\n");
+    CHECK(bad.profilerArmMs == doctest::Approx(25.0));
+    CHECK(bad.profilerSampleMs == 2);
+    CHECK(bad.warnings.size() == 2);
+    CHECK(parse_config("[Profiler]\nSampleMs=51\n").warnings.size() == 1);
 }
 
 TEST_CASE("log level names") {

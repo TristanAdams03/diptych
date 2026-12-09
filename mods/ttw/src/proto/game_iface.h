@@ -43,6 +43,14 @@ struct CommandResult {
     nlohmann::json data;  // null when absent
 };
 
+// spike.profile's args as sent; absent or null fields are nullopt (keep). The game layer validates
+// the values (game/profiler.h profile_command).
+struct ProfileArgs {
+    std::optional<bool> on;
+    std::optional<std::string> mode;  // "hitch" | "continuous"
+    std::optional<double> thresholdMs, armMs, sampleMs;
+};
+
 class IGame {
 public:
     virtual ~IGame() = default;
@@ -63,11 +71,9 @@ public:
     // Main-loop frame cap (spike.setFrameCap): a value sets it (0 = off), nullopt only reports.
     // Needs no save and is never blocked: it touches the plugin's pacer, not the game.
     virtual CommandResult setFrameCap(std::optional<double>) { return {false, "unknown command", nullptr}; }
-    // Sampling slow-frame profiler (spike.profile): on / thresholdMs set when present; both absent
-    // only reports. Needs no save and is never blocked, like setFrameCap.
-    virtual CommandResult profile(std::optional<bool>, std::optional<double>) {
-        return {false, "unknown command", nullptr};
-    }
+    // Sampling slow-frame profiler (spike.profile): the fields present change, none only reports.
+    // Needs no save and is never blocked, like setFrameCap.
+    virtual CommandResult profile(const ProfileArgs&) { return {false, "unknown command", nullptr}; }
 };
 
 }  // namespace ttwds::proto

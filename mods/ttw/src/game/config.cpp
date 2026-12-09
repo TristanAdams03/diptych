@@ -108,15 +108,35 @@ Config parse_config(std::string_view text) {
                 c.warnings.push_back("FrameCapHz '" + std::string(value) + "' rejected (0 or 20..240); pacing off");
         } else if (section == "profiler" && key == "mode") {
             const std::string v = lower(value);
-            if (v == "on") c.profilerOn = true;
-            else if (v == "off") c.profilerOn = false;
-            else c.warnings.push_back("Profiler Mode '" + std::string(value) + "' unknown; using off");
+            if (v == "on" || v == "hitch") {
+                c.profilerOn = true;
+                c.profilerContinuous = false;
+            } else if (v == "continuous") {
+                c.profilerOn = true;
+                c.profilerContinuous = true;
+            } else if (v == "off") {
+                c.profilerOn = false;
+            } else {
+                c.warnings.push_back("Profiler Mode '" + std::string(value) + "' unknown; using off");
+            }
         } else if (section == "profiler" && key == "thresholdms") {
             double ms = 0.0;
             if (parse_frame_cap(value, ms) && valid_profile_threshold(ms))
                 c.profilerThresholdMs = ms;
             else
                 c.warnings.push_back("Profiler ThresholdMs '" + std::string(value) + "' rejected (1..1000); using 20");
+        } else if (section == "profiler" && key == "armms") {
+            double ms = 0.0;
+            if (parse_frame_cap(value, ms) && valid_profile_arm(ms))
+                c.profilerArmMs = ms;
+            else
+                c.warnings.push_back("Profiler ArmMs '" + std::string(value) + "' rejected (1..1000); using 25");
+        } else if (section == "profiler" && key == "samplems") {
+            double ms = 0.0;
+            if (parse_frame_cap(value, ms) && valid_profile_sample(ms))
+                c.profilerSampleMs = static_cast<uint32_t>(ms);
+            else
+                c.warnings.push_back("Profiler SampleMs '" + std::string(value) + "' rejected (whole ms, 1..50); using 2");
         }
     }
     return c;

@@ -496,11 +496,36 @@ TEST_CASE("profile routes to the main thread and is a light command") {
 
 TEST_CASE("a game without profile answers unknown command") {
     struct Bare : FakeGame {
-        ttwds::proto::CommandResult profile(std::optional<bool> on, std::optional<double> ms) override {
-            return ttwds::proto::IGame::profile(on, ms);
+        ttwds::proto::CommandResult profile(const ttwds::proto::ProfileArgs& a) override {
+            return ttwds::proto::IGame::profile(a);
         }
     } g;
     json r = json::parse(run_command(g, "p7", "spike.profile", json::object()));
     CHECK(r["ok"] == false);
     CHECK(r["error"] == "unknown command");
+}
+
+TEST_CASE("profile carries mode, armMs and sampleMs, and type-checks them") {
+    FakeGame g;
+    json r = json::parse(run_command(g, "p8", "spike.profile",
+                                     {{"on", true}, {"mode", "continuous"}, {"armMs", 30}, {"sampleMs", 3}}));
+    CHECK(r["ok"] == true);
+    CHECK(r["data"]["mode"] == "continuous");
+    CHECK(r["data"]["armMs"].get<double>() == doctest::Approx(30.0));
+    CHECK(r["data"]["sampleMs"] == 3);
+    json h = json::parse(run_command(g, "p9", "spike.profile", {{"mode", "hitch"}}));
+    CHECK(h["data"]["mode"] == "hitch");
+    CHECK(h["data"]["on"] == true);  // mode alone keeps the profiler on
+    auto err = [&](const json& args) {
+        json e = json::parse(run_command(g, "p10", "spike.profile", args));
+        CHECK(e["ok"] == false);
+        return e["error"].get<std::string>();
+    };
+    CHECK(err({{"mode", 1}}) == "bad command");
+    CHECK(err({{"armMs", "25"}}) == "bad command");
+    CHECK(err({{"sampleMs", true}}) == "bad command");
+    CHECK(err({{"mode", "fast"}}) == "bad mode");
+    CHECK(err({{"armMs", 5000}}) == "bad arm");
+    CHECK(err({{"sampleMs", 0}}) == "bad sample interval");
+    CHECK(g.profiler.st.mode == ttwds::game::ProfMode::Hitch);  // refusals change nothing
 }

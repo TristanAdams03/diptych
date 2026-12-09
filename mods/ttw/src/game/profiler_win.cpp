@@ -1,16 +1,19 @@
 // Windows glue of the sampling slow-frame profiler (see game/profiler.h for the design).
 //
-// The sampler thread: Sleep(interval) -> SuspendThread(main) -> GetThreadContext -> copy up to 16
-// stack dwords -> ResumeThread -> push into the ring. Between SuspendThread and ResumeThread it only
-// calls GetThreadContext, reads two atomics and memcpys from the main thread's own stack: no heap,
-// no logging, no locks (the main thread may be holding the heap or loader lock). The stack copy
-// is bounds-checked against the main thread's live TIB (StackLimit..StackBase), so it can never
-// fault and never needs SEH.
+// The sampler thread sleeps (prof_sleep_ms), then, in hitch mode, reads only the published frame
+// start and the clock: until the running frame is >= ArmMs old it never touches the main thread.
+// Sampling = SuspendThread(main) -> GetThreadContext -> copy up to 16 stack dwords ->
+// ResumeThread -> push into the ring. Between SuspendThread and ResumeThread it only calls
+// GetThreadContext, reads an atomic and memcpys from the main thread's own stack: no heap, no
+// logging, no locks (the main thread may be holding the heap or loader lock). The stack copy is
+// bounds-checked against the main thread's live TIB (StackLimit..StackBase), so it can never fault
+// and never needs SEH.
 #include <windows.h>
 #include <mmsystem.h>  // timeBeginPeriod: 1 ms Sleep granularity for the sampler on Windows
 #include <psapi.h>
 
 #include <atomic>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -26,17 +29,16 @@
 namespace ttwds::game {
 
 struct SamplingProfiler::Impl {
-    static constexpr uint32_t kRingSize = 2048;              // ~2 s of samples at 1 kHz
-    static constexpr uint32_t kFastIntervalMs = 1;
-    static constexpr uint32_t kSlowIntervalMs = 4;
-    static constexpr int64_t kBackoffSuspendNs = 2000000;    // a suspend window over 2 ms -> sample every 4 ms
+    static constexpr uint32_t kRingSize = 2048;
     static constexpr uint32_t kMaxConsecutiveFailures = 50;  // then the sampler gives up (main logs once)
+    static constexpr uint32_t kModuleRefreshWindows = 10;    // re-read the module list at most every ~5 min
 
     explicit Impl(Logger& l) : logger(l) {}
 
     Logger& logger;
     int64_t freq = 0;
     double thresholdMs = 20.0;
+    double armMs = 25.0;
     bool on = false;
 
     // ---- shared with the sampler thread ----
@@ -44,7 +46,11 @@ struct SamplingProfiler::Impl {
     std::atomic<bool> stop{false};
     std::atomic<bool> failed{false};
     std::atomic<bool> paceWait{false};
-    std::atomic<uint32_t> intervalMs{kFastIntervalMs};
+    std::atomic<bool> backoff{false};
+    std::atomic<uint8_t> mode{static_cast<uint8_t>(ProfMode::Hitch)};
+    std::atomic<int64_t> armNs{25000000};
+    std::atomic<uint32_t> sampleMs{2};
+    std::atomic<int64_t> frameStartNs{0};  // start of the running frame (QPC ns), 0 = none yet
     std::atomic<uint64_t> samples{0}, failures{0}, suspendSumNs{0}, suspendMaxNs{0};
     HANDLE mainThread = nullptr;
     const NT_TIB* mainTib = nullptr;
@@ -54,10 +60,17 @@ struct SamplingProfiler::Impl {
     ModuleMap modules;
     int64_t lastFrameNs = 0;
     ProfAggregate frame, normal, slow;
-    uint64_t normalFrames = 0, slowFrames = 0, paceWaitSamples = 0;
+    uint64_t normalFrames = 0, slowFrames = 0, sampledSlowFrames = 0, paceWaitSamples = 0;
     ProfLineBudget budget;
     bool backoffLogged = false;
     bool zombie = false;  // a sampler that did not stop in time may still push: never start a second one
+    uint32_t refreshCooldown = 0;
+
+    ProfMode currentMode() const { return static_cast<ProfMode>(mode.load(std::memory_order_relaxed)); }
+    uint32_t intervalMs() const {
+        return prof_sleep_ms(currentMode(), true, sampleMs.load(std::memory_order_relaxed),
+                             backoff.load(std::memory_order_relaxed));
+    }
 
     int64_t nowNs() const {
         LARGE_INTEGER t{};
@@ -80,7 +93,7 @@ struct SamplingProfiler::Impl {
         normal.reset();
         slow.reset();
         frame.reset();
-        normalFrames = slowFrames = paceWaitSamples = 0;
+        normalFrames = slowFrames = sampledSlowFrames = paceWaitSamples = 0;
         budget.reset();
     }
 };
@@ -89,23 +102,32 @@ namespace {
 
 uint32_t addr32(const void* p) { return static_cast<uint32_t>(reinterpret_cast<uintptr_t>(p)); }
 
-// FalloutNV.exe's .text from its in-memory PE headers; false if they don't look like a PE image.
-bool exe_text_range(HMODULE exe, uint32_t& begin, uint32_t& end) {
-    if (!exe) return false;
-    const auto* base = reinterpret_cast<const unsigned char*>(exe);
+// A loaded image's code from its in-memory PE section table: the ".text" section when textOnly,
+// else the span of every executable section. False if the headers don't look like a PE image.
+bool pe_code_range(HMODULE mod, bool textOnly, uint32_t& begin, uint32_t& end) {
+    if (!mod) return false;
+    const auto* base = reinterpret_cast<const unsigned char*>(mod);
     const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
     if (dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew <= 0) return false;
     const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS32*>(base + dos->e_lfanew);
     if (nt->Signature != IMAGE_NT_SIGNATURE) return false;
     const auto* sec = reinterpret_cast<const IMAGE_SECTION_HEADER*>(
         reinterpret_cast<const unsigned char*>(&nt->OptionalHeader) + nt->FileHeader.SizeOfOptionalHeader);
+    uint32_t lo = 0xFFFFFFFFu, hi = 0;
     for (WORD i = 0; i < nt->FileHeader.NumberOfSections; ++i) {
-        if (std::memcmp(sec[i].Name, ".text", 6) != 0) continue;  // 8-byte name, NUL-padded
-        begin = addr32(base) + sec[i].VirtualAddress;
-        end = begin + sec[i].Misc.VirtualSize;
-        return true;
+        const bool pick = textOnly ? std::memcmp(sec[i].Name, ".text", 6) == 0  // 8-byte name, NUL-padded
+                                   : (sec[i].Characteristics & IMAGE_SCN_MEM_EXECUTE) != 0;
+        if (!pick) continue;
+        const uint32_t b = addr32(base) + sec[i].VirtualAddress;
+        const uint32_t e = b + sec[i].Misc.VirtualSize;
+        if (b < lo) lo = b;
+        if (e > hi) hi = e;
+        if (textOnly) break;
     }
-    return false;
+    if (hi <= lo) return false;
+    begin = lo;
+    end = hi;
+    return true;
 }
 
 // Up to kProfStackDwords dwords from [esp] towards the stack base. The main thread is suspended,
@@ -125,14 +147,23 @@ void copy_stack(const NT_TIB* tib, DWORD esp, ProfSample& s) {
 DWORD WINAPI sampler_proc(LPVOID param) {
     auto* p = static_cast<SamplingProfiler::Impl*>(param);
     uint32_t consecutive = 0;
+    bool armed = false;
     while (!p->stop.load(std::memory_order_acquire)) {
-        Sleep(p->intervalMs.load(std::memory_order_relaxed));
+        const ProfMode mode = p->currentMode();
+        Sleep(prof_sleep_ms(mode, armed, p->sampleMs.load(std::memory_order_relaxed),
+                            p->backoff.load(std::memory_order_relaxed)));
         if (p->stop.load(std::memory_order_acquire)) break;
+        const int64_t t0 = p->nowNs();
+        if (mode == ProfMode::Hitch) {
+            // Normal frames end here: one atomic load and a clock read, the main thread untouched.
+            armed = hitch_should_sample(p->frameStartNs.load(std::memory_order_acquire), t0,
+                                        p->armNs.load(std::memory_order_relaxed));
+            if (!armed) continue;
+        }
         ProfSample s;
         CONTEXT ctx;
         std::memset(&ctx, 0, sizeof ctx);
         ctx.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
-        const int64_t t0 = p->nowNs();
         if (SuspendThread(p->mainThread) == static_cast<DWORD>(-1)) {
             if (p->fail(consecutive)) break;
             continue;
@@ -161,8 +192,7 @@ DWORD WINAPI sampler_proc(LPVOID param) {
         while (static_cast<uint64_t>(d) > prevMax &&
                !p->suspendMaxNs.compare_exchange_weak(prevMax, static_cast<uint64_t>(d), std::memory_order_relaxed)) {
         }
-        if (d > SamplingProfiler::Impl::kBackoffSuspendNs)
-            p->intervalMs.store(SamplingProfiler::Impl::kSlowIntervalMs, std::memory_order_relaxed);
+        if (d > kProfBackoffSuspendNs) p->backoff.store(true, std::memory_order_relaxed);
         p->ring.push(s);
     }
     return 0;
@@ -184,18 +214,22 @@ void SamplingProfiler::Impl::captureModules() {
             char name[MAX_PATH] = {};
             if (!GetModuleInformation(proc, mods[i], &mi, static_cast<DWORD>(sizeof mi))) continue;
             if (!GetModuleBaseNameA(proc, mods[i], name, MAX_PATH)) continue;
-            out.push_back(ModuleRange{addr32(mi.lpBaseOfDll), mi.SizeOfImage, module_display_name(name)});
+            ModuleRange r{addr32(mi.lpBaseOfDll), mi.SizeOfImage, module_display_name(name), 0, 0};
+            if (!pe_code_range(mods[i], false, r.codeBegin, r.codeEnd)) r.codeBegin = r.codeEnd = 0;
+            out.push_back(std::move(r));
         }
     }
     HMODULE exe = GetModuleHandleA(nullptr);
     const uint32_t exeBase = addr32(exe);
     uint32_t textBegin = 0, textEnd = 0;
-    if (!exe_text_range(exe, textBegin, textEnd)) {
+    if (!pe_code_range(exe, true, textBegin, textEnd)) {
         textBegin = exeBase;  // no readable .text: the whole image
         textEnd = exeBase;
         for (const ModuleRange& m : out)
             if (m.base == exeBase) textEnd = exeBase + m.size;
     }
+    for (ModuleRange& m : out)  // ModuleMap::set fills the exe's code from .text
+        if (m.base == exeBase) m.codeBegin = m.codeEnd = 0;
     modules.set(std::move(out), exeBase, textBegin, textEnd);
 }
 
@@ -213,12 +247,14 @@ const char* SamplingProfiler::Impl::start() {
     mainThread = self;
     mainTib = reinterpret_cast<const NT_TIB*>(NtCurrentTeb());
     captureModules();
+    refreshCooldown = kModuleRefreshWindows;
     ring.clear();
     ring.resetDropped();
     stop.store(false, std::memory_order_relaxed);
     failed.store(false, std::memory_order_relaxed);
     paceWait.store(false, std::memory_order_relaxed);
-    intervalMs.store(kFastIntervalMs, std::memory_order_relaxed);
+    backoff.store(false, std::memory_order_relaxed);
+    frameStartNs.store(0, std::memory_order_relaxed);
     samples.store(0, std::memory_order_relaxed);
     failures.store(0, std::memory_order_relaxed);
     suspendSumNs.store(0, std::memory_order_relaxed);
@@ -237,9 +273,14 @@ const char* SamplingProfiler::Impl::start() {
     }
     SetThreadPriority(thread, THREAD_PRIORITY_HIGHEST);
     on = true;
-    logger.info("prof: on (threshold %gms, sampling every %ums, %zu modules, exe .text 0x%08X-0x%08X)", thresholdMs,
-             static_cast<unsigned>(kFastIntervalMs), modules.size(), static_cast<unsigned>(modules.textBegin()),
-             static_cast<unsigned>(modules.textEnd()));
+    if (currentMode() == ProfMode::Hitch)
+        logger.info("prof: on, hitch mode (arm %gms, every %ums, threshold %gms; %zu modules, exe .text 0x%08X-0x%08X)",
+                    armMs, static_cast<unsigned>(sampleMs.load(std::memory_order_relaxed)), thresholdMs,
+                    modules.size(), static_cast<unsigned>(modules.textBegin()), static_cast<unsigned>(modules.textEnd()));
+    else
+        logger.info("prof: on, continuous mode (every %ums, threshold %gms; %zu modules, exe .text 0x%08X-0x%08X)",
+                    static_cast<unsigned>(kProfContinuousMs), thresholdMs, modules.size(),
+                    static_cast<unsigned>(modules.textBegin()), static_cast<unsigned>(modules.textEnd()));
     return nullptr;
 }
 
@@ -268,30 +309,48 @@ void SamplingProfiler::Impl::stopSampler() {
 SamplingProfiler::SamplingProfiler(Logger& log) : impl_(std::make_unique<Impl>(log)) {}
 SamplingProfiler::~SamplingProfiler() = default;
 
-void SamplingProfiler::init(double thresholdMs, int64_t qpcFreq) {
-    if (valid_profile_threshold(thresholdMs)) impl_->thresholdMs = thresholdMs;
-    impl_->freq = qpcFreq;
+void SamplingProfiler::init(double thresholdMs, double armMs, uint32_t sampleMs, bool continuous, int64_t qpcFreq) {
+    Impl& p = *impl_;
+    p.freq = qpcFreq;
+    if (valid_profile_threshold(thresholdMs)) p.thresholdMs = thresholdMs;
+    if (valid_profile_arm(armMs)) {
+        p.armMs = armMs;
+        p.armNs.store(std::llround(armMs * 1e6), std::memory_order_relaxed);
+    }
+    if (valid_profile_sample(static_cast<double>(sampleMs))) p.sampleMs.store(sampleMs, std::memory_order_relaxed);
+    p.mode.store(static_cast<uint8_t>(continuous ? ProfMode::Continuous : ProfMode::Hitch), std::memory_order_relaxed);
 }
 
 bool SamplingProfiler::on() const { return impl_->on; }
 
-const char* SamplingProfiler::configure(std::optional<bool> turnOn, std::optional<double> newThresholdMs) {
+const char* SamplingProfiler::configure(const ProfilerChange& c) {
     Impl& p = *impl_;
-    if (newThresholdMs) {
-        if (!valid_profile_threshold(*newThresholdMs)) return "bad threshold";
-        if (*newThresholdMs != p.thresholdMs) {
-            p.thresholdMs = *newThresholdMs;
-            if (p.on) p.logger.info("prof: threshold %gms", p.thresholdMs);
-        }
+    if (c.mode && *c.mode != p.currentMode()) {
+        if (p.on) flushWindow("mode change");  // no window mixes the two modes
+        p.mode.store(static_cast<uint8_t>(*c.mode), std::memory_order_relaxed);
+        if (p.on) p.logger.info("prof: mode %s", prof_mode_name(*c.mode));
     }
-    if (!turnOn) return nullptr;
-    if (*turnOn && !p.on) return p.start();
-    if (!*turnOn && p.on) {
+    if (c.thresholdMs && *c.thresholdMs != p.thresholdMs) {
+        p.thresholdMs = *c.thresholdMs;
+        if (p.on) p.logger.info("prof: threshold %gms", p.thresholdMs);
+    }
+    if (c.armMs && *c.armMs != p.armMs) {
+        p.armMs = *c.armMs;
+        p.armNs.store(std::llround(p.armMs * 1e6), std::memory_order_relaxed);
+        if (p.on) p.logger.info("prof: arm %gms", p.armMs);
+    }
+    if (c.sampleMs && *c.sampleMs != p.sampleMs.load(std::memory_order_relaxed)) {
+        p.sampleMs.store(*c.sampleMs, std::memory_order_relaxed);
+        if (p.on) p.logger.info("prof: sample every %ums", static_cast<unsigned>(*c.sampleMs));
+    }
+    if (!c.on) return nullptr;
+    if (*c.on && !p.on) return p.start();
+    if (!*c.on && p.on) {
         flushWindow("off");
         p.stopSampler();
         p.logger.info("prof: off (samples=%llu failures=%llu)",
-                   static_cast<unsigned long long>(p.samples.load(std::memory_order_relaxed)),
-                   static_cast<unsigned long long>(p.failures.load(std::memory_order_relaxed)));
+                      static_cast<unsigned long long>(p.samples.load(std::memory_order_relaxed)),
+                      static_cast<unsigned long long>(p.failures.load(std::memory_order_relaxed)));
     }
     return nullptr;
 }
@@ -300,34 +359,39 @@ ProfilerStatus SamplingProfiler::status() const {
     const Impl& p = *impl_;
     ProfilerStatus s;
     s.on = p.on;
+    s.mode = p.currentMode();
     s.thresholdMs = p.thresholdMs;
+    s.armMs = p.armMs;
+    s.sampleMs = p.sampleMs.load(std::memory_order_relaxed);
     s.samples = p.samples.load(std::memory_order_relaxed);
     s.avgSuspendUs = s.samples ? p.suspendSumNs.load(std::memory_order_relaxed) / s.samples / 1000 : 0;
     s.maxSuspendUs = p.suspendMaxNs.load(std::memory_order_relaxed) / 1000;
     s.failures = p.failures.load(std::memory_order_relaxed);
-    s.intervalMs = p.intervalMs.load(std::memory_order_relaxed);
+    s.intervalMs = p.intervalMs();
     s.dropped = p.ring.dropped();
     return s;
 }
 
 void SamplingProfiler::setPaceWait(bool waiting) { impl_->paceWait.store(waiting, std::memory_order_relaxed); }
 
-void SamplingProfiler::onFrame(int64_t nowNs) {
+void SamplingProfiler::onFrame(int64_t nowNs, uint64_t paceUs, uint64_t pluginUs, const char* cell) {
     Impl& p = *impl_;
     if (!p.on) return;
+    // First: the new frame starts now. Hitch mode arms on this, so publish it before anything else.
+    p.frameStartNs.store(nowNs, std::memory_order_release);
     if (p.failed.load(std::memory_order_acquire)) {
         p.logger.info("prof: SuspendThread/GetThreadContext failed %u times in a row (%llu in all); profiler off",
-                   static_cast<unsigned>(Impl::kMaxConsecutiveFailures),
-                   static_cast<unsigned long long>(p.failures.load(std::memory_order_relaxed)));
+                      static_cast<unsigned>(Impl::kMaxConsecutiveFailures),
+                      static_cast<unsigned long long>(p.failures.load(std::memory_order_relaxed)));
         flushWindow("failed");
         p.stopSampler();
         return;
     }
-    if (!p.backoffLogged && p.intervalMs.load(std::memory_order_relaxed) == Impl::kSlowIntervalMs) {
+    if (!p.backoffLogged && p.backoff.load(std::memory_order_relaxed)) {
         p.backoffLogged = true;
-        p.logger.info("prof: a suspend took over 2 ms (max %lluus); sampling every %ums from now on",
-                   static_cast<unsigned long long>(p.suspendMaxNs.load(std::memory_order_relaxed) / 1000),
-                   static_cast<unsigned>(Impl::kSlowIntervalMs));
+        p.logger.info("prof: a suspend took over 2 ms (max %lluus); sampling every %ums or slower from now on",
+                      static_cast<unsigned long long>(p.suspendMaxNs.load(std::memory_order_relaxed) / 1000),
+                      static_cast<unsigned>(kProfBackoffMs));
     }
     if (p.lastFrameNs == 0) {  // first frame after turning on: nothing complete to attribute yet
         p.ring.clear();
@@ -354,26 +418,49 @@ void SamplingProfiler::onFrame(int64_t nowNs) {
         return;
     }
     ++p.slowFrames;
+    if (p.frame.samples() > 0) ++p.sampledSlowFrames;
     p.slow.merge(p.frame);
-    if (p.budget.take(frameUs)) p.logger.info("%s", prof_frame_line(frameUs, p.frame, p.modules).c_str());
+    // Hitch mode only samples past ArmMs: a slow frame that ended before arming has nothing to show.
+    if (p.frame.samples() == 0 && p.currentMode() == ProfMode::Hitch) return;
+    if (!p.budget.take(frameUs)) return;
+    ProfFrameInfo f;
+    f.frameUs = frameUs;
+    f.paceUs = paceUs;
+    f.pluginUs = pluginUs;
+    f.cell = cell;
+    p.logger.info("%s", prof_frame_line(f, p.frame, p.modules).c_str());
 }
 
 void SamplingProfiler::flushWindow(const char* reason) {
     Impl& p = *impl_;
     if (!p.on || p.normalFrames + p.slowFrames == 0) return;  // e.g. "exit" right after "menu"
-    char health[192];
+    const uint64_t n = p.samples.load(std::memory_order_relaxed);
+    char health[224];
     std::snprintf(health, sizeof health,
-                  " | sampler every %ums, %llu samples, maxSusp=%lluus failures=%llu ringDropped=%u paceWait=%llu",
-                  static_cast<unsigned>(p.intervalMs.load(std::memory_order_relaxed)),
-                  static_cast<unsigned long long>(p.samples.load(std::memory_order_relaxed)),
+                  " | sampler %llu samples, avgSusp=%lluus maxSusp=%lluus failures=%llu ringDropped=%u paceWait=%llu%s",
+                  static_cast<unsigned long long>(n),
+                  static_cast<unsigned long long>(n ? p.suspendSumNs.load(std::memory_order_relaxed) / n / 1000 : 0),
                   static_cast<unsigned long long>(p.suspendMaxNs.load(std::memory_order_relaxed) / 1000),
                   static_cast<unsigned long long>(p.failures.load(std::memory_order_relaxed)), p.ring.dropped(),
-                  static_cast<unsigned long long>(p.paceWaitSamples));
-    p.logger.info("%s%s", prof_normal_line(reason, p.normalFrames, p.normal, p.modules).c_str(), health);
-    if (p.slowFrames > 0)
+                  static_cast<unsigned long long>(p.paceWaitSamples),
+                  p.backoff.load(std::memory_order_relaxed) ? " backoff" : "");
+    const bool hitch = p.currentMode() == ProfMode::Hitch;
+    if (hitch)
+        p.logger.info("%s%s",
+                      prof_hitch_line(reason, p.armMs, p.intervalMs(), p.normalFrames + p.slowFrames, p.slowFrames,
+                                      p.thresholdMs, p.sampledSlowFrames)
+                          .c_str(),
+                      health);
+    else
+        p.logger.info("%s%s", prof_normal_line(reason, p.normalFrames, p.normal, p.modules).c_str(), health);
+    if (p.slowFrames > 0 && (!hitch || p.slow.samples() > 0))
         p.logger.info("%s", prof_slow_line(reason, p.slowFrames, p.thresholdMs, p.budget, p.slow, p.modules).c_str());
-    // Samples in no known module: a DLL loaded after the profiler started. Re-read the module list.
-    if (p.normal.unknown() + p.slow.unknown() > 0) p.captureModules();
+    // Samples in no known module (not the trampoline): maybe a DLL loaded after the profiler started.
+    if (p.refreshCooldown > 0) --p.refreshCooldown;
+    if (p.refreshCooldown == 0 && p.normal.unknown() + p.slow.unknown() > 0) {
+        p.captureModules();
+        p.refreshCooldown = Impl::kModuleRefreshWindows;
+    }
     p.resetWindow();
 }
 

@@ -1,17 +1,24 @@
 #pragma once
 // Sampling slow-frame profiler: the portable, unit-tested core. Measurement only, off by default.
 //
-// A sampler thread (profiler_win.cpp) suspends the main thread about every 1 ms, reads its EIP and
-// the top of its stack, resumes it, and pushes one ProfSample into a SpscRing. While the main thread
-// is suspended the sampler must not allocate, log or take any lock (the main thread may hold the
-// heap or loader lock), so the ring is preallocated and lock-free, and nothing here is called then.
+// A sampler thread (profiler_win.cpp) suspends the main thread, reads its EIP and the top of its
+// stack, resumes it, and pushes one ProfSample into a SpscRing. While the main thread is suspended
+// the sampler must not allocate, log or take any lock (the main thread may hold the heap or loader
+// lock), so the ring is preallocated and lock-free, and nothing here is called then.
+//
+// Two modes. Under Wine+FEX one suspend + GetThreadContext costs ~0.4-0.65 ms (max 16-28 ms), so
+// sampling every frame perturbs the frames being measured:
+// - hitch (the default for Mode=on): the main thread publishes each frame's start; the sampler only
+//   reads that every 2 ms and starts suspending once the current frame has already run >= ArmMs,
+//   every SampleMs until the frame ends. Normal frames cost nothing.
+// - continuous: a sample every 1 ms whatever the frame; also gives a normal-frame baseline.
 //
 // At the top of each main-loop call (after the frame pacer) the main thread drains the previous
-// frame's samples. A frame of >= thresholdMs gets its own log line (rate-limited per 30 s window):
-// per-module share, the top EIPs as module+RVA (FalloutNV.exe as an absolute VA), and, for samples
-// outside FalloutNV.exe, the first stack dword inside FalloutNV.exe's .text ("exe-caller": who in
-// the game called into d3d9 / ntdll / a plugin). Normal frames only feed a per-window module-share
-// baseline to compare against.
+// frame's samples. A frame of >= thresholdMs with samples gets its own log line (rate-limited per
+// 30 s window): per-module share, the top EIPs as module+RVA (FalloutNV.exe as an absolute VA), the
+// first stack dword inside FalloutNV.exe's .text for samples outside the exe ("exe-caller"), and,
+// for samples parked in the WoW64/FEX host-call trampoline (EIP below 0x10100 or in no module), the
+// first return address in any module plus the first in the exe ("host-call").
 #include <array>
 #include <atomic>
 #include <cstdint>
@@ -76,6 +83,37 @@ private:
     std::atomic<uint32_t> dropped_{0};
 };
 
+// ---- modes and the sampler's schedule (pure, shared by profiler_win.cpp and the tests) ----
+
+enum class ProfMode : uint8_t { Hitch, Continuous };
+const char* prof_mode_name(ProfMode m);  // "hitch" / "continuous"
+// The command's "mode": "hitch" or "continuous" only.
+bool parse_prof_mode(std::string_view s, ProfMode& out);
+
+constexpr uint32_t kProfHitchTickMs = 2;            // hitch mode: how often an idle sampler looks
+constexpr uint32_t kProfContinuousMs = 1;
+constexpr uint32_t kProfBackoffMs = 4;              // after a suspend over 2 ms
+constexpr int64_t kProfBackoffSuspendNs = 2000000;
+constexpr int64_t kProfMaxArmedNs = 2000000000;     // a "frame" this long is a load screen: leave it alone
+
+// Hitch mode: sample now? Only while the frame that started at frameStartNs (0 = none published
+// yet) has run at least armNs, and not yet kProfMaxArmedNs.
+inline bool hitch_should_sample(int64_t frameStartNs, int64_t nowNs, int64_t armNs) {
+    if (frameStartNs <= 0 || nowNs < frameStartNs) return false;
+    const int64_t ran = nowNs - frameStartNs;
+    return ran >= armNs && ran < kProfMaxArmedNs;
+}
+
+// How long the sampler sleeps before its next look: continuous 1 ms; hitch SampleMs while armed,
+// else the 2 ms tick; never under 4 ms once a suspend has taken over 2 ms.
+inline uint32_t prof_sleep_ms(ProfMode mode, bool armed, uint32_t sampleMs, bool backoff) {
+    uint32_t ms = mode == ProfMode::Continuous ? kProfContinuousMs : (armed ? sampleMs : kProfHitchTickMs);
+    if (backoff && ms < kProfBackoffMs) ms = kProfBackoffMs;
+    return ms;
+}
+
+// ---- modules ----
+
 // "FalloutNV.exe" -> "FalloutNV", "d3d9.dll" -> "d3d9" (only a trailing .exe / .dll is cut).
 std::string module_display_name(std::string_view fileName);
 
@@ -83,7 +121,14 @@ struct ModuleRange {
     uint32_t base = 0;
     uint32_t size = 0;
     std::string name;  // display name
+    // Executable sections, [codeBegin, codeEnd); both 0 = unknown, the whole image counts as code.
+    uint32_t codeBegin = 0, codeEnd = 0;
 };
+
+// EIPs below this are the WoW64/FEX host-call trampoline (0x00010000 / 0x00010002 under FEX).
+constexpr uint32_t kHostCallEipEnd = 0x00010100;
+// ProfAggregate module key of the trampoline bucket ("host-call"); no module is based at 1.
+constexpr uint32_t kHostCallKey = 1;
 
 // Address -> loaded module, by binary search over the ranges captured at enable.
 class ModuleMap {
@@ -94,10 +139,12 @@ public:
     int find(uint32_t addr) const;
     // Base of the module holding addr, 0 if none (the "?" bucket).
     uint32_t baseOf(uint32_t addr) const;
-    // Display name for a module base; "?" for 0 or an unknown base.
+    // Display name for a module base; "?" for 0 or an unknown base, "host-call" for kHostCallKey.
     const std::string& nameOfBase(uint32_t base) const;
     bool inExe(uint32_t addr) const;
     bool inExeText(uint32_t addr) const { return addr >= textBegin_ && addr < textEnd_; }
+    // In an executable section of any module: a plausible return address.
+    bool inCode(uint32_t addr) const;
     uint32_t textBegin() const { return textBegin_; }
     uint32_t textEnd() const { return textEnd_; }
     // "FalloutNV:0x00C3A1F0" (absolute VA), "d3d9+0x1A2B0" (RVA), "?:0x7BC41234".
@@ -109,31 +156,40 @@ private:
     uint32_t exeBase_ = 0, textBegin_ = 0, textEnd_ = 0;
 };
 
+// A sample parked outside real code: in the WoW64/FEX host-call trampoline or in no known module.
+bool is_host_call(uint32_t eip, const ModuleMap& m);
+
+// ---- aggregation and lines ----
+
 // Sample counts for one frame or one window. Main thread only (allocates).
 class ProfAggregate {
 public:
-    // detail=false: module shares only (normal-frame baseline); true adds EIPs and exe-callers.
+    // detail=false: module shares only (normal-frame baseline); true adds EIPs and callers.
     void add(const ProfSample& s, const ModuleMap& m, bool detail);
     void merge(const ProfAggregate& o);
     void reset() { *this = ProfAggregate{}; }
 
     uint64_t samples() const { return samples_; }
-    uint64_t unknown() const { return unknown_; }
+    uint64_t unknown() const { return unknown_; }  // in no module and not the trampoline
     uint64_t avgSuspendUs() const { return samples_ ? suspendSumNs_ / samples_ / 1000 : 0; }
     uint64_t maxSuspendUs() const { return suspendMaxNs_ / 1000; }
 
-    // "FalloutNV 58% d3d9 21% ntdll 9% ? 2%": the top maxModules, then "other N%" for the rest.
+    // "FalloutNV 58% host-call 21% d3d9 9% ? 2%": the top maxModules, then "other N%" for the rest.
     std::string moduleShares(const ModuleMap& m, size_t maxModules = 6) const;
     // "FalloutNV:0x00C3A1F0(14) d3d9+0x1A2B0(9)": most frequent EIPs, ties by address.
     std::string topEips(const ModuleMap& m, size_t n = 8) const;
     // "0x0086E2D0(12) 0x0086E1A4(5)": most frequent first exe .text stack dword of non-exe samples.
     std::string topExeCallers(size_t n = 8) const;
+    // Host-call samples by (first return address in any module, first in the exe):
+    // "d3d9+0x1A2B0/exe:0x0086E2D0(9) exe:0x00C3A1F0(4) ?/exe:0x00401234(1)".
+    std::string topHostCallers(const ModuleMap& m, size_t n = 8) const;
 
 private:
     uint64_t samples_ = 0, unknown_ = 0, suspendSumNs_ = 0, suspendMaxNs_ = 0;
-    std::unordered_map<uint32_t, uint64_t> modules_;  // module base (0 = "?") -> samples
+    std::unordered_map<uint32_t, uint64_t> modules_;  // module base (0 = "?", 1 = host-call) -> samples
     std::unordered_map<uint32_t, uint64_t> eips_;
     std::unordered_map<uint32_t, uint64_t> callers_;
+    std::unordered_map<uint64_t, uint64_t> hostCallers_;  // (anyCaller << 32) | exeCaller, 0 = none
 };
 
 // Per-window cap on slow-frame lines: at most kMaxLines, of which at most kMaxMinorLines for
@@ -148,43 +204,72 @@ struct ProfLineBudget {
     void reset() { *this = ProfLineBudget{}; }
 };
 
-// "prof: frame 87.3ms n=81 susp=42us | FalloutNV 58% d3d9 21% | eip ... | exe-caller ..."
-std::string prof_frame_line(uint64_t frameUs, const ProfAggregate& a, const ModuleMap& m);
-// "prof (30s): normal frames=1752 n=26310 susp=38us | FalloutNV 71% d3d9 12% ..."
+// What the main thread knows about the frame besides its samples.
+struct ProfFrameInfo {
+    uint64_t frameUs = 0;
+    uint64_t paceUs = 0;    // the frame pacer's wait at the end of the frame
+    uint64_t pluginUs = 0;  // the plugin's own main-loop work inside the frame
+    const char* cell = nullptr;  // cached cell name ("" or null = unknown)
+};
+
+// "prof: frame 87.3ms n=81 susp=42us pace=0us plugin=85us cell=Megaton | FalloutNV 58% d3d9 21% |
+//  eip ... | exe-caller ... | host-call ..."
+std::string prof_frame_line(const ProfFrameInfo& f, const ProfAggregate& a, const ModuleMap& m);
+// Continuous mode: "prof (30s): normal frames=1752 n=26310 susp=38us | FalloutNV 71% d3d9 12% ..."
 std::string prof_normal_line(const char* reason, uint64_t frames, const ProfAggregate& a, const ModuleMap& m);
-// "prof (30s): slow frames=45 (>=20ms) n=1012 susp=40us lines=10 dropped=35 | shares | eip | exe-caller"
+// Hitch mode: "prof (30s): hitch arm=25ms every 2ms frames=1790 slow=45 (>=20ms) sampled=12"
+std::string prof_hitch_line(const char* reason, double armMs, uint32_t sampleMs, uint64_t frames, uint64_t slowFrames,
+                            double thresholdMs, uint64_t sampledSlowFrames);
+// "prof (30s): slow frames=45 (>=20ms) n=1012 susp=40us lines=10 dropped=35 | shares | eip | ..."
 std::string prof_slow_line(const char* reason, uint64_t frames, double thresholdMs, const ProfLineBudget& b,
                            const ProfAggregate& a, const ModuleMap& m);
 
-// ThresholdMs: 1..1000.
+// ---- control ----
+
+// ThresholdMs and ArmMs: 1..1000; SampleMs: whole ms, 1..50.
 constexpr double kProfThresholdMinMs = 1.0;
 constexpr double kProfThresholdMaxMs = 1000.0;
+constexpr uint32_t kProfSampleMaxMs = 50;
 bool valid_profile_threshold(double ms);
+bool valid_profile_arm(double ms);
+bool valid_profile_sample(double ms);
 
 // What spike.profile reports.
 struct ProfilerStatus {
     bool on = false;
+    ProfMode mode = ProfMode::Hitch;
     double thresholdMs = 20.0;
+    double armMs = 25.0;
+    uint32_t sampleMs = 2;
     uint64_t samples = 0;  // since the profiler was last turned on
     uint64_t avgSuspendUs = 0, maxSuspendUs = 0;
     uint64_t failures = 0;  // SuspendThread / GetThreadContext failures
-    uint32_t intervalMs = 1;
+    uint32_t intervalMs = 2;  // the sampling interval now in force (back-off included)
     uint64_t dropped = 0;  // samples lost to a full ring
 };
 nlohmann::json profiler_status_json(const ProfilerStatus& s);
+
+// A validated spike.profile request: only the fields present change.
+struct ProfilerChange {
+    std::optional<bool> on;
+    std::optional<ProfMode> mode;
+    std::optional<double> thresholdMs, armMs;
+    std::optional<uint32_t> sampleMs;
+};
 
 // The profiler as spike.profile sees it (profiler_win.cpp on Windows, a fake in tests).
 class IProfilerControl {
 public:
     virtual ~IProfilerControl() = default;
-    // Applies whatever is set (threshold first, then on/off). nullptr on success, else the error
-    // ("profiler failed to start"). Main thread only.
-    virtual const char* configure(std::optional<bool> on, std::optional<double> thresholdMs) = 0;
+    // Applies the settings first, then on/off. nullptr on success, else the error ("profiler
+    // failed to start"). Main thread only.
+    virtual const char* configure(const ProfilerChange& c) = 0;
     virtual ProfilerStatus status() const = 0;
 };
 
-// spike.profile: the threshold is checked first ("bad threshold"), then configure() runs; replies
-// with the status. Shared by NvseGame and the test FakeGame.
-proto::CommandResult profile_command(IProfilerControl* p, std::optional<bool> on, std::optional<double> thresholdMs);
+// spike.profile: every field is validated first ("bad mode", "bad threshold", "bad arm",
+// "bad sample interval"; nothing is applied then), then configure() runs; replies with the
+// status. Shared by NvseGame and the test FakeGame.
+proto::CommandResult profile_command(IProfilerControl* p, const proto::ProfileArgs& args);
 
 }  // namespace ttwds::game

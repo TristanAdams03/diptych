@@ -16,18 +16,21 @@ public:
     explicit SamplingProfiler(Logger& log);
     ~SamplingProfiler() override;  // never runs: nvse_main.cpp leaks the instance (no join at exit)
 
-    // [Profiler] ThresholdMs, before the first main-loop call; qpcFreq from QueryPerformanceFrequency.
-    void init(double thresholdMs, int64_t qpcFreq);
-    // spike.profile / [Profiler] Mode=on. Turning on captures the main thread (call it there), the
-    // module map and starts the sampler; turning off stops and joins it.
-    const char* configure(std::optional<bool> turnOn, std::optional<double> newThresholdMs) override;
+    // [Profiler] settings (already validated), before the first main-loop call; qpcFreq from
+    // QueryPerformanceFrequency.
+    void init(double thresholdMs, double armMs, uint32_t sampleMs, bool continuous, int64_t qpcFreq);
+    // spike.profile / [Profiler] Mode. Turning on captures the main thread (call it there), the
+    // module map and starts the sampler; turning off stops and joins it. Settings change live.
+    const char* configure(const ProfilerChange& c) override;
     ProfilerStatus status() const override;
     bool on() const;
 
     // The frame pacer marks its own wait, so those samples never count as game work.
     void setPaceWait(bool waiting);
-    // Top of each main-loop call, after the pacer: attributes the previous frame's samples.
-    void onFrame(int64_t nowNs);
+    // Top of each main-loop call, after the pacer: publishes the new frame's start (hitch mode arms
+    // on it) and attributes the previous frame's samples. paceUs: the pacer's wait just now;
+    // pluginUs: the plugin's own work in that frame; cell: cached cell name for the line.
+    void onFrame(int64_t nowNs, uint64_t paceUs, uint64_t pluginUs, const char* cell);
     // Logs the window's normal-frame baseline and slow-frame summary (when on), then resets it.
     void flushWindow(const char* reason);
     // Exit game: stops the sampler thread.

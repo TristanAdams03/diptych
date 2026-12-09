@@ -94,6 +94,7 @@ bool g_timerPeriodSet = false;  // timeBeginPeriod(1) is held while the cap is o
 // Sampling slow-frame profiler ([Profiler], spike.profile). Leaked like g_log and g_server: no
 // static destructor ever joins its sampler thread at process exit.
 ttwds::game::SamplingProfiler& g_prof = *new ttwds::game::SamplingProfiler(g_log);
+uint64_t g_lastPaceWaitUs = 0;  // the pacer's wait at the top of this main-loop call (profiler lines)
 
 void log_container_inis() {
     char home[MAX_PATH] = {};
@@ -163,6 +164,7 @@ void wait_until_ns(int64_t deadlineNs) {
 // measures paced frame starts. game/pacer.h decides the deadline (and re-anchors after a load or
 // hitch); this only waits for it.
 void pace_frame() {
+    g_lastPaceWaitUs = 0;
     if (g_pacer.enabled() && !g_timerPeriodSet) {
         timeBeginPeriod(1);
         g_timerPeriodSet = true;
@@ -177,7 +179,9 @@ void pace_frame() {
         g_prof.setPaceWait(true);  // samples taken in our own wait are not game work
         wait_until_ns(deadline);
         g_prof.setPaceWait(false);
-        g_pacer.started(qpc_ns());
+        const int64_t started = qpc_ns();
+        g_pacer.started(started);
+        g_lastPaceWaitUs = static_cast<uint64_t>(started - now) / 1000;
     } else {
         g_pacer.started(now);
     }
@@ -317,7 +321,8 @@ void init_once() {
     g_log.info("%s %s (log level %s)", kPluginName, kPluginVersionString, ttwds::game::log_level_name(g_cfg.logLevel));
     g_log.info("ini: %s%s", (g_dir + "ttw_dualscreen.ini").c_str(), ini.empty() ? " (missing or empty; defaults)" : "");
     for (const auto& w : g_cfg.warnings) g_log.info("ini warning: %s", w.c_str());
-    g_prof.init(g_cfg.profilerThresholdMs, g_perf.freq.QuadPart);
+    g_prof.init(g_cfg.profilerThresholdMs, g_cfg.profilerArmMs, g_cfg.profilerSampleMs, g_cfg.profilerContinuous,
+                g_perf.freq.QuadPart);
     g_pacer.setRateHz(g_cfg.frameCapHz);
     if (g_pacer.enabled())
         g_log.info("pace: frame cap %.3f Hz from ini (period %lld ns; GameNative's FPS limiter must be off)",
@@ -351,7 +356,9 @@ void on_main_loop() {
         g_log.info("first MainGameLoop (main thread %lu)", tid);
         // The sampler needs the main thread's handle and stack bounds, so it starts here.
         if (g_cfg.profilerOn) {
-            if (const char* err = g_prof.configure(true, std::nullopt)) g_log.info("prof: [Profiler] Mode=on: %s", err);
+            ttwds::game::ProfilerChange turnOn;
+            turnOn.on = true;
+            if (const char* err = g_prof.configure(turnOn)) g_log.info("prof: [Profiler] Mode: %s", err);
         }
     } else if (tid != g_mainTid) {
         if (!g_wrongThreadLogged) g_log.info("MainGameLoop on unexpected thread %lu; skipped", tid);
@@ -359,7 +366,10 @@ void on_main_loop() {
         return;
     }
     pace_frame();
-    if (g_prof.on()) g_prof.onFrame(qpc_ns());  // attributes the frame that just ended (after the pacer's wait)
+    // Publishes the new frame's start (hitch mode arms on it) and attributes the frame that just ended.
+    // lastTickUs is the plugin's work at the start of that frame; lastCell a cached copy, no game read.
+    if (g_prof.on())
+        g_prof.onFrame(qpc_ns(), g_lastPaceWaitUs, g_perf.lastTickUs, g_game ? g_game->lastCell() : nullptr);
     if (!g_server || !g_game) return;
     const ULONGLONG nowMs = GetTickCount64();
     LARGE_INTEGER tStart{};

@@ -874,9 +874,9 @@ proto::CommandResult NvseGame::setFrameCap(std::optional<double> hz) {
 }
 
 // spike.profile: like setFrameCap, no engine access; the sampler thread lives in profiler_win.cpp.
-proto::CommandResult NvseGame::profile(std::optional<bool> on, std::optional<double> thresholdMs) {
+proto::CommandResult NvseGame::profile(const proto::ProfileArgs& args) {
     if (!onMainThread()) return fail("not on main thread");
-    return profile_command(profiler_, on, thresholdMs);
+    return profile_command(profiler_, args);
 }
 
 proto::CommandResult NvseGame::dumpWorld() {

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <optional>
+#include <utility>
 #include "proto/messages.h"
 
 namespace ttwds::proto {
@@ -104,20 +105,27 @@ bool frame_cap_arg(const json& args, std::optional<double>& out) {
     return true;
 }
 
-// spike.profile's args: {"on": bool, "thresholdMs": number}, each optional (absent or null = keep);
-// no args at all only reports.
-bool profile_args(const json& args, std::optional<bool>& on, std::optional<double>& thresholdMs) {
-    on.reset();
-    thresholdMs.reset();
+// spike.profile's args: {"on": bool, "mode": string, "thresholdMs" / "armMs" / "sampleMs": number},
+// each optional (absent or null = keep); no args at all only reports. Types only: the game layer
+// checks the values.
+bool profile_args(const json& args, ProfileArgs& out) {
+    out = ProfileArgs{};
     if (args.is_null()) return true;
     if (!args.is_object()) return false;
     if (auto o = args.find("on"); o != args.end() && !o->is_null()) {
         if (!o->is_boolean()) return false;
-        on = o->get<bool>();
+        out.on = o->get<bool>();
     }
-    if (auto t = args.find("thresholdMs"); t != args.end() && !t->is_null()) {
-        if (!t->is_number()) return false;
-        thresholdMs = t->get<double>();
+    if (auto m = args.find("mode"); m != args.end() && !m->is_null()) {
+        if (!m->is_string()) return false;
+        out.mode = m->get<std::string>();
+    }
+    for (auto [key, field] : {std::pair{"thresholdMs", &out.thresholdMs}, std::pair{"armMs", &out.armMs},
+                              std::pair{"sampleMs", &out.sampleMs}}) {
+        auto v = args.find(key);
+        if (v == args.end() || v->is_null()) continue;
+        if (!v->is_number()) return false;
+        *field = v->get<double>();
     }
     return true;
 }
@@ -141,12 +149,11 @@ std::string run_command(IGame& game, const std::string& id, const std::string& n
             r.error = "unknown command";
         } else if (isProfile) {
             // Before the save check, like setFrameCap: it measures menus and loading too.
-            std::optional<bool> on;
-            std::optional<double> thresholdMs;
-            if (!profile_args(args, on, thresholdMs))
+            ProfileArgs pa;
+            if (!profile_args(args, pa))
                 r.error = "bad command";
             else
-                r = game.profile(on, thresholdMs);
+                r = game.profile(pa);
         } else if (isFrameCap) {
             // Before the save check: the pacer runs in menus and at the main menu too.
             std::optional<double> hz;

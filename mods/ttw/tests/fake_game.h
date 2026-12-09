@@ -13,12 +13,15 @@ struct FakeProfiler : ttwds::game::IProfilerControl {
     ttwds::game::ProfilerStatus st;
     const char* startError = nullptr;  // e.g. "profiler failed to start"
     int configureCalls = 0;
-    const char* configure(std::optional<bool> on, std::optional<double> thresholdMs) override {
+    const char* configure(const ttwds::game::ProfilerChange& c) override {
         ++configureCalls;
-        if (thresholdMs) st.thresholdMs = *thresholdMs;
-        if (on) {
-            if (*on && !st.on && startError) return startError;
-            st.on = *on;
+        if (c.mode) st.mode = *c.mode;
+        if (c.thresholdMs) st.thresholdMs = *c.thresholdMs;
+        if (c.armMs) st.armMs = *c.armMs;
+        if (c.sampleMs) st.sampleMs = *c.sampleMs;
+        if (c.on) {
+            if (*c.on && !st.on && startError) return startError;
+            st.on = *c.on;
         }
         return nullptr;
     }
@@ -136,9 +139,9 @@ struct FakeGame : ttwds::proto::IGame {
     // Same shared command logic as NvseGame::profile.
     FakeProfiler profiler;
     int profileCalls = 0;
-    ttwds::proto::CommandResult profile(std::optional<bool> on, std::optional<double> thresholdMs) override {
+    ttwds::proto::CommandResult profile(const ttwds::proto::ProfileArgs& args) override {
         ++profileCalls;
-        return ttwds::game::profile_command(&profiler, on, thresholdMs);
+        return ttwds::game::profile_command(&profiler, args);
     }
     ttwds::proto::CommandResult runAction(const std::string& action) override {
         ++actionCalls;
