@@ -6,6 +6,7 @@ from prepare_ttw_thor import (
     PREFS_OVERRIDES,
     REMOVE,
     THOR_GPU_RELIEF,
+    THOR_PANEL_HZ,
     prepare_tree,
     update_ini_file,
 )
@@ -156,9 +157,8 @@ def test_update_ini_file_removal_never_creates_sections(tmp_path: Path) -> None:
     assert _section(text, "Keep") == ["y=2"]
 
 
-def test_gamenative_dxvk_config_is_one_line_without_a_frame_cap() -> None:
+def test_gamenative_dxvk_config_is_one_line_with_a_safety_cap() -> None:
     assert " " not in GAMENATIVE_DXVK_CONFIG
-    assert "maxFrameRate" not in GAMENATIVE_DXVK_CONFIG
     entries = dict(item.split("=", 1) for item in GAMENATIVE_DXVK_CONFIG.split(";"))
     assert entries == {
         "d3d9.floatEmulation": "True",
@@ -166,4 +166,20 @@ def test_gamenative_dxvk_config_is_one_line_without_a_frame_cap() -> None:
         "d3d9.samplerAnisotropy": "4",
         "d3d9.forceSwapchainMSAA": "0",
         "dxvk.numCompilerThreads": "3",
+        "d3d9.maxFrameRate": "60",
     }
+
+
+def test_plugin_ini_gets_the_thor_panel_pacer_only_when_present(tmp_path: Path) -> None:
+    plugins = tmp_path / "Data" / "NVSE" / "Plugins"
+    plugins.mkdir(parents=True)
+    prepare_tree(tmp_path)
+    assert not (plugins / "ttw_dualscreen.ini").exists()  # never created: it ships with the plugin
+
+    ini = plugins / "ttw_dualscreen.ini"
+    ini.write_text("[Server]\nPort=7960\n\n[Pacing]\nFrameCapHz=0\n", encoding="utf-8")
+    prepare_tree(tmp_path)
+    text = ini.read_text(encoding="utf-8")
+    assert _section(text, "Server") == ["Port=7960"]
+    assert _section(text, "Pacing") == [f"FrameCapHz={THOR_PANEL_HZ}"]
+    assert THOR_PANEL_HZ == "59.7477"

@@ -19,6 +19,7 @@
 // thread); otherwise process exit tears the socket down. The server object is leaked on
 // purpose so no static destructor ever joins.
 #include <windows.h>
+#include <mmsystem.h>  // timeBeginPeriod: 1 ms Sleep granularity for the frame pacer on Windows
 
 #include <cstdint>
 #include <string>
@@ -27,7 +28,10 @@
 #include "game/doctor.h"
 #include "game/format.h"
 #include "game/log.h"
+#include "game/pacer.h"
 #include "game/perf.h"
+#include "game/affinity_win.h"
+#include "game/profiler_win.h"
 #include "game/readers.h"
 #include "proto/messages.h"
 #include "proto/pump.h"
@@ -35,6 +39,8 @@
 
 #include "nvse/PluginAPI.h"
 #include "nvse/nvse_version.h"
+
+#pragma comment(lib, "winmm.lib")
 
 // xNVSE's common/ sources reference gLog (common/IDebugLog.h:78). Never opened: our own
 // Logger writes ttw_dualscreen.log.
@@ -83,6 +89,16 @@ struct PerfClock {
     }
 } g_perf;
 
+// Exact-rate main-loop frame cap ([Pacing] FrameCapHz, spike.setFrameCap); main thread only.
+ttwds::game::FramePacer g_pacer;
+bool g_timerPeriodSet = false;  // timeBeginPeriod(1) is held while the cap is on
+// Sampling slow-frame profiler ([Profiler], spike.profile). Leaked like g_log and g_server: no
+// static destructor ever joins its sampler thread at process exit.
+ttwds::game::SamplingProfiler& g_prof = *new ttwds::game::SamplingProfiler(g_log);
+uint64_t g_lastPaceWaitUs = 0;  // the pacer's wait at the top of this main-loop call (profiler lines)
+// Main-thread core control ([Affinity], spike.setAffinity) and the per-frame CPU histogram.
+ttwds::game::MainThreadAffinity& g_aff = *new ttwds::game::MainThreadAffinity(g_log);
+
 void log_container_inis() {
     char home[MAX_PATH] = {};
     const DWORD n = GetEnvironmentVariableA("USERPROFILE", home, static_cast<DWORD>(sizeof home));
@@ -119,8 +135,75 @@ void log_container_inis() {
 
 void flush_perf_window(const char* reason, ULONGLONG nowMs) {
     if (g_perf.win.frames > 0 || g_perf.win.ticks > 0)
-        g_log.info("%s | heavy cmds waiting=%zu", g_perf.win.summary(reason).c_str(), g_pump.deferred());
+        g_log.info("%s | heavy cmds waiting=%zu%s%s", g_perf.win.summary(reason).c_str(), g_pump.deferred(),
+                   g_pacer.enabled() ? ttwds::game::pace_summary(g_pacer).c_str() : "",
+                   g_aff.windowSummary().c_str());
     g_perf.reset(nowMs);
+    g_pacer.resetStats();
+    g_aff.resetWindow();
+    g_prof.flushWindow(reason);
+}
+
+int64_t qpc_ns() {
+    LARGE_INTEGER t{};
+    QueryPerformanceCounter(&t);
+    return ttwds::game::ticks_to_ns(t.QuadPart, g_perf.freq.QuadPart);
+}
+
+// Holds the main thread until deadlineNs: Sleep for all but the last ~1.5-2.5 ms, then yield until
+// the deadline, so the spin stays short and Sleep's overshoot (larger under Wine+FEX) never lands
+// past the deadline. A deadline more than 250 ms out is ignored (the pacer never asks for one).
+void wait_until_ns(int64_t deadlineNs) {
+    const int64_t remaining = deadlineNs - qpc_ns();
+    if (remaining <= 0 || remaining > 250000000) return;
+    if (remaining > 2000000) {
+        const DWORD ms = static_cast<DWORD>((remaining - 1500000) / 1000000);  // floor(remaining ms - 1.5)
+        if (ms > 0) Sleep(ms);
+    }
+    while (qpc_ns() < deadlineNs) {
+        if (!SwitchToThread()) YieldProcessor();
+    }
+}
+
+// First thing in each main-loop call, before the perf frame measurement, so the perf window
+// measures paced frame starts. game/pacer.h decides the deadline (and re-anchors after a load or
+// hitch); this only waits for it.
+void pace_frame() {
+    g_lastPaceWaitUs = 0;
+    if (g_pacer.enabled() && !g_timerPeriodSet) {
+        timeBeginPeriod(1);
+        g_timerPeriodSet = true;
+    } else if (!g_pacer.enabled() && g_timerPeriodSet) {
+        timeEndPeriod(1);
+        g_timerPeriodSet = false;
+    }
+    if (!g_pacer.enabled() || g_perf.freq.QuadPart <= 0) return;
+    const int64_t now = qpc_ns();
+    const int64_t deadline = g_pacer.plan(now);
+    if (deadline > now) {
+        g_prof.setPaceWait(true);  // samples taken in our own wait are not game work
+        wait_until_ns(deadline);
+        g_prof.setPaceWait(false);
+        const int64_t started = qpc_ns();
+        g_pacer.started(started);
+        g_lastPaceWaitUs = static_cast<uint64_t>(started - now) / 1000;
+    } else {
+        g_pacer.started(now);
+    }
+}
+
+// Sets the frame cap (validated by the caller: 0 or 20..240). From spike.setFrameCap, on the main
+// thread inside the frame pump. The perf window is closed first so it keeps the old cap's numbers
+// and the next one measures only the new cap.
+void apply_frame_cap(double hz) {
+    const double old = g_pacer.rateHz();
+    if (hz == old) return;
+    flush_perf_window("cap change", GetTickCount64());
+    g_pacer.setRateHz(hz);
+    if (g_pacer.enabled())
+        g_log.info("pace: frame cap %.3f -> %.3f Hz (GameNative's FPS limiter must be off)", old, g_pacer.rateHz());
+    else
+        g_log.info("pace: frame cap %.3f Hz -> off", old);
 }
 
 // Full path of this DLL, from our own module handle (the game's working directory is the FNV
@@ -243,6 +326,17 @@ void init_once() {
     g_log.info("%s %s (log level %s)", kPluginName, kPluginVersionString, ttwds::game::log_level_name(g_cfg.logLevel));
     g_log.info("ini: %s%s", (g_dir + "ttw_dualscreen.ini").c_str(), ini.empty() ? " (missing or empty; defaults)" : "");
     for (const auto& w : g_cfg.warnings) g_log.info("ini warning: %s", w.c_str());
+    g_prof.init(g_cfg.profilerThresholdMs, g_cfg.profilerArmMs, g_cfg.profilerSampleMs, g_cfg.profilerContinuous,
+                g_perf.freq.QuadPart);
+    g_aff.init(g_cfg.affinityMask, g_cfg.affinityReapplyMs,
+               g_cfg.affinityHighestPriority ? ttwds::game::ThreadPriority::Highest : ttwds::game::ThreadPriority::Normal);
+    if (g_cfg.affinityMask)
+        g_log.info("affinity: ini MainMask %s, re-applied every %u ms from the first MainGameLoop",
+                   ttwds::game::cpu_mask_hex(g_cfg.affinityMask).c_str(), static_cast<unsigned>(g_cfg.affinityReapplyMs));
+    g_pacer.setRateHz(g_cfg.frameCapHz);
+    if (g_pacer.enabled())
+        g_log.info("pace: frame cap %.3f Hz from ini (period %lld ns; GameNative's FPS limiter must be off)",
+                   g_pacer.rateHz(), static_cast<long long>(g_pacer.periodNs()));
 }
 
 struct ServerTransport final : ttwds::proto::ITransport {
@@ -270,11 +364,25 @@ void on_main_loop() {
         g_mainTid = tid;
         if (g_game) g_game->setMainThread(tid);
         g_log.info("first MainGameLoop (main thread %lu)", tid);
+        // The sampler needs the main thread's handle and stack bounds, so it starts here.
+        if (g_cfg.profilerOn) {
+            ttwds::game::ProfilerChange turnOn;
+            turnOn.on = true;
+            if (const char* err = g_prof.configure(turnOn)) g_log.info("prof: [Profiler] Mode: %s", err);
+        }
     } else if (tid != g_mainTid) {
         if (!g_wrongThreadLogged) g_log.info("MainGameLoop on unexpected thread %lu; skipped", tid);
         g_wrongThreadLogged = true;
         return;
     }
+    pace_frame();
+    // Publishes the new frame's start (hitch mode arms on it) and attributes the frame that just ended.
+    // lastTickUs is the plugin's work at the start of that frame; lastCell a cached copy, no game read.
+    if (g_prof.on())
+        g_prof.onFrame(qpc_ns(), g_lastPaceWaitUs, g_perf.lastTickUs, g_game ? g_game->lastCell() : nullptr);
+    // Re-pins the main thread when [Affinity] / spike.setAffinity asks (the vendor service keeps
+    // overwriting it) and records which CPU this frame starts on.
+    g_aff.onFrame(GetTickCount64());
     if (!g_server || !g_game) return;
     const ULONGLONG nowMs = GetTickCount64();
     LARGE_INTEGER tStart{};
@@ -317,8 +425,15 @@ void on_main_loop() {
     if (hitchFrameUs)
         g_log.info("%s", ttwds::game::hitch_line(hitchFrameUs, hitchPluginUs, g_game->lastCell()).c_str());
     if (nowMs - g_perf.lastFlushMs >= 30000) {
-        if (g_perf.win.troubled()) flush_perf_window("30s", nowMs);
-        else g_perf.reset(nowMs);
+        // While a cap or a core mask is on every window is logged: an A/B reads exactly these lines.
+        if (g_perf.win.troubled() || g_pacer.enabled() || g_aff.managing()) {
+            flush_perf_window("30s", nowMs);
+        } else {
+            g_perf.reset(nowMs);
+            g_pacer.resetStats();
+            g_aff.resetWindow();
+            g_prof.flushWindow("30s");
+        }
     }
 }
 
@@ -371,6 +486,7 @@ void message_handler(NVSEMessagingInterface::Message* msg) {
         case NVSEMessagingInterface::kMessage_ExitGame:
         case NVSEMessagingInterface::kMessage_ExitGame_Console:
             flush_perf_window("exit", GetTickCount64());
+            g_prof.shutdown();
             g_log.info("exit game: stopping server");
             if (g_server) g_server->stop();
             break;
@@ -426,6 +542,9 @@ bool NVSEPlugin_Load(NVSEInterface* nvse) {
 
     g_game = new ttwds::game::NvseGame(g_log);
     g_game->setConsole(console);
+    g_game->setPacer(&g_pacer, apply_frame_cap, g_cfg.frameCapHz);
+    g_game->setProfiler(&g_prof);
+    g_game->setAffinityControl(&g_aff);
     // Register before starting the server so a failed Load never leaves a socket open.
     if (!g_messaging->RegisterListener(g_handle, "NVSE", message_handler)) {
         g_log.info("load: RegisterListener failed");

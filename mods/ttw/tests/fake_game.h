@@ -4,7 +4,50 @@
 #include <vector>
 
 #include "game/format.h"
+#include "game/affinity.h"
+#include "game/pacer.h"
+#include "game/profiler.h"
 #include "proto/game_iface.h"
+
+// Stands in for profiler_win.cpp's SamplingProfiler: records what spike.profile asked for.
+struct FakeProfiler : ttwds::game::IProfilerControl {
+    ttwds::game::ProfilerStatus st;
+    const char* startError = nullptr;  // e.g. "profiler failed to start"
+    int configureCalls = 0;
+    const char* configure(const ttwds::game::ProfilerChange& c) override {
+        ++configureCalls;
+        if (c.mode) st.mode = *c.mode;
+        if (c.thresholdMs) st.thresholdMs = *c.thresholdMs;
+        if (c.armMs) st.armMs = *c.armMs;
+        if (c.sampleMs) st.sampleMs = *c.sampleMs;
+        if (c.on) {
+            if (*c.on && !st.on && startError) return startError;
+            st.on = *c.on;
+        }
+        return nullptr;
+    }
+    ttwds::game::ProfilerStatus status() const override { return st; }
+};
+
+// Stands in for affinity_win.cpp's MainThreadAffinity: records what spike.setAffinity asked for.
+struct FakeAffinity : ttwds::game::IAffinityControl {
+    ttwds::game::AffinityStatus st;
+    const char* error = nullptr;  // e.g. "mask outside the process cpus"
+    int configureCalls = 0;
+    const char* configure(const ttwds::game::AffinityChange& c) override {
+        ++configureCalls;
+        if (error) return error;
+        if (c.reapplyMs) st.reapplyMs = *c.reapplyMs;
+        if (c.priority) st.priority = *c.priority;
+        if (c.mask) {
+            if (*c.mask != 0 && st.mask == 0) st.originalMask = 0xFF;  // what the thread had
+            st.mask = *c.mask;
+            if (*c.mask == 0) st.originalMask = 0;
+        }
+        return nullptr;
+    }
+    ttwds::game::AffinityStatus status() const override { return st; }
+};
 
 struct FakeGame : ttwds::proto::IGame {
     bool loaded = true;
@@ -101,6 +144,32 @@ struct FakeGame : ttwds::proto::IGame {
         switchedTo.push_back(id);
         activeQuestId = ttwds::game::hex_form_id(id);
         return {true, "", nlohmann::json{{"formId", activeQuestId}, {"name", name}}};
+    }
+    // Mirrors NvseGame::setFrameCap: validate with the shared rule, set, and always report.
+    ttwds::game::FramePacer pacer;
+    double iniCapHz = 0.0;
+    int frameCapCalls = 0;
+    ttwds::proto::CommandResult setFrameCap(std::optional<double> hz) override {
+        ++frameCapCalls;
+        if (hz) {
+            if (!ttwds::game::valid_frame_cap(*hz)) return {false, "bad frame cap", nullptr};
+            pacer.setRateHz(*hz);
+        }
+        return {true, "", ttwds::game::frame_cap_json(pacer, iniCapHz)};
+    }
+    // Same shared command logic as NvseGame::profile.
+    FakeProfiler profiler;
+    int profileCalls = 0;
+    ttwds::proto::CommandResult profile(const ttwds::proto::ProfileArgs& args) override {
+        ++profileCalls;
+        return ttwds::game::profile_command(&profiler, args);
+    }
+    // Same shared command logic as NvseGame::setAffinity.
+    FakeAffinity affinity;
+    int affinityCalls = 0;
+    ttwds::proto::CommandResult setAffinity(const ttwds::proto::AffinityArgs& args) override {
+        ++affinityCalls;
+        return ttwds::game::affinity_command(&affinity, args);
     }
     ttwds::proto::CommandResult runAction(const std::string& action) override {
         ++actionCalls;

@@ -371,8 +371,15 @@ At a 60 FPS lock the gain shows up as lower GPU load, clocks and temperature, no
 **Set by hand in GameNative** (the tooling can't change GameNative settings):
 1. **Container → Screen Size: 1600x900.** It must match `iSize` above.
 2. **Quick Menu → Screen Effects → FSR, sharpness 3/5.** This upscales the 900p image to the 1080p panel.
-3. **Container → Environment:** add `DXVK_CONFIG` = `d3d9.floatEmulation=True;d3d9.maxFrameLatency=2;d3d9.samplerAnisotropy=4;d3d9.forceSwapchainMSAA=0;dxvk.numCompilerThreads=3`. Paste it exactly, with no spaces. Diptych exposes it as `TtwTuning.GAMENATIVE_DXVK_CONFIG` and the tools as `GAMENATIVE_DXVK_CONFIG`.
-4. **GameNative's FPS limiter ON at 60. This is the only frame cap.** Don't put `maxFrameRate` in `DXVK_CONFIG`, don't add `DXVK_FRAME_RATE`, and keep `iPresentInterval=0`.
+3. **Container → Environment:** add `DXVK_CONFIG` = `d3d9.floatEmulation=True;d3d9.maxFrameLatency=2;d3d9.samplerAnisotropy=4;d3d9.forceSwapchainMSAA=0;dxvk.numCompilerThreads=3;d3d9.maxFrameRate=60`. Paste it exactly, with no spaces. Diptych exposes it as `TtwTuning.GAMENATIVE_DXVK_CONFIG` and the tools as `GAMENATIVE_DXVK_CONFIG`.
+4. **Quick Menu → FPS limiter OFF.** The Diptych plugin paces the game instead, with `ttw_dualscreen.ini` `[Pacing] FrameCapHz=59.7477` (the tooling sets it). Keep `iPresentInterval=0` and don't add `DXVK_FRAME_RATE`. The `d3d9.maxFrameRate=60` in step 3 is only a safety cap: it never engages while the plugin paces slightly below 60.
+
+> **Why not GameNative's limiter (measured 2026-12-09, GameNative 1.4.2).** The Thor's top panel really refreshes at **59.7477 Hz** (SurfaceFlinger present timestamps: 16.737 ms per vsync), not 60. GameNative's limiter can't follow the panel. Its vsync source fails to start ("Choreographer unavailable, using CPU pacer" in logcat), so it paces on a CPU timer at an integer 60.000 and rushes a frame after every late one. The result:
+> - one game frame is dropped about every 4 s, a small jump while turning the camera;
+> - 20–25 ms frames followed by ~10 ms frames;
+> - the HUD reading 62–64 FPS.
+>
+> DXVK's cap is integer-only too. The plugin's pacer runs at the panel's real rate, never shortens a frame below 0.75 of a period, and skips catch-up after loads. In a live A/B it produced 59.75 frames/s against 59.73 shown on screen (nothing to drop), with no host gaps over 25 ms and no reading above 60. `spike.setFrameCap` changes it live.
 
 > **`dxvk.conf` in the game folder is not read under GameNative.** GameNative points `DXVK_CONFIG_FILE` at the container's own file. The tooling still writes `dxvk.conf` for PC and Winlator, where it *is* read. There, its `d3d9.maxFrameRate = 60` is the single cap. Its header now says this too.
 
@@ -396,7 +403,7 @@ The TTW video's author runs ClusterTune "on Medium" and sees about **70 °C** du
 GameNative also controls clocks and fan through the same service; v1.3.0 "resets clocks and fan after the app is force killed". Whether GameNative and ClusterTune overwrite each other's settings is **untested**. [Verified-by-source: [v1.3.0 notes](https://github.com/utkarshdalal/GameNative/releases/tag/v1.3.0). Interaction is an Unverified-guess]
 
 ### Frame rate
-- **Cap at 60 FPS with exactly one limiter: GameNative's FPS limiter.** That is the validated preset above. Pocket Wastelands also adds `DXVK_FRAME_RATE=60`, which is a second limiter; don't stack the two. [Validated on device 2026-12-09; Pocket Wastelands: Community-report]
+- **Pace with the plugin at the panel's real 59.7477 Hz; GameNative's FPS limiter OFF.** That is the validated preset above (the DXVK 60 cap is only a safety net). Pocket Wastelands adds `DXVK_FRAME_RATE=60`, which GameNative deletes anyway; don't stack limiters at the same rate: a 60 + 60 test produced repeated frames. [Validated on device 2026-12-09; Pocket Wastelands: Community-report]
 - **Never go above about 120 FPS.** NVTF's safe maximum is around 120, and higher frame rates cause bouncing NPCs and a sped-up game. [Verified-by-source: [TBoT](https://thebestoftimes.moddinglinked.com/essentials.html), [TBoT FAQ](https://thebestoftimes.moddinglinked.com/faq.html)]
 - **Reported performance:**
   - TTW: about 46 FPS average in the Pocket Wastelands profile's logged session, and 45–60 FPS for a TTW tester with the Box64/FEXCore presets on Intermediate.

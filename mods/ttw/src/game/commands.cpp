@@ -12,6 +12,9 @@
 #include "game/engine.h"
 #include "game/format.h"
 #include "game/log.h"
+#include "game/affinity.h"
+#include "game/pacer.h"
+#include "game/profiler.h"
 #include "game/readers.h"
 #include "game/seh.h"
 
@@ -855,6 +858,33 @@ proto::CommandResult NvseGame::setActiveQuest(const std::string& formIdHex) {
     r.ok = true;
     r.data = nlohmann::json{{"formId", hex_form_id(formId)}, {"name", std::string(q.name)}};
     return r;
+}
+
+// spike.setFrameCap: no engine access at all, so it runs without a save, in menus and while loading.
+proto::CommandResult NvseGame::setFrameCap(std::optional<double> hz) {
+    if (!onMainThread()) return fail("not on main thread");
+    if (!pacer_ || !applyFrameCap_) return fail("pacer unavailable");
+    if (hz) {
+        if (!valid_frame_cap(*hz)) return fail("bad frame cap");
+        applyFrameCap_(*hz);
+    }
+    proto::CommandResult r;
+    r.ok = true;
+    r.data = frame_cap_json(*pacer_, iniFrameCapHz_);
+    return r;
+}
+
+// spike.profile: like setFrameCap, no engine access; the sampler thread lives in profiler_win.cpp.
+proto::CommandResult NvseGame::profile(const proto::ProfileArgs& args) {
+    if (!onMainThread()) return fail("not on main thread");
+    return profile_command(profiler_, args);
+}
+
+// spike.setAffinity: SetThreadAffinityMask / SetThreadPriority on GetCurrentThread(), which is why
+// it must run here on the main thread (affinity_win.cpp).
+proto::CommandResult NvseGame::setAffinity(const proto::AffinityArgs& args) {
+    if (!onMainThread()) return fail("not on main thread");
+    return affinity_command(affinity_, args);
 }
 
 proto::CommandResult NvseGame::dumpWorld() {

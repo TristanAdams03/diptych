@@ -364,3 +364,231 @@ TEST_CASE("a game without setActiveQuest answers unknown command") {
     CHECK(r["ok"] == false);
     CHECK(r["error"] == "unknown command");
 }
+
+TEST_CASE("setFrameCap sets, reports and clears the cap with no save, in menus and while loading") {
+    FakeGame g;
+    g.loaded = false;
+    g.blocked = "loading";
+    g.iniCapHz = 59.748;
+    json r = json::parse(run_command(g, "f1", "spike.setFrameCap", {{"hz", 59.748}}));
+    CHECK(r["ok"] == true);
+    CHECK(r["data"]["hz"].get<double>() == doctest::Approx(59.748));
+    CHECK(r["data"]["enabled"] == true);
+    CHECK(r["data"]["periodUs"].get<double>() == doctest::Approx(16736.962).epsilon(1e-9));
+    CHECK(r["data"]["iniHz"].get<double>() == doctest::Approx(59.748));
+    CHECK(r["data"]["reanchors"] == 0);
+    CHECK(g.pacer.rateHz() == doctest::Approx(59.748));
+
+    // No hz (or hz null, or no args at all) only reports.
+    for (const json& args : {json::object(), json{{"hz", nullptr}}, json()}) {
+        json q = json::parse(run_command(g, "f2", "spike.setFrameCap", args));
+        CHECK(q["ok"] == true);
+        CHECK(q["data"]["hz"].get<double>() == doctest::Approx(59.748));
+    }
+
+    json i = json::parse(run_command(g, "f3", "spike.setFrameCap", {{"hz", 60}}));  // an integer is fine
+    CHECK(i["data"]["hz"].get<double>() == doctest::Approx(60.0));
+    CHECK(i["data"]["periodUs"].get<double>() == doctest::Approx(16666.667).epsilon(1e-9));
+
+    json off = json::parse(run_command(g, "f4", "spike.setFrameCap", {{"hz", 0}}));
+    CHECK(off["ok"] == true);
+    CHECK(off["data"]["hz"].get<double>() == 0.0);
+    CHECK(off["data"]["enabled"] == false);
+    CHECK_FALSE(g.pacer.enabled());
+    CHECK(g.frameCapCalls == 6);
+}
+
+TEST_CASE("setFrameCap rejects out-of-range caps and bad args, keeping the cap") {
+    FakeGame g;
+    run_command(g, "f5", "spike.setFrameCap", {{"hz", 59.748}});
+    auto err = [&](const json& args) {
+        json r = json::parse(run_command(g, "f6", "spike.setFrameCap", args));
+        CHECK(r["ok"] == false);
+        return r["error"].get<std::string>();
+    };
+    CHECK(err({{"hz", 19.99}}) == "bad frame cap");
+    CHECK(err({{"hz", 240.5}}) == "bad frame cap");
+    CHECK(err({{"hz", -60}}) == "bad frame cap");
+    CHECK(err({{"hz", "60"}}) == "bad command");  // a string is not a number
+    CHECK(err({{"hz", true}}) == "bad command");
+    CHECK(err(json::array({60})) == "bad command");
+    CHECK(g.pacer.rateHz() == doctest::Approx(59.748));  // unchanged by every refusal
+}
+
+TEST_CASE("setFrameCap routes to the main thread and is a light command") {
+    Subscription sub;
+    auto in = classify(R"({"type":"command","id":"f7","name":"spike.setFrameCap","args":{"hz":59.748}})",
+                       ServerInfo{}, sub);
+    CHECK(in.route == Route::MainThread);
+    CHECK(in.commandArgs["hz"].get<double>() == doctest::Approx(59.748));
+    CHECK_FALSE(is_heavy_command("spike.setFrameCap"));
+}
+
+TEST_CASE("a game without setFrameCap answers unknown command") {
+    struct Bare : FakeGame {
+        ttwds::proto::CommandResult setFrameCap(std::optional<double> hz) override {
+            return ttwds::proto::IGame::setFrameCap(hz);
+        }
+    } g;
+    g.loaded = false;
+    json r = json::parse(run_command(g, "f8", "spike.setFrameCap", {{"hz", 60}}));
+    CHECK(r["ok"] == false);
+    CHECK(r["error"] == "unknown command");
+}
+
+TEST_CASE("profile turns the profiler on and off, sets the threshold and reports, with no save") {
+    FakeGame g;
+    g.loaded = false;
+    g.blocked = "loading";
+    json r = json::parse(run_command(g, "p1", "spike.profile", {{"on", true}, {"thresholdMs", 25}}));
+    CHECK(r["ok"] == true);
+    CHECK(r["data"]["on"] == true);
+    CHECK(r["data"]["thresholdMs"].get<double>() == doctest::Approx(25.0));
+    for (const char* k : {"samples", "avgSuspendUs", "maxSuspendUs", "failures", "intervalMs", "dropped"})
+        CHECK_MESSAGE(r["data"].contains(k), k);
+
+    // No args, {} and nulls only report.
+    for (const json& args : {json(), json::object(), json{{"on", nullptr}, {"thresholdMs", nullptr}}}) {
+        json q = json::parse(run_command(g, "p2", "spike.profile", args));
+        CHECK(q["ok"] == true);
+        CHECK(q["data"]["on"] == true);
+        CHECK(q["data"]["thresholdMs"].get<double>() == doctest::Approx(25.0));
+    }
+
+    json t = json::parse(run_command(g, "p3", "spike.profile", {{"thresholdMs", 12.5}}));  // threshold alone
+    CHECK(t["data"]["on"] == true);
+    CHECK(t["data"]["thresholdMs"].get<double>() == doctest::Approx(12.5));
+
+    json off = json::parse(run_command(g, "p4", "spike.profile", {{"on", false}}));
+    CHECK(off["ok"] == true);
+    CHECK(off["data"]["on"] == false);
+    CHECK(g.profileCalls == 6);
+}
+
+TEST_CASE("profile rejects bad args and thresholds, and reports a failed start") {
+    FakeGame g;
+    auto err = [&](const json& args) {
+        json r = json::parse(run_command(g, "p5", "spike.profile", args));
+        CHECK(r["ok"] == false);
+        return r["error"].get<std::string>();
+    };
+    CHECK(err({{"on", 1}}) == "bad command");            // not a bool
+    CHECK(err({{"on", "true"}}) == "bad command");
+    CHECK(err({{"thresholdMs", "20"}}) == "bad command");  // not a number
+    CHECK(err(json::array({true})) == "bad command");
+    CHECK(err({{"thresholdMs", 0.5}}) == "bad threshold");
+    CHECK(err({{"thresholdMs", 1001}}) == "bad threshold");
+    CHECK(err({{"on", true}, {"thresholdMs", -1}}) == "bad threshold");  // nothing applied
+    CHECK_FALSE(g.profiler.st.on);
+    CHECK(g.profiler.st.thresholdMs == doctest::Approx(20.0));
+    g.profiler.startError = "profiler failed to start";
+    CHECK(err({{"on", true}}) == "profiler failed to start");
+    CHECK_FALSE(g.profiler.st.on);
+}
+
+TEST_CASE("profile routes to the main thread and is a light command") {
+    Subscription sub;
+    auto in = classify(R"({"type":"command","id":"p6","name":"spike.profile","args":{"on":true}})", ServerInfo{}, sub);
+    CHECK(in.route == Route::MainThread);
+    CHECK(in.commandArgs["on"] == true);
+    CHECK_FALSE(is_heavy_command("spike.profile"));
+}
+
+TEST_CASE("a game without profile answers unknown command") {
+    struct Bare : FakeGame {
+        ttwds::proto::CommandResult profile(const ttwds::proto::ProfileArgs& a) override {
+            return ttwds::proto::IGame::profile(a);
+        }
+    } g;
+    json r = json::parse(run_command(g, "p7", "spike.profile", json::object()));
+    CHECK(r["ok"] == false);
+    CHECK(r["error"] == "unknown command");
+}
+
+TEST_CASE("profile carries mode, armMs and sampleMs, and type-checks them") {
+    FakeGame g;
+    json r = json::parse(run_command(g, "p8", "spike.profile",
+                                     {{"on", true}, {"mode", "continuous"}, {"armMs", 30}, {"sampleMs", 3}}));
+    CHECK(r["ok"] == true);
+    CHECK(r["data"]["mode"] == "continuous");
+    CHECK(r["data"]["armMs"].get<double>() == doctest::Approx(30.0));
+    CHECK(r["data"]["sampleMs"] == 3);
+    json h = json::parse(run_command(g, "p9", "spike.profile", {{"mode", "hitch"}}));
+    CHECK(h["data"]["mode"] == "hitch");
+    CHECK(h["data"]["on"] == true);  // mode alone keeps the profiler on
+    auto err = [&](const json& args) {
+        json e = json::parse(run_command(g, "p10", "spike.profile", args));
+        CHECK(e["ok"] == false);
+        return e["error"].get<std::string>();
+    };
+    CHECK(err({{"mode", 1}}) == "bad command");
+    CHECK(err({{"armMs", "25"}}) == "bad command");
+    CHECK(err({{"sampleMs", true}}) == "bad command");
+    CHECK(err({{"mode", "fast"}}) == "bad mode");
+    CHECK(err({{"armMs", 5000}}) == "bad arm");
+    CHECK(err({{"sampleMs", 0}}) == "bad sample interval");
+    CHECK(g.profiler.st.mode == ttwds::game::ProfMode::Hitch);  // refusals change nothing
+}
+
+TEST_CASE("setAffinity takes a decimal or hex mask, reapplyMs and priority, with no save") {
+    FakeGame g;
+    g.loaded = false;
+    g.blocked = "loading";
+    json r = json::parse(run_command(g, "a1", "spike.setAffinity", {{"mask", 128}, {"reapplyMs", 500}}));
+    CHECK(r["ok"] == true);
+    CHECK(r["data"]["mask"] == 128);
+    CHECK(r["data"]["maskHex"] == "0x80");
+    CHECK(r["data"]["managing"] == true);
+    CHECK(r["data"]["reapplyMs"] == 500);
+    for (const char* k : {"priority", "originalMask", "iniMask", "applies", "failures", "rewrites", "cpu"})
+        CHECK_MESSAGE(r["data"].contains(k), k);
+
+    json h = json::parse(run_command(g, "a2", "spike.setAffinity", {{"mask", "0xC0"}, {"priority", "highest"}}));
+    CHECK(h["data"]["mask"] == 0xC0);
+    CHECK(h["data"]["priority"] == "highest");
+
+    for (const json& args : {json(), json::object(), json{{"mask", nullptr}}}) {  // query only
+        json q = json::parse(run_command(g, "a3", "spike.setAffinity", args));
+        CHECK(q["ok"] == true);
+        CHECK(q["data"]["mask"] == 0xC0);
+    }
+
+    json off = json::parse(run_command(g, "a4", "spike.setAffinity", {{"mask", 0}}));
+    CHECK(off["data"]["managing"] == false);
+    CHECK(g.affinityCalls == 6);
+}
+
+TEST_CASE("setAffinity type-checks and validates its args") {
+    FakeGame g;
+    auto err = [&](const json& args) {
+        json r = json::parse(run_command(g, "a5", "spike.setAffinity", args));
+        CHECK(r["ok"] == false);
+        return r["error"].get<std::string>();
+    };
+    CHECK(err({{"mask", 1.5}}) == "bad command");    // a float is no mask
+    CHECK(err({{"mask", true}}) == "bad command");
+    CHECK(err({{"reapplyMs", "1000"}}) == "bad command");
+    CHECK(err({{"priority", 2}}) == "bad command");
+    CHECK(err(json::array({128})) == "bad command");
+    CHECK(err({{"mask", -1}}) == "bad mask");
+    CHECK(err({{"mask", 0x100000000ll}}) == "bad mask");
+    CHECK(err({{"mask", "0xZZ"}}) == "bad mask");
+    CHECK(err({{"reapplyMs", 99}}) == "bad reapply");
+    CHECK(err({{"priority", "idle"}}) == "bad priority");
+    CHECK(g.affinity.configureCalls == 0);
+}
+
+TEST_CASE("setAffinity routes to the main thread, is light, and old games answer unknown command") {
+    Subscription sub;
+    auto in = classify(R"({"type":"command","id":"a6","name":"spike.setAffinity","args":{"mask":128}})", ServerInfo{}, sub);
+    CHECK(in.route == Route::MainThread);
+    CHECK(in.commandArgs["mask"] == 128);
+    CHECK_FALSE(is_heavy_command("spike.setAffinity"));
+    struct Bare : FakeGame {
+        ttwds::proto::CommandResult setAffinity(const ttwds::proto::AffinityArgs& a) override {
+            return ttwds::proto::IGame::setAffinity(a);
+        }
+    } g;
+    json r = json::parse(run_command(g, "a7", "spike.setAffinity", json::object()));
+    CHECK(r["error"] == "unknown command");
+}

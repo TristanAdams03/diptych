@@ -43,6 +43,23 @@ struct CommandResult {
     nlohmann::json data;  // null when absent
 };
 
+// spike.profile's args as sent; absent or null fields are nullopt (keep). The game layer validates
+// the values (game/profiler.h profile_command).
+struct ProfileArgs {
+    std::optional<bool> on;
+    std::optional<std::string> mode;  // "hitch" | "continuous"
+    std::optional<double> thresholdMs, armMs, sampleMs;
+};
+
+// spike.setAffinity's args as sent; absent or null fields are nullopt (keep). mask arrives as text
+// (a JSON integer in decimal, or a string such as "0x80"); the game layer validates everything
+// (game/affinity.h affinity_command).
+struct AffinityArgs {
+    std::optional<std::string> mask;
+    std::optional<double> reapplyMs;
+    std::optional<std::string> priority;  // "normal" | "highest"
+};
+
 class IGame {
 public:
     virtual ~IGame() = default;
@@ -60,6 +77,15 @@ public:
     virtual CommandResult runAction(const std::string&) { return {false, "unknown command", nullptr}; }
     // Make a running, not completed quest the active one. formIdHex: 1..8 hex digits.
     virtual CommandResult setActiveQuest(const std::string&) { return {false, "unknown command", nullptr}; }
+    // Main-loop frame cap (spike.setFrameCap): a value sets it (0 = off), nullopt only reports.
+    // Needs no save and is never blocked: it touches the plugin's pacer, not the game.
+    virtual CommandResult setFrameCap(std::optional<double>) { return {false, "unknown command", nullptr}; }
+    // Sampling slow-frame profiler (spike.profile): the fields present change, none only reports.
+    // Needs no save and is never blocked, like setFrameCap.
+    virtual CommandResult profile(const ProfileArgs&) { return {false, "unknown command", nullptr}; }
+    // Main-thread core control (spike.setAffinity): the fields present change, none only reports.
+    // Needs no save and is never blocked, like setFrameCap.
+    virtual CommandResult setAffinity(const AffinityArgs&) { return {false, "unknown command", nullptr}; }
 };
 
 }  // namespace ttwds::proto

@@ -2,6 +2,9 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <optional>
+#include <string>
+#include <utility>
 #include "proto/messages.h"
 
 namespace ttwds::proto {
@@ -90,6 +93,70 @@ bool form_id_arg(const json& args, std::string& out) {
     }
     return false;
 }
+
+// spike.setFrameCap's args: {"hz": number} sets the cap, {} / no args / "hz": null only reports.
+bool frame_cap_arg(const json& args, std::optional<double>& out) {
+    out.reset();
+    if (args.is_null()) return true;
+    if (!args.is_object()) return false;
+    auto h = args.find("hz");
+    if (h == args.end() || h->is_null()) return true;
+    if (!h->is_number()) return false;
+    out = h->get<double>();
+    return true;
+}
+
+// spike.profile's args: {"on": bool, "mode": string, "thresholdMs" / "armMs" / "sampleMs": number},
+// each optional (absent or null = keep); no args at all only reports. Types only: the game layer
+// checks the values.
+bool profile_args(const json& args, ProfileArgs& out) {
+    out = ProfileArgs{};
+    if (args.is_null()) return true;
+    if (!args.is_object()) return false;
+    if (auto o = args.find("on"); o != args.end() && !o->is_null()) {
+        if (!o->is_boolean()) return false;
+        out.on = o->get<bool>();
+    }
+    if (auto m = args.find("mode"); m != args.end() && !m->is_null()) {
+        if (!m->is_string()) return false;
+        out.mode = m->get<std::string>();
+    }
+    for (auto [key, field] : {std::pair{"thresholdMs", &out.thresholdMs}, std::pair{"armMs", &out.armMs},
+                              std::pair{"sampleMs", &out.sampleMs}}) {
+        auto v = args.find(key);
+        if (v == args.end() || v->is_null()) continue;
+        if (!v->is_number()) return false;
+        *field = v->get<double>();
+    }
+    return true;
+}
+
+// spike.setAffinity's args: {"mask": integer | "0x80", "reapplyMs": number, "priority": string},
+// each optional (absent or null = keep); no args at all only reports. Types only.
+bool affinity_args(const json& args, AffinityArgs& out) {
+    out = AffinityArgs{};
+    if (args.is_null()) return true;
+    if (!args.is_object()) return false;
+    if (auto m = args.find("mask"); m != args.end() && !m->is_null()) {
+        if (m->is_number_unsigned())
+            out.mask = std::to_string(m->get<uint64_t>());
+        else if (m->is_number_integer())
+            out.mask = std::to_string(m->get<int64_t>());  // negative: refused as "bad mask"
+        else if (m->is_string())
+            out.mask = m->get<std::string>();
+        else
+            return false;  // a float, bool, ...
+    }
+    if (auto r = args.find("reapplyMs"); r != args.end() && !r->is_null()) {
+        if (!r->is_number()) return false;
+        out.reapplyMs = r->get<double>();
+    }
+    if (auto p = args.find("priority"); p != args.end() && !p->is_null()) {
+        if (!p->is_string()) return false;
+        out.priority = p->get<std::string>();
+    }
+    return true;
+}
 }  // namespace
 
 std::string run_command(IGame& game, const std::string& id, const std::string& name, const json& args) {
@@ -103,9 +170,33 @@ std::string run_command(IGame& game, const std::string& id, const std::string& n
         const bool isQuests = name == "spike.quests";
         const bool isAction = name == "spike.action";
         const bool isSetQuest = name == "spike.setActiveQuest";
+        const bool isFrameCap = name == "spike.setFrameCap";
+        const bool isProfile = name == "spike.profile";
+        const bool isAffinity = name == "spike.setAffinity";
         if (!isEquipFirst && !isDumpWorld && !isInventory && !isEquipItem && !isCharacter && !isQuests && !isAction &&
-            !isSetQuest) {
+            !isSetQuest && !isFrameCap && !isProfile && !isAffinity) {
             r.error = "unknown command";
+        } else if (isAffinity) {
+            // Before the save check, like setFrameCap: the main thread runs in menus too.
+            AffinityArgs aa;
+            if (!affinity_args(args, aa))
+                r.error = "bad command";
+            else
+                r = game.setAffinity(aa);
+        } else if (isProfile) {
+            // Before the save check, like setFrameCap: it measures menus and loading too.
+            ProfileArgs pa;
+            if (!profile_args(args, pa))
+                r.error = "bad command";
+            else
+                r = game.profile(pa);
+        } else if (isFrameCap) {
+            // Before the save check: the pacer runs in menus and at the main menu too.
+            std::optional<double> hz;
+            if (!frame_cap_arg(args, hz))
+                r.error = "bad command";
+            else
+                r = game.setFrameCap(hz);
         } else if (!game.saveLoaded()) {
             r.error = "no save loaded";
         } else if (isEquipFirst || isEquipItem || isAction || isSetQuest) {

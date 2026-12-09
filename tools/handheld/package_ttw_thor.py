@@ -46,15 +46,18 @@ def build_profile() -> dict:
     """
     env = {
         # GameNative ignores the game-root dxvk.conf (DXVK_CONFIG_FILE points elsewhere), so the DXVK
-        # options travel in DXVK_CONFIG. No maxFrameRate / DXVK_FRAME_RATE: GameNative's limiter is the cap.
+        # options travel in DXVK_CONFIG (with a no-burst d3d9.maxFrameRate=60 safety cap). GameNative's FPS
+        # limiter stays OFF: the ttw_dualscreen plugin paces at the panel's real 59.7477 Hz.
         "DXVK_CONFIG": GAMENATIVE_DXVK_CONFIG,
         "WINEESYNC": "1",
     }
     return {
         "schema": "diptych-thor-profile/1",
         "note": (
-            "Reference settings for GameNative > Container settings. One frame cap only: GameNative's "
-            "FPS limiter ON at 60 (no maxFrameRate in DXVK_CONFIG, no DXVK_FRAME_RATE, iPresentInterval=0). "
+            "Reference settings for GameNative > Container settings. Quick Menu FPS limiter OFF: the "
+            "ttw_dualscreen plugin paces at the panel's real 59.7477 Hz ([Pacing] FrameCapHz) and "
+            "DXVK_CONFIG carries d3d9.maxFrameRate=60 as a no-burst safety cap (no DXVK_FRAME_RATE, "
+            "iPresentInterval=0). "
             "Render 1600x900 (matches FalloutPrefs iSize) and upscale with Quick Menu > Screen Effects > FSR."
         ),
         "name": "TTW - AYN Thor",
@@ -71,7 +74,7 @@ def build_profile() -> dict:
         "box64Preset": "Compatibility",
         "cpuList": THOR_CPU_LIST,
         "cpuListWoW64": THOR_CPU_LIST,
-        "fpsLimiter": True,
+        "fpsLimiter": False,  # Quick Menu FPS limiter OFF: plugin [Pacing] FrameCapHz paces instead
         "fpsLimiterTarget": 60,
         "envVars": " ".join(f"{k}={v}" for k, v in env.items()),
     }
