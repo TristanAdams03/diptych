@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "game/format.h"
+#include "game/affinity.h"
 #include "game/pacer.h"
 #include "game/profiler.h"
 #include "proto/game_iface.h"
@@ -26,6 +27,26 @@ struct FakeProfiler : ttwds::game::IProfilerControl {
         return nullptr;
     }
     ttwds::game::ProfilerStatus status() const override { return st; }
+};
+
+// Stands in for affinity_win.cpp's MainThreadAffinity: records what spike.setAffinity asked for.
+struct FakeAffinity : ttwds::game::IAffinityControl {
+    ttwds::game::AffinityStatus st;
+    const char* error = nullptr;  // e.g. "mask outside the process cpus"
+    int configureCalls = 0;
+    const char* configure(const ttwds::game::AffinityChange& c) override {
+        ++configureCalls;
+        if (error) return error;
+        if (c.reapplyMs) st.reapplyMs = *c.reapplyMs;
+        if (c.priority) st.priority = *c.priority;
+        if (c.mask) {
+            if (*c.mask != 0 && st.mask == 0) st.originalMask = 0xFF;  // what the thread had
+            st.mask = *c.mask;
+            if (*c.mask == 0) st.originalMask = 0;
+        }
+        return nullptr;
+    }
+    ttwds::game::AffinityStatus status() const override { return st; }
 };
 
 struct FakeGame : ttwds::proto::IGame {
@@ -142,6 +163,13 @@ struct FakeGame : ttwds::proto::IGame {
     ttwds::proto::CommandResult profile(const ttwds::proto::ProfileArgs& args) override {
         ++profileCalls;
         return ttwds::game::profile_command(&profiler, args);
+    }
+    // Same shared command logic as NvseGame::setAffinity.
+    FakeAffinity affinity;
+    int affinityCalls = 0;
+    ttwds::proto::CommandResult setAffinity(const ttwds::proto::AffinityArgs& args) override {
+        ++affinityCalls;
+        return ttwds::game::affinity_command(&affinity, args);
     }
     ttwds::proto::CommandResult runAction(const std::string& action) override {
         ++actionCalls;

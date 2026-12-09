@@ -12,6 +12,7 @@
 #include "game/engine.h"
 #include "game/format.h"
 #include "game/log.h"
+#include "game/affinity.h"
 #include "game/pacer.h"
 #include "game/profiler.h"
 #include "game/readers.h"
@@ -877,6 +878,13 @@ proto::CommandResult NvseGame::setFrameCap(std::optional<double> hz) {
 proto::CommandResult NvseGame::profile(const proto::ProfileArgs& args) {
     if (!onMainThread()) return fail("not on main thread");
     return profile_command(profiler_, args);
+}
+
+// spike.setAffinity: SetThreadAffinityMask / SetThreadPriority on GetCurrentThread(), which is why
+// it must run here on the main thread (affinity_win.cpp).
+proto::CommandResult NvseGame::setAffinity(const proto::AffinityArgs& args) {
+    if (!onMainThread()) return fail("not on main thread");
+    return affinity_command(affinity_, args);
 }
 
 proto::CommandResult NvseGame::dumpWorld() {

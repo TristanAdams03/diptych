@@ -51,6 +51,15 @@ struct ProfileArgs {
     std::optional<double> thresholdMs, armMs, sampleMs;
 };
 
+// spike.setAffinity's args as sent; absent or null fields are nullopt (keep). mask arrives as text
+// (a JSON integer in decimal, or a string such as "0x80"); the game layer validates everything
+// (game/affinity.h affinity_command).
+struct AffinityArgs {
+    std::optional<std::string> mask;
+    std::optional<double> reapplyMs;
+    std::optional<std::string> priority;  // "normal" | "highest"
+};
+
 class IGame {
 public:
     virtual ~IGame() = default;
@@ -74,6 +83,9 @@ public:
     // Sampling slow-frame profiler (spike.profile): the fields present change, none only reports.
     // Needs no save and is never blocked, like setFrameCap.
     virtual CommandResult profile(const ProfileArgs&) { return {false, "unknown command", nullptr}; }
+    // Main-thread core control (spike.setAffinity): the fields present change, none only reports.
+    // Needs no save and is never blocked, like setFrameCap.
+    virtual CommandResult setAffinity(const AffinityArgs&) { return {false, "unknown command", nullptr}; }
 };
 
 }  // namespace ttwds::proto

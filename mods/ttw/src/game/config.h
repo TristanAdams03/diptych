@@ -1,6 +1,6 @@
 #pragma once
 // ttw_dualscreen.ini: [Server] BindAddress, Port; [Debug] LogLevel; [Doctor] Mode; [Pacing] FrameCapHz;
-// [Profiler] Mode, ThresholdMs.
+// [Profiler] Mode, ThresholdMs, ArmMs, SampleMs; [Affinity] MainMask, ReapplyMs, Priority.
 // Portable, never throws.
 #include <cstdint>
 #include <string>
@@ -28,13 +28,18 @@ struct Config {
     double profilerThresholdMs = 20.0;
     double profilerArmMs = 25.0;
     uint32_t profilerSampleMs = 2;
+    // Main-thread core control (game/affinity.h): 0 = leave the main thread's mask alone.
+    uint32_t affinityMask = 0;
+    uint32_t affinityReapplyMs = 1000;
+    bool affinityHighestPriority = false;
     std::vector<std::string> warnings;  // one per rejected value; logged after the log opens
 };
 
 // Sections and keys are case-insensitive; ';' and '#' start comments; unknown keys ignored.
 // BindAddress must be a 127.x.x.x literal; Port 1-65535 and not a reserved port; FrameCapHz a
 // decimal number, 0 or 20..240; [Profiler] Mode off|on|hitch|continuous, ThresholdMs and ArmMs
-// decimal numbers 1..1000, SampleMs whole ms 1..50.
+// decimal numbers 1..1000, SampleMs whole ms 1..50; [Affinity] MainMask hex (0x80) or decimal,
+// ReapplyMs whole ms 100..10000, Priority normal|highest.
 Config parse_config(std::string_view text);
 
 }  // namespace ttwds::game

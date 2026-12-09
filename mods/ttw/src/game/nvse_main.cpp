@@ -30,6 +30,7 @@
 #include "game/log.h"
 #include "game/pacer.h"
 #include "game/perf.h"
+#include "game/affinity_win.h"
 #include "game/profiler_win.h"
 #include "game/readers.h"
 #include "proto/messages.h"
@@ -95,6 +96,8 @@ bool g_timerPeriodSet = false;  // timeBeginPeriod(1) is held while the cap is o
 // static destructor ever joins its sampler thread at process exit.
 ttwds::game::SamplingProfiler& g_prof = *new ttwds::game::SamplingProfiler(g_log);
 uint64_t g_lastPaceWaitUs = 0;  // the pacer's wait at the top of this main-loop call (profiler lines)
+// Main-thread core control ([Affinity], spike.setAffinity) and the per-frame CPU histogram.
+ttwds::game::MainThreadAffinity& g_aff = *new ttwds::game::MainThreadAffinity(g_log);
 
 void log_container_inis() {
     char home[MAX_PATH] = {};
@@ -132,10 +135,12 @@ void log_container_inis() {
 
 void flush_perf_window(const char* reason, ULONGLONG nowMs) {
     if (g_perf.win.frames > 0 || g_perf.win.ticks > 0)
-        g_log.info("%s | heavy cmds waiting=%zu%s", g_perf.win.summary(reason).c_str(), g_pump.deferred(),
-                   g_pacer.enabled() ? ttwds::game::pace_summary(g_pacer).c_str() : "");
+        g_log.info("%s | heavy cmds waiting=%zu%s%s", g_perf.win.summary(reason).c_str(), g_pump.deferred(),
+                   g_pacer.enabled() ? ttwds::game::pace_summary(g_pacer).c_str() : "",
+                   g_aff.windowSummary().c_str());
     g_perf.reset(nowMs);
     g_pacer.resetStats();
+    g_aff.resetWindow();
     g_prof.flushWindow(reason);
 }
 
@@ -323,6 +328,11 @@ void init_once() {
     for (const auto& w : g_cfg.warnings) g_log.info("ini warning: %s", w.c_str());
     g_prof.init(g_cfg.profilerThresholdMs, g_cfg.profilerArmMs, g_cfg.profilerSampleMs, g_cfg.profilerContinuous,
                 g_perf.freq.QuadPart);
+    g_aff.init(g_cfg.affinityMask, g_cfg.affinityReapplyMs,
+               g_cfg.affinityHighestPriority ? ttwds::game::ThreadPriority::Highest : ttwds::game::ThreadPriority::Normal);
+    if (g_cfg.affinityMask)
+        g_log.info("affinity: ini MainMask %s, re-applied every %u ms from the first MainGameLoop",
+                   ttwds::game::cpu_mask_hex(g_cfg.affinityMask).c_str(), static_cast<unsigned>(g_cfg.affinityReapplyMs));
     g_pacer.setRateHz(g_cfg.frameCapHz);
     if (g_pacer.enabled())
         g_log.info("pace: frame cap %.3f Hz from ini (period %lld ns; GameNative's FPS limiter must be off)",
@@ -370,6 +380,9 @@ void on_main_loop() {
     // lastTickUs is the plugin's work at the start of that frame; lastCell a cached copy, no game read.
     if (g_prof.on())
         g_prof.onFrame(qpc_ns(), g_lastPaceWaitUs, g_perf.lastTickUs, g_game ? g_game->lastCell() : nullptr);
+    // Re-pins the main thread when [Affinity] / spike.setAffinity asks (the vendor service keeps
+    // overwriting it) and records which CPU this frame starts on.
+    g_aff.onFrame(GetTickCount64());
     if (!g_server || !g_game) return;
     const ULONGLONG nowMs = GetTickCount64();
     LARGE_INTEGER tStart{};
@@ -412,12 +425,13 @@ void on_main_loop() {
     if (hitchFrameUs)
         g_log.info("%s", ttwds::game::hitch_line(hitchFrameUs, hitchPluginUs, g_game->lastCell()).c_str());
     if (nowMs - g_perf.lastFlushMs >= 30000) {
-        // While a cap is on every window is logged: an A/B of caps reads exactly these lines.
-        if (g_perf.win.troubled() || g_pacer.enabled()) {
+        // While a cap or a core mask is on every window is logged: an A/B reads exactly these lines.
+        if (g_perf.win.troubled() || g_pacer.enabled() || g_aff.managing()) {
             flush_perf_window("30s", nowMs);
         } else {
             g_perf.reset(nowMs);
             g_pacer.resetStats();
+            g_aff.resetWindow();
             g_prof.flushWindow("30s");
         }
     }
@@ -530,6 +544,7 @@ bool NVSEPlugin_Load(NVSEInterface* nvse) {
     g_game->setConsole(console);
     g_game->setPacer(&g_pacer, apply_frame_cap, g_cfg.frameCapHz);
     g_game->setProfiler(&g_prof);
+    g_game->setAffinityControl(&g_aff);
     // Register before starting the server so a failed Load never leaves a socket open.
     if (!g_messaging->RegisterListener(g_handle, "NVSE", message_handler)) {
         g_log.info("load: RegisterListener failed");

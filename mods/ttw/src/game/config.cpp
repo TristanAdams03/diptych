@@ -1,6 +1,7 @@
 #include "game/config.h"
 #include <algorithm>
 #include <cctype>
+#include "game/affinity.h"
 #include "game/pacer.h"
 #include "game/profiler.h"
 
@@ -137,6 +138,24 @@ Config parse_config(std::string_view text) {
                 c.profilerSampleMs = static_cast<uint32_t>(ms);
             else
                 c.warnings.push_back("Profiler SampleMs '" + std::string(value) + "' rejected (whole ms, 1..50); using 2");
+        } else if (section == "affinity" && key == "mainmask") {
+            uint32_t m = 0;
+            if (parse_cpu_mask(value, m))
+                c.affinityMask = m;
+            else
+                c.warnings.push_back("Affinity MainMask '" + std::string(value) + "' rejected (hex 0x.. or decimal); leaving the main thread alone");
+        } else if (section == "affinity" && key == "reapplyms") {
+            double ms = 0.0;
+            if (parse_frame_cap(value, ms) && valid_reapply_ms(ms))
+                c.affinityReapplyMs = static_cast<uint32_t>(ms);
+            else
+                c.warnings.push_back("Affinity ReapplyMs '" + std::string(value) + "' rejected (whole ms, 100..10000); using 1000");
+        } else if (section == "affinity" && key == "priority") {
+            ThreadPriority p = ThreadPriority::Normal;
+            if (parse_thread_priority(value, p))
+                c.affinityHighestPriority = p == ThreadPriority::Highest;
+            else
+                c.warnings.push_back("Affinity Priority '" + std::string(value) + "' unknown; using normal");
         }
     }
     return c;

@@ -79,6 +79,9 @@ TEST_CASE("shipped ini parses cleanly") {
     CHECK(c.profilerThresholdMs == doctest::Approx(20.0));
     CHECK(c.profilerArmMs == doctest::Approx(25.0));
     CHECK(c.profilerSampleMs == 2);
+    CHECK(c.affinityMask == 0);  // shipped: the main thread's mask is left alone
+    CHECK(c.affinityReapplyMs == 1000);
+    CHECK_FALSE(c.affinityHighestPriority);
     CHECK(c.warnings.empty());
 }
 
@@ -135,6 +138,24 @@ TEST_CASE("config [Profiler]: on = hitch mode, continuous, ArmMs and SampleMs") 
     CHECK(bad.profilerSampleMs == 2);
     CHECK(bad.warnings.size() == 2);
     CHECK(parse_config("[Profiler]\nSampleMs=51\n").warnings.size() == 1);
+}
+
+TEST_CASE("config [Affinity]: MainMask hex or decimal, ReapplyMs, Priority") {
+    Config d = parse_config("");
+    CHECK(d.affinityMask == 0);
+    CHECK(d.affinityReapplyMs == 1000);
+    CHECK_FALSE(d.affinityHighestPriority);
+    Config c = parse_config("[affinity]\nMainMask = 0x80 ; prime core\nReapplyMs=500\nPriority=HIGHEST\n");
+    CHECK(c.affinityMask == 0x80);
+    CHECK(c.affinityReapplyMs == 500);
+    CHECK(c.affinityHighestPriority);
+    CHECK(c.warnings.empty());
+    CHECK(parse_config("[Affinity]\nMainMask=192\n").affinityMask == 0xC0);
+    Config bad = parse_config("[Affinity]\nMainMask=prime\nReapplyMs=50\nPriority=realtime\n");
+    CHECK(bad.affinityMask == 0);
+    CHECK(bad.affinityReapplyMs == 1000);
+    CHECK_FALSE(bad.affinityHighestPriority);
+    CHECK(bad.warnings.size() == 3);
 }
 
 TEST_CASE("log level names") {

@@ -529,3 +529,66 @@ TEST_CASE("profile carries mode, armMs and sampleMs, and type-checks them") {
     CHECK(err({{"sampleMs", 0}}) == "bad sample interval");
     CHECK(g.profiler.st.mode == ttwds::game::ProfMode::Hitch);  // refusals change nothing
 }
+
+TEST_CASE("setAffinity takes a decimal or hex mask, reapplyMs and priority, with no save") {
+    FakeGame g;
+    g.loaded = false;
+    g.blocked = "loading";
+    json r = json::parse(run_command(g, "a1", "spike.setAffinity", {{"mask", 128}, {"reapplyMs", 500}}));
+    CHECK(r["ok"] == true);
+    CHECK(r["data"]["mask"] == 128);
+    CHECK(r["data"]["maskHex"] == "0x80");
+    CHECK(r["data"]["managing"] == true);
+    CHECK(r["data"]["reapplyMs"] == 500);
+    for (const char* k : {"priority", "originalMask", "iniMask", "applies", "failures", "rewrites", "cpu"})
+        CHECK_MESSAGE(r["data"].contains(k), k);
+
+    json h = json::parse(run_command(g, "a2", "spike.setAffinity", {{"mask", "0xC0"}, {"priority", "highest"}}));
+    CHECK(h["data"]["mask"] == 0xC0);
+    CHECK(h["data"]["priority"] == "highest");
+
+    for (const json& args : {json(), json::object(), json{{"mask", nullptr}}}) {  // query only
+        json q = json::parse(run_command(g, "a3", "spike.setAffinity", args));
+        CHECK(q["ok"] == true);
+        CHECK(q["data"]["mask"] == 0xC0);
+    }
+
+    json off = json::parse(run_command(g, "a4", "spike.setAffinity", {{"mask", 0}}));
+    CHECK(off["data"]["managing"] == false);
+    CHECK(g.affinityCalls == 6);
+}
+
+TEST_CASE("setAffinity type-checks and validates its args") {
+    FakeGame g;
+    auto err = [&](const json& args) {
+        json r = json::parse(run_command(g, "a5", "spike.setAffinity", args));
+        CHECK(r["ok"] == false);
+        return r["error"].get<std::string>();
+    };
+    CHECK(err({{"mask", 1.5}}) == "bad command");    // a float is no mask
+    CHECK(err({{"mask", true}}) == "bad command");
+    CHECK(err({{"reapplyMs", "1000"}}) == "bad command");
+    CHECK(err({{"priority", 2}}) == "bad command");
+    CHECK(err(json::array({128})) == "bad command");
+    CHECK(err({{"mask", -1}}) == "bad mask");
+    CHECK(err({{"mask", 0x100000000ll}}) == "bad mask");
+    CHECK(err({{"mask", "0xZZ"}}) == "bad mask");
+    CHECK(err({{"reapplyMs", 99}}) == "bad reapply");
+    CHECK(err({{"priority", "idle"}}) == "bad priority");
+    CHECK(g.affinity.configureCalls == 0);
+}
+
+TEST_CASE("setAffinity routes to the main thread, is light, and old games answer unknown command") {
+    Subscription sub;
+    auto in = classify(R"({"type":"command","id":"a6","name":"spike.setAffinity","args":{"mask":128}})", ServerInfo{}, sub);
+    CHECK(in.route == Route::MainThread);
+    CHECK(in.commandArgs["mask"] == 128);
+    CHECK_FALSE(is_heavy_command("spike.setAffinity"));
+    struct Bare : FakeGame {
+        ttwds::proto::CommandResult setAffinity(const ttwds::proto::AffinityArgs& a) override {
+            return ttwds::proto::IGame::setAffinity(a);
+        }
+    } g;
+    json r = json::parse(run_command(g, "a7", "spike.setAffinity", json::object()));
+    CHECK(r["error"] == "unknown command");
+}

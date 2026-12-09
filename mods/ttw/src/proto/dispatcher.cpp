@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <optional>
+#include <string>
 #include <utility>
 #include "proto/messages.h"
 
@@ -129,6 +130,33 @@ bool profile_args(const json& args, ProfileArgs& out) {
     }
     return true;
 }
+
+// spike.setAffinity's args: {"mask": integer | "0x80", "reapplyMs": number, "priority": string},
+// each optional (absent or null = keep); no args at all only reports. Types only.
+bool affinity_args(const json& args, AffinityArgs& out) {
+    out = AffinityArgs{};
+    if (args.is_null()) return true;
+    if (!args.is_object()) return false;
+    if (auto m = args.find("mask"); m != args.end() && !m->is_null()) {
+        if (m->is_number_unsigned())
+            out.mask = std::to_string(m->get<uint64_t>());
+        else if (m->is_number_integer())
+            out.mask = std::to_string(m->get<int64_t>());  // negative: refused as "bad mask"
+        else if (m->is_string())
+            out.mask = m->get<std::string>();
+        else
+            return false;  // a float, bool, ...
+    }
+    if (auto r = args.find("reapplyMs"); r != args.end() && !r->is_null()) {
+        if (!r->is_number()) return false;
+        out.reapplyMs = r->get<double>();
+    }
+    if (auto p = args.find("priority"); p != args.end() && !p->is_null()) {
+        if (!p->is_string()) return false;
+        out.priority = p->get<std::string>();
+    }
+    return true;
+}
 }  // namespace
 
 std::string run_command(IGame& game, const std::string& id, const std::string& name, const json& args) {
@@ -144,9 +172,17 @@ std::string run_command(IGame& game, const std::string& id, const std::string& n
         const bool isSetQuest = name == "spike.setActiveQuest";
         const bool isFrameCap = name == "spike.setFrameCap";
         const bool isProfile = name == "spike.profile";
+        const bool isAffinity = name == "spike.setAffinity";
         if (!isEquipFirst && !isDumpWorld && !isInventory && !isEquipItem && !isCharacter && !isQuests && !isAction &&
-            !isSetQuest && !isFrameCap && !isProfile) {
+            !isSetQuest && !isFrameCap && !isProfile && !isAffinity) {
             r.error = "unknown command";
+        } else if (isAffinity) {
+            // Before the save check, like setFrameCap: the main thread runs in menus too.
+            AffinityArgs aa;
+            if (!affinity_args(args, aa))
+                r.error = "bad command";
+            else
+                r = game.setAffinity(aa);
         } else if (isProfile) {
             // Before the save check, like setFrameCap: it measures menus and loading too.
             ProfileArgs pa;
