@@ -60,7 +60,8 @@ public:
                               kLevel = 1u << 14, kNeeds = 1u << 15,
                               kLimbs = 1u << 16, kStats = 1u << 17, kSnapInv = 1u << 18,
                               kChar = 1u << 19, kQuests = 1u << 20, kRadio = 1u << 21,
-                              kMarkers = 1u << 22, kRep = 1u << 23;
+                              kMarkers = 1u << 22, kRep = 1u << 23,
+                              kSetQuest = 1u << 24;
 
 private:
     bool onMainThread() const;

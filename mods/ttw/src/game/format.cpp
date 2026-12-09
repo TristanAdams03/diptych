@@ -88,7 +88,6 @@ bool parse_form_id(const std::string& hex, uint32_t& out) {
 
 std::string equip_line(uint32_t formId) { return "player.equipitem " + hex_form_id(formId) + " 0 1"; }
 std::string unequip_line(uint32_t formId) { return "player.unequipitem " + hex_form_id(formId) + " 0 1"; }
-std::string set_active_quest_line(uint32_t formId) { return "SetActiveQuest " + hex_form_id(formId); }
 
 const char* set_active_quest_error(const QuestTarget& q) {
     if (!q.found) return "quest not found";

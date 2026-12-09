@@ -16,9 +16,6 @@ bool parse_form_id(const std::string& hex, uint32_t& out);
 // Console line for EquipItem / UnequipItem: NoUnequip 0, HideMessage 1.
 std::string equip_line(uint32_t formId);
 std::string unequip_line(uint32_t formId);
-// Console line that makes a quest the active (tracked) one: "SetActiveQuest 0001A2B3".
-// Going through the console lets the game refresh the compass, map markers and HUD itself.
-std::string set_active_quest_line(uint32_t formId);
 // What LookupFormByID found for spike.setActiveQuest. `running` / `completed` are TESQuest
 // flags bit 0 / bit 1, the same bits read_quests reports as active / completed.
 struct QuestTarget {

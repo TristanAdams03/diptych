@@ -248,6 +248,37 @@ void lookup_quest(void* ctx) {
     seh_copy_cstr(q->fullName.name.m_data, r->name, sizeof r->name);
 }
 
+// Making a quest the active one. The console line "SetActiveQuest <hex>" compiles and runs
+// "ok" through RunScriptLine2 yet left PlayerCharacter::quest unchanged on Thor (2026-12-09,
+// 070009BE vs Blood Ties), so do what JIP LN's quest commands do instead
+// (jip_fn_quest.h ClearActiveQuest / AddObjectiveTarget):
+//   - PlayerCharacter+0x6B8 (X: `quest`, JIP: `activeQuest`) = the quest;
+//   - rebuild the active quest's compass/map targets, PlayerCharacter+0x6C4 (JIP:
+//     `questTargetList`; X leaves it in unk6C4), from the player's objective list (+0x6BC) with
+//     TESQuest 0x60F110(targetList, objectiveList), the call JIP makes after it edits targets.
+// The HUD compass and the Pip-Boy read both fields every frame, so nothing else needs a poke.
+struct QuestApply {
+    uint32_t formId = 0;
+    bool applied = false;     // the quest was written and its targets rebuilt
+    uint32_t activeAfter = 0; // PlayerCharacter::quest read back, 0 = none
+};
+
+void apply_active_quest(void* ctx) {
+    auto* r = static_cast<QuestApply*>(ctx);
+    PlayerCharacter* p = g_thePlayer ? *g_thePlayer : nullptr;
+    if (!p || !r->formId) return;
+    TESForm* f = LookupFormByID(r->formId);
+    if (!is_type(f, kFormType_TESQuest)) return;
+    auto* q = static_cast<TESQuest*>(f);
+    using BuildTargetsFn = void(__thiscall*)(TESQuest*, void*, void*);
+    static const BuildTargetsFn kBuildQuestTargets = reinterpret_cast<BuildTargetsFn>(0x60F110);
+    void* targetList = reinterpret_cast<uint8_t*>(p) + 0x6C4;
+    p->quest = q;
+    kBuildQuestTargets(q, targetList, &p->questObjectiveList);
+    r->applied = true;
+    r->activeAfter = is_type(p->quest, kFormType_TESQuest) ? p->quest->refID : 0;
+}
+
 }  // namespace
 
 void read_inventory(void* ctx) {
@@ -799,7 +830,6 @@ proto::CommandResult NvseGame::runAction(const std::string& action) {
 
 proto::CommandResult NvseGame::setActiveQuest(const std::string& formIdHex) {
     if (!onMainThread()) return fail("not on main thread");
-    if (!console_) return fail("console interface unavailable");
     uint32_t formId = 0;
     if (!parse_form_id(formIdHex, formId)) return fail("bad command");
 
@@ -809,18 +839,17 @@ proto::CommandResult NvseGame::setActiveQuest(const std::string& formIdHex) {
     if (const char* why = set_active_quest_error(q.target)) return fail(why);
     if (!q.name[0]) std::snprintf(q.name, sizeof q.name, "%s", hex_form_id(formId).c_str());
 
-    if (disabled_ & kConsole) return fail("console disabled after fault");
-    const std::string line = set_active_quest_line(formId);
-    engine::ConsoleRun run;
-    run.console = console_;
-    run.line = line.c_str();
-    if (!guarded(kConsole, "console", engine::run_console_line, &run)) {
-        log_.info("quest: console faulted on '%s'; console commands disabled", line.c_str());
-        return fail("console command faulted");
+    // Own fault bit: a fault in the write/rebuild must not take the quest reader down with it.
+    if (disabled_ & kSetQuest) return fail("quest switching disabled after fault");
+    engine::QuestApply apply;
+    apply.formId = formId;
+    if (!guarded(kSetQuest, "set active quest", engine::apply_active_quest, &apply)) {
+        log_.info("quest: faulted setting %s (%s); quest switching disabled", hex_form_id(formId).c_str(), q.name);
+        return fail("quest switch faulted");
     }
-    log_.info("quest: '%s' (%s) via %s -> %s", line.c_str(), q.name, run.used2 ? "RunScriptLine2" : "RunScriptLine",
-              run.result ? "ok" : "failed");
-    if (!run.result) return fail("console command failed");
+    log_.info("quest: active %s (%s) -> %s, now %s", hex_form_id(formId).c_str(), q.name,
+              apply.applied ? "applied" : "not applied", hex_form_id(apply.activeAfter).c_str());
+    if (!apply.applied || apply.activeAfter != formId) return fail("quest switch did not take");
 
     proto::CommandResult r;
     r.ok = true;

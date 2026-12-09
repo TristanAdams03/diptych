@@ -273,10 +273,8 @@ TEST_CASE("no save wins over blocked") {
     CHECK(r["error"] == "no save loaded");
 }
 
-TEST_CASE("setActiveQuest helpers: console line and validation rule") {
+TEST_CASE("setActiveQuest validation rule") {
     using namespace ttwds::game;
-    CHECK(set_active_quest_line(0x0001A2B3) == "SetActiveQuest 0001A2B3");
-    CHECK(set_active_quest_line(0xFF00000C) == "SetActiveQuest FF00000C");
     CHECK(set_active_quest_error(QuestTarget{true, true, true, false}) == nullptr);
     CHECK(std::string(set_active_quest_error(QuestTarget{})) == "quest not found");
     CHECK(std::string(set_active_quest_error(QuestTarget{true, false, true, false})) == "not a quest");
@@ -295,15 +293,15 @@ TEST_CASE("setActiveQuest routes to the main thread with its args") {
     CHECK(in.commandArgs["formId"] == "0001A2B3");
 }
 
-TEST_CASE("setActiveQuest success returns ok, formId and name and runs SetActiveQuest") {
+TEST_CASE("setActiveQuest success returns ok, formId and name and switches the quest") {
     FakeGame g;
     json r = json::parse(run_command(g, "q1", "spike.setActiveQuest", {{"formId", "1a2b3"}}));
     CHECK(r["ok"] == true);
     CHECK(r["data"]["formId"] == "0001A2B3");
     CHECK(r["data"]["name"] == "Wasteland Survival Guide");
     CHECK(g.activeQuestId == "0001A2B3");
-    REQUIRE(g.consoleLines.size() == 1);
-    CHECK(g.consoleLines[0] == "SetActiveQuest 0001A2B3");
+    REQUIRE(g.switchedTo.size() == 1);
+    CHECK(g.switchedTo[0] == 0x0001A2B3u);
 
     // A u32 JSON number is accepted and normalized to the same hex form.
     json n = json::parse(run_command(g, "q2", "spike.setActiveQuest", {{"formId", 0x14E86}}));
@@ -320,7 +318,7 @@ TEST_CASE("setActiveQuest refused while in a menu or loading, and without a save
         CHECK(r["ok"] == false);
         CHECK(r["error"] == reason);
         CHECK(g.setQuestCalls == 0);
-        CHECK(g.consoleLines.empty());
+        CHECK(g.switchedTo.empty());
     }
     FakeGame g;
     g.loaded = false;
@@ -348,7 +346,7 @@ TEST_CASE("setActiveQuest rejects bad args and invalid, non-running or completed
     CHECK(err({{"formId", "00015169"}}) == "not a quest");               // a Stimpak
     CHECK(err({{"formId", "000AAAAA"}}) == "quest not running");
     CHECK(err({{"formId", "000BBBBB"}}) == "quest completed");
-    CHECK(g.consoleLines.empty());
+    CHECK(g.switchedTo.empty());
     CHECK(g.activeQuestId == "00014E86");  // unchanged by every refusal
 }
 

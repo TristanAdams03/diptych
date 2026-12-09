@@ -23,7 +23,7 @@ struct FakeGame : ttwds::proto::IGame {
         {0x000BBBBB, {{true, true, true, true}, "Done And Dusted"}},    // completed
     };
     std::string activeQuestId = "00014E86";
-    std::vector<std::string> consoleLines;
+    std::vector<uint32_t> switchedTo;  // quests made active, in order (engine write + target rebuild)
     bool saveLoaded() override { return loaded; }
     const char* blockedReason() override { return blocked; }
     ttwds::proto::SpikeSnapshot snapshot(int64_t frame, int64_t ms) override {
@@ -89,7 +89,7 @@ struct FakeGame : ttwds::proto::IGame {
                 {{"formId", "00014E86"}, {"name", "The Power of the Atom"}, {"active", true}, {"completed", false}, {"stage", 20},
                  {"objectives", nlohmann::json::array({{{"id", 20}, {"text", "Disarm the bomb"}, {"completed", false}}})}}})}}};
     }
-    // Mirrors NvseGame::setActiveQuest: parse, validate with the shared rule, then "run" the console line.
+    // Mirrors NvseGame::setActiveQuest: parse, validate with the shared rule, then switch.
     ttwds::proto::CommandResult setActiveQuest(const std::string& formIdHex) override {
         ++setQuestCalls;
         uint32_t id = 0;
@@ -98,7 +98,7 @@ struct FakeGame : ttwds::proto::IGame {
         std::string name;
         if (auto it = forms.find(id); it != forms.end()) { t = it->second.target; name = it->second.name; }
         if (const char* why = ttwds::game::set_active_quest_error(t)) return {false, why, nullptr};
-        consoleLines.push_back(ttwds::game::set_active_quest_line(id));
+        switchedTo.push_back(id);
         activeQuestId = ttwds::game::hex_form_id(id);
         return {true, "", nlohmann::json{{"formId", activeQuestId}, {"name", name}}};
     }
