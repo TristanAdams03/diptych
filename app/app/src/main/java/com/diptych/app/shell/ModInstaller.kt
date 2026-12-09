@@ -183,6 +183,7 @@ suspend fun installModToGameFolder(
 
             tuneTreeIni(pluginsDocId, "NVTF.ini", TtwTuning.NVTF_OVERRIDES, createIfMissing = false)
             tuneTreeIni(pluginsDocId, "nvse_stewie_tweaks.ini", TtwTuning.STEWIE_OVERRIDES, createIfMissing = false)
+            tuneTreeIni(pluginsDocId, "ttw_dualscreen.ini", TtwTuning.TTW_PLUGIN_OVERRIDES, createIfMissing = false)
 
             var extras = ""
             if (hasData || hasExe) {

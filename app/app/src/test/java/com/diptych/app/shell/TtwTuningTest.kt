@@ -197,10 +197,9 @@ class TtwTuningTest {
     }
 
     @Test
-    fun gameNativeDxvkConfigIsOneLineWithoutFrameCap() {
+    fun gameNativeDxvkConfigIsOneLineWithSafetyCap() {
         val cfg = TtwTuning.GAMENATIVE_DXVK_CONFIG
         assertFalse(cfg.contains(' '))
-        assertFalse(cfg.contains("maxFrameRate"))
         val entries = cfg.split(';').associate { it.substringBefore('=') to it.substringAfter('=') }
         assertEquals(
             mapOf(
@@ -209,8 +208,21 @@ class TtwTuningTest {
                 "d3d9.samplerAnisotropy" to "4",
                 "d3d9.forceSwapchainMSAA" to "0",
                 "dxvk.numCompilerThreads" to "3",
+                "d3d9.maxFrameRate" to "60",
             ),
             entries,
         )
+    }
+
+    @Test
+    fun pluginIniGetsThorPanelPacer() {
+        assertEquals("59.7477", TtwTuning.THOR_PANEL_HZ)
+        val merged = TtwTuning.mergeIni(
+            "[Server]\r\nPort=7960\r\n[Pacing]\r\nFrameCapHz=0\r\n",
+            TtwTuning.TTW_PLUGIN_OVERRIDES,
+        )
+        assertTrue(merged.contains("Port=7960"))
+        assertTrue(merged.contains("FrameCapHz=59.7477"))
+        assertFalse(merged.contains("FrameCapHz=0"))
     }
 }

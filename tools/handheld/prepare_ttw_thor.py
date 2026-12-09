@@ -207,18 +207,32 @@ NVSE_CONFIG_OVERRIDES: dict[str, dict[str, str]] = {
 }
 
 # GameNative sets DXVK_CONFIG_FILE to its own container dxvk.conf, so the game-root dxvk.conf is never
-# read there. Paste this into Container > Environment as DXVK_CONFIG (no spaces). It deliberately has
-# no maxFrameRate: GameNative's FPS limiter (60) is the only frame cap.
+# read there. Paste this into Container > Environment as DXVK_CONFIG (no spaces).
+# Frame pacing on the Thor (measured 2026-12-09): turn GameNative's FPS limiter OFF. Its CPU pacer runs
+# at an integer 60.000 with catch-up bursts while the top panel really refreshes at 59.7477 Hz, which
+# drops a frame every ~4 s. The ttw_dualscreen plugin paces the main loop at THOR_PANEL_HZ instead;
+# d3d9.maxFrameRate=60 here is only a no-burst safety cap (inert while the plugin pacer runs slower).
 GAMENATIVE_DXVK_CONFIG = (
     "d3d9.floatEmulation=True;d3d9.maxFrameLatency=2;d3d9.samplerAnisotropy=4;"
-    "d3d9.forceSwapchainMSAA=0;dxvk.numCompilerThreads=3"
+    "d3d9.forceSwapchainMSAA=0;dxvk.numCompilerThreads=3;d3d9.maxFrameRate=60"
 )
+
+# AYN Thor top panel, from SurfaceFlinger present timestamps (16.737037 ms per vsync).
+THOR_PANEL_HZ = "59.7477"
+
+# ttw_dualscreen.ini: exact-rate main-loop pacer (needs the plugin with [Pacing], 2026-12-09+).
+TTW_PLUGIN_OVERRIDES: dict[str, dict[str, str]] = {
+    "Pacing": {
+        "FrameCapHz": THOR_PANEL_HZ,
+    },
+}
 
 DXVK_CONF_TEXT = f"""# Handheld DXVK configuration for Fallout: New Vegas / TTW on Snapdragon (Turnip) - PC / Winlator copy.
 # GameNative NEVER reads this file: its DXVK_CONFIG_FILE points at the container's own dxvk.conf.
 # On GameNative add Container > Environment > DXVK_CONFIG with exactly (no spaces):
 #   {GAMENATIVE_DXVK_CONFIG}
-# and keep GameNative's FPS limiter ON at 60 as the only frame cap (no maxFrameRate in DXVK_CONFIG).
+# with GameNative's FPS limiter OFF; the ttw_dualscreen plugin paces at the panel's real rate
+# ([Pacing] FrameCapHz) and DXVK's maxFrameRate=60 is only a no-burst safety cap.
 # Where this file IS read (PC, Winlator), d3d9.maxFrameRate below is the single cap: no other limiter.
 # Keep iPresentInterval=0 (in-game V-Sync off) everywhere.
 d3d9.maxFrameRate = 60
@@ -327,6 +341,7 @@ def prepare_tree(root: Path, prune_vortex_backups: bool = False) -> dict[str, in
     plugins_dir = root / "Data" / "NVSE" / "Plugins"
     update_ini_file(plugins_dir / "NVTF.ini", NVTF_OVERRIDES, create=False)
     update_ini_file(plugins_dir / "nvse_stewie_tweaks.ini", STEWIE_OVERRIDES, create=False)
+    update_ini_file(plugins_dir / "ttw_dualscreen.ini", TTW_PLUGIN_OVERRIDES, create=False)
     update_ini_file(root / "Data" / "NVSE" / "nvse_config.ini", NVSE_CONFIG_OVERRIDES, create=False)
 
     dxvk_path = root / "dxvk.conf"

@@ -123,6 +123,7 @@ object TtwBuilder {
         if (pluginIni != null) {
             File(pluginsDir, "ttw_dualscreen.ini").writeBytes(pluginIni)
         }
+        mergeFile(File(pluginsDir, "ttw_dualscreen.ini"), TtwTuning.TTW_PLUGIN_OVERRIDES, createIfMissing = false)
 
         File(destDir, "dxvk.conf").writeText(TtwTuning.DXVK_CONF_TEXT, Charsets.UTF_8)
         File(destDir, "ttw_thor_setup.bat").writeText(TtwTuning.THOR_SETUP_BAT, Charsets.UTF_8)
