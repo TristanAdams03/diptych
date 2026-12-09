@@ -25,6 +25,9 @@ const val CMD_CHARACTER = "spike.character"
 const val CMD_QUESTS = "spike.quests"
 const val CMD_ACTION = "spike.action"
 
+/** `args:{formId}` -> ok `data:{formId, name}`. Plugins without it answer `unknown command`. */
+const val CMD_SET_QUEST = "spike.setActiveQuest"
+
 /** Limb condition percentages (0..100). */
 @Immutable
 @Serializable

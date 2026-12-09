@@ -58,6 +58,8 @@ public:
     virtual CommandResult getCharacter() { return {false, "unknown command", nullptr}; }
     virtual CommandResult getQuests() { return {false, "unknown command", nullptr}; }
     virtual CommandResult runAction(const std::string&) { return {false, "unknown command", nullptr}; }
+    // Make a running, not completed quest the active one. formIdHex: 1..8 hex digits.
+    virtual CommandResult setActiveQuest(const std::string&) { return {false, "unknown command", nullptr}; }
 };
 
 }  // namespace ttwds::proto

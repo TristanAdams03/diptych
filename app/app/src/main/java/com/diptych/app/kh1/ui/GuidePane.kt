@@ -123,6 +123,47 @@ internal fun worldProgressLine(summary: WorldSummary?): String {
     return (if (live) "Here · " else "") + chests + trinities
 }
 
+/** The save's live numbers above the 100% checklist; a null field is not read (yet). */
+internal data class Kh1EndgameLive(
+    val puppiesFound: Int?,
+    val puppiesTotal: Int,
+    /** Complete trios (all three puppies of a set found). */
+    val puppyTrios: Int?,
+    val puppyTriosTotal: Int,
+    val tornPages: Int?,
+    val tornPagesTotal: Int,
+    /** The world the player stands in (live chest and trinity counts), or null between worlds. */
+    val here: WorldSummary?,
+    /** Materials still short for Ultima Weapon (0 = ready to synthesize); null while synthesis stock isn't read. */
+    val ultimaShort: Int?,
+)
+
+internal fun kh1EndgameLive(view: MapView): Kh1EndgameLive {
+    val col = view.collectibles
+    val ultima = Kh1Guide.RECIPES.firstOrNull { it.name == "Ultima Weapon" }
+    val stock = col.synthMaterials
+    return Kh1EndgameLive(
+        puppiesFound = col.puppiesFound,
+        puppiesTotal = col.puppiesTotal,
+        puppyTrios = col.puppyTriosFound.takeIf { col.puppiesFound != null && it.isNotEmpty() }?.count { it },
+        puppyTriosTotal = col.puppiesTotal / 3,
+        tornPages = col.tornPages,
+        tornPagesTotal = col.tornPagesTotal,
+        here = view.worlds.firstOrNull { it.current },
+        ultimaShort = if (ultima == null || stock.isEmpty()) null else Kh1Guide.evaluateRecipe(ultima, stock).missing.sumOf { it.second },
+    )
+}
+
+/** The live tag a 100% section header carries ("Here 3/10★", "Ultima ready"), or null when nothing live fits it. */
+internal fun kh1EndgameSectionLive(sectionTitle: String, live: Kh1EndgameLive): String? = when {
+    sectionTitle.contains("Trinit", ignoreCase = true) ->
+        live.here?.takeIf { it.trinitiesTotal > 0 && it.trinitiesOpened != null }
+            ?.let { "Here ${it.trinitiesOpened}/${it.trinitiesTotal}★" }
+    sectionTitle.contains("Ultimate", ignoreCase = true) ->
+        live.ultimaShort?.let { if (it == 0) "Ultima ready" else "Ultima: $it short" }
+    else -> null
+}
+
 /** One recipe ingredient against live stock. */
 internal data class IngredientLine(val material: String, val have: Int, val need: Int, val farm: String?) {
     val short: Boolean get() = have < need
@@ -209,7 +250,7 @@ fun GuidePane(
                 onPinNote = onPinNote,
                 state = state,
             )
-            GuideSubTab.Endgame -> EndgameGuideTab(notes = notes, onPinNote = onPinNote, state = state)
+            GuideSubTab.Endgame -> EndgameGuideTab(view = view, notes = notes, onPinNote = onPinNote, state = state)
         }
     }
 }
@@ -458,10 +499,13 @@ private fun SynthRecipeCard(
 
 @Composable
 private fun ColumnScope.EndgameGuideTab(
+    view: MapView,
     notes: List<FieldNote>,
     onPinNote: (String, String?) -> Unit,
     state: GuidePaneState,
 ) {
+    val live = remember(view.collectibles, view.worlds) { kh1EndgameLive(view) }
+    EndgameLiveSummary(live)
     val sections = remember { Kh1Guide.ENDGAME_SECTIONS.map { it.title to it.entries.map(::splitGuideEntry) } }
     if (sections.isEmpty()) {
         GuideNote("No 100% checklist yet.")
@@ -476,6 +520,7 @@ private fun ColumnScope.EndgameGuideTab(
                         pinnedCount = entries.count { notes.hasPin(endgameNoteBase(title, it)) },
                         collapsed = collapsed,
                         onToggle = { state.collapsedSections = state.collapsedSections.toggled(title) },
+                        live = kh1EndgameSectionLive(title, live),
                     )
                 }
                 if (!collapsed) {
@@ -495,8 +540,75 @@ private fun ColumnScope.EndgameGuideTab(
     }
 }
 
+/** Live puppies / torn pages, this world's chests and trinities, and Ultima Weapon materials, read from the save. */
 @Composable
-private fun EndgameSectionHeader(title: String, count: Int, pinnedCount: Int, collapsed: Boolean, onToggle: () -> Unit) {
+private fun EndgameLiveSummary(live: Kh1EndgameLive) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        EndgameLiveTile(
+            "PUPPIES ${live.puppiesFound ?: "-"}/${live.puppiesTotal}",
+            listOfNotNull(
+                live.puppyTrios?.let { "$it/${live.puppyTriosTotal} sets" },
+                "Pages ${live.tornPages ?: "-"}/${live.tornPagesTotal}",
+            ).joinToString(" · "),
+            Modifier.weight(1f),
+        )
+        val here = live.here
+        EndgameLiveTile(
+            if (here != null) "HERE · ${guideChipLabel(here.name).uppercase()}" else "HERE",
+            if (here == null) {
+                "Not in a world"
+            } else {
+                listOfNotNull(
+                    here.chestsOpened?.let { "$it/${here.chestsTotal} chests" } ?: "${here.chestsTotal} chests",
+                    here.trinitiesOpened?.takeIf { here.trinitiesTotal > 0 }?.let { "$it/${here.trinitiesTotal}★" },
+                ).joinToString(" · ")
+            },
+            Modifier.weight(1f),
+        )
+        EndgameLiveTile(
+            "ULTIMA WEAPON",
+            when (val short = live.ultimaShort) {
+                null -> "Stock not read"
+                0 -> "Ready to synthesize"
+                else -> "$short materials short"
+            },
+            Modifier.weight(1f),
+            accent = live.ultimaShort == 0,
+        )
+    }
+}
+
+@Composable
+private fun EndgameLiveTile(title: String, detail: String, modifier: Modifier, accent: Boolean = false) {
+    val shape = RoundedCornerShape(8.dp)
+    Column(
+        modifier.background(Kh1Colors.Room, shape)
+            .border(1.dp, if (accent) Kh1Colors.Gold else Kh1Colors.KeyRim, shape)
+            .padding(horizontal = 7.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(1.dp),
+    ) {
+        Text(
+            title,
+            color = Kh1Colors.Gold, fontFamily = Fredoka, fontWeight = FontWeight.W700, fontSize = 10.sp,
+            maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            detail,
+            color = if (accent) Kh1Colors.Hp else Kh1Colors.Muted, fontFamily = Nunito, fontWeight = FontWeight.W700,
+            fontSize = 9.sp, lineHeight = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun EndgameSectionHeader(
+    title: String,
+    count: Int,
+    pinnedCount: Int,
+    collapsed: Boolean,
+    onToggle: () -> Unit,
+    live: String? = null,
+) {
     Row(
         Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(6.dp))
@@ -515,6 +627,14 @@ private fun EndgameSectionHeader(title: String, count: Int, pinnedCount: Int, co
             color = Kh1Colors.Muted, fontFamily = Fredoka, fontWeight = FontWeight.W600, fontSize = 10.sp,
             letterSpacing = 1.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
+        if (live != null) {
+            Spacer(Modifier.width(4.dp))
+            Text(
+                live,
+                color = Kh1Colors.Hp, fontFamily = Nunito, fontWeight = FontWeight.W800, fontSize = 9.sp,
+                maxLines = 1, softWrap = false,
+            )
+        }
         Spacer(Modifier.width(4.dp))
         Text(
             if (pinnedCount > 0) "$pinnedCount pinned · $count" else "$count",

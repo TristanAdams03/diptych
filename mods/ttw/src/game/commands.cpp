@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <unordered_map>
 
@@ -223,6 +224,28 @@ void lookup_inventory_item(void* ctx) {
         r->equipped = isArmor && entry_worn(e);  // only the armor toggle needs it
         return;
     }
+}
+
+// setActiveQuest's lookup: the quest by FormID (X GameAPI.cpp:198 LookupFormByID 0x4F9620),
+// its TESQuest flags (bit 0 running, bit 1 completed, as read_quests) and its display name.
+struct QuestLookupRead {
+    uint32_t formId = 0;
+    QuestTarget target;
+    char name[96] = {};
+};
+
+void lookup_quest(void* ctx) {
+    auto* r = static_cast<QuestLookupRead*>(ctx);
+    if (!r->formId) return;
+    TESForm* f = LookupFormByID(r->formId);
+    if (!f) return;
+    r->target.found = true;
+    if (!is_type(f, kFormType_TESQuest)) return;
+    auto* q = static_cast<TESQuest*>(f);
+    r->target.isQuest = true;
+    r->target.running = (q->flags & 1) != 0;
+    r->target.completed = (q->flags & 2) != 0;
+    seh_copy_cstr(q->fullName.name.m_data, r->name, sizeof r->name);
 }
 
 }  // namespace
@@ -771,6 +794,37 @@ proto::CommandResult NvseGame::runAction(const std::string& action) {
     proto::CommandResult r;
     r.ok = true;
     r.data = nlohmann::json{{"action", action}};
+    return r;
+}
+
+proto::CommandResult NvseGame::setActiveQuest(const std::string& formIdHex) {
+    if (!onMainThread()) return fail("not on main thread");
+    if (!console_) return fail("console interface unavailable");
+    uint32_t formId = 0;
+    if (!parse_form_id(formIdHex, formId)) return fail("bad command");
+
+    engine::QuestLookupRead q;
+    q.formId = formId;
+    if (!guarded(kQuests, "quests", engine::lookup_quest, &q)) return fail("quest read failed");
+    if (const char* why = set_active_quest_error(q.target)) return fail(why);
+    if (!q.name[0]) std::snprintf(q.name, sizeof q.name, "%s", hex_form_id(formId).c_str());
+
+    if (disabled_ & kConsole) return fail("console disabled after fault");
+    const std::string line = set_active_quest_line(formId);
+    engine::ConsoleRun run;
+    run.console = console_;
+    run.line = line.c_str();
+    if (!guarded(kConsole, "console", engine::run_console_line, &run)) {
+        log_.info("quest: console faulted on '%s'; console commands disabled", line.c_str());
+        return fail("console command faulted");
+    }
+    log_.info("quest: '%s' (%s) via %s -> %s", line.c_str(), q.name, run.used2 ? "RunScriptLine2" : "RunScriptLine",
+              run.result ? "ok" : "failed");
+    if (!run.result) return fail("console command failed");
+
+    proto::CommandResult r;
+    r.ok = true;
+    r.data = nlohmann::json{{"formId", hex_form_id(formId)}, {"name", std::string(q.name)}};
     return r;
 }
 

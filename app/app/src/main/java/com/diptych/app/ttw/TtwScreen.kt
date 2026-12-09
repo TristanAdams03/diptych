@@ -178,6 +178,10 @@ fun stallNote(ui: TtwUi): String? = when (ui.loop) {
 fun locationLines(s: TtwState?): Pair<String, String> =
     (s?.cell ?: "-") to (s?.worldspace ?: if (s?.interior == true) "Interior" else "-")
 
+/** Whether [q] gets a TRACK chip: a running, unfinished quest that isn't already the tracked one. */
+fun canTrackQuest(q: TtwQuest, activeQuestId: String?): Boolean =
+    q.active && !q.completed && !q.formId.equals(activeQuestId, ignoreCase = true)
+
 private val GRID_MARKER_REGEX = Regex("^DC\\d{2}[A-Za-z]?$")
 
 /** Skips internal FO3/TTW region-grid markers such as `DC15a` or blank labels. */
@@ -270,6 +274,7 @@ fun TtwScreen(
     onEquipItem: (String) -> Unit = {},
     onRefreshCharacter: () -> Unit = {},
     onRefreshQuests: () -> Unit = {},
+    onSetActiveQuest: (String) -> Unit = {},
     onQuickSave: () -> Unit = {},
     notes: List<FieldNote> = emptyList(),
     onAddNote: (String, String?) -> Unit = { _, _ -> },
@@ -315,6 +320,7 @@ fun TtwScreen(
                 onEquipItem = onEquipItem,
                 onRefreshCharacter = onRefreshCharacter,
                 onRefreshQuests = onRefreshQuests,
+                onSetActiveQuest = onSetActiveQuest,
                 onQuickSave = onQuickSave,
                 notes = notes,
                 onAddNote = onAddNote,
@@ -344,6 +350,7 @@ private fun Dashboard(
     onEquipItem: (String) -> Unit,
     onRefreshCharacter: () -> Unit,
     onRefreshQuests: () -> Unit,
+    onSetActiveQuest: (String) -> Unit,
     onQuickSave: () -> Unit,
     notes: List<FieldNote>,
     onAddNote: (String, String?) -> Unit,
@@ -403,6 +410,7 @@ private fun Dashboard(
                     pal = pal,
                     st = st,
                     onRefreshQuests = onRefreshQuests,
+                    onSetActiveQuest = onSetActiveQuest,
                     notes = notes,
                     onAddNote = onAddNote,
                     onToggleNote = onToggleNote,
@@ -779,6 +787,7 @@ private fun QuestsTab(
     pal: PipPalette,
     st: PipStyles,
     onRefreshQuests: () -> Unit,
+    onSetActiveQuest: (String) -> Unit,
     notes: List<FieldNote>,
     onAddNote: (String, String?) -> Unit,
     onToggleNote: (Long) -> Unit,
@@ -825,6 +834,16 @@ private fun QuestsTab(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
+                                        if (ui.questSwitchSupported && canTrackQuest(q, qLog.activeQuestId)) {
+                                            Text(
+                                                "TRACK",
+                                                Modifier.border(1.dp, pal.pip)
+                                                    .clickable(role = Role.Button) { onSetActiveQuest(q.formId) }
+                                                    .padding(horizontal = 5.dp, vertical = 2.dp),
+                                                style = st.h9Bold,
+                                            )
+                                            Spacer(Modifier.width(4.dp))
+                                        }
                                         Text(
                                             "+NOTE",
                                             Modifier.border(1.dp, pal.rim)

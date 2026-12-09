@@ -1,5 +1,7 @@
 #include "proto/dispatcher.h"
 #include <algorithm>
+#include <cstdint>
+#include <cstdio>
 #include "proto/messages.h"
 
 namespace ttwds::proto {
@@ -66,6 +68,30 @@ Inbound classify(std::string_view text, const ServerInfo& info, Subscription& su
     }
 }
 
+namespace {
+// spike.setActiveQuest's formId: a hex string ("0001A2B3"), or a non-negative u32 JSON number that
+// is turned into the same hex form. The game side parses and validates the digits.
+bool form_id_arg(const json& args, std::string& out) {
+    if (!args.is_object()) return false;
+    auto f = args.find("formId");
+    if (f == args.end()) return false;
+    if (f->is_string()) {
+        out = f->get<std::string>();
+        return true;
+    }
+    if (f->is_number_integer()) {  // parsed JSON 5 is unsigned, a C++ literal int is signed
+        if (!f->is_number_unsigned() && f->get<int64_t>() < 0) return false;
+        const auto v = f->get<uint64_t>();
+        if (v == 0 || v > 0xFFFFFFFFull) return false;
+        char buf[9];
+        std::snprintf(buf, sizeof buf, "%08X", static_cast<unsigned>(v));
+        out = buf;
+        return true;
+    }
+    return false;
+}
+}  // namespace
+
 std::string run_command(IGame& game, const std::string& id, const std::string& name, const json& args) {
     CommandResult r;
     try {
@@ -76,11 +102,13 @@ std::string run_command(IGame& game, const std::string& id, const std::string& n
         const bool isCharacter = name == "spike.character";
         const bool isQuests = name == "spike.quests";
         const bool isAction = name == "spike.action";
-        if (!isEquipFirst && !isDumpWorld && !isInventory && !isEquipItem && !isCharacter && !isQuests && !isAction) {
+        const bool isSetQuest = name == "spike.setActiveQuest";
+        if (!isEquipFirst && !isDumpWorld && !isInventory && !isEquipItem && !isCharacter && !isQuests && !isAction &&
+            !isSetQuest) {
             r.error = "unknown command";
         } else if (!game.saveLoaded()) {
             r.error = "no save loaded";
-        } else if (isEquipFirst || isEquipItem || isAction) {
+        } else if (isEquipFirst || isEquipItem || isAction || isSetQuest) {
             if (const char* blocked = game.blockedReason()) {
                 r.error = blocked;
             } else if (isEquipFirst) {
@@ -91,6 +119,12 @@ std::string run_command(IGame& game, const std::string& id, const std::string& n
                     r.error = "bad command";
                 else
                     r = game.equipItem(f->get<std::string>());
+            } else if (isSetQuest) {
+                std::string formId;
+                if (!form_id_arg(args, formId))
+                    r.error = "bad command";
+                else
+                    r = game.setActiveQuest(formId);
             } else {
                 auto a = args.find("action");
                 if (!args.is_object() || a == args.end() || !a->is_string())

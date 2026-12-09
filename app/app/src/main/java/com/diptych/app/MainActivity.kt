@@ -329,6 +329,7 @@ class MainActivity : ComponentActivity() {
                                 onEquipItem = { formId -> b?.ttw?.equipItem(formId) },
                                 onRefreshCharacter = { b?.ttw?.fetchCharacter() },
                                 onRefreshQuests = { b?.ttw?.fetchQuests() },
+                                onSetActiveQuest = { formId -> b?.ttw?.setActiveQuest(formId) },
                                 onQuickSave = { b?.ttw?.quickSave() },
                                 notes = ttwNotes,
                                 onAddNote = { text, tag -> ttwNotesStore.add(text, tag) },

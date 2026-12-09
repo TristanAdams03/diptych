@@ -1,5 +1,7 @@
 package com.diptych.app.ttw
 
+import com.diptych.app.FakeSocket
+import com.diptych.app.FakeSocketFactory
 import com.diptych.app.Fixtures
 import com.diptych.app.LoopStatus
 import com.diptych.app.net.ServerMsg
@@ -8,6 +10,10 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -77,6 +83,7 @@ class TtwClientTest {
         assertNull(c.fetchQuests())
         assertNull(c.quickSave())
         assertNull(c.equipItem("00015169"))
+        assertNull(c.setActiveQuest("0001F5A3"))
         assertTrue(c.log.value.last().contains("not connected"))
         c.stop()
     }
@@ -132,6 +139,117 @@ class TtwClientTest {
             }
             assertFalse("a stopped client opened a connection", accepted)
             assertFalse(c.ui.value.connected)
+        }
+    }
+
+    /** A started client whose first socket has opened on a [FakeSocketFactory]; [now] is its clock. */
+    private class Rig {
+        var now = 10_000L
+        private val net = FakeSocketFactory()
+        val c = TtwClient(clock = { now }, http = net)
+        val s: FakeSocket
+
+        init {
+            c.start()
+            s = net.next()
+            s.open()
+        }
+
+        fun commands(): List<JsonObject> = synchronized(s) { s.sent.toList() }
+            .map { Json.parseToJsonElement(it).jsonObject }
+            .filter { it["type"]?.jsonPrimitive?.content == "command" }
+
+        fun count(name: String) = commands().count { it["name"]?.jsonPrimitive?.content == name }
+
+        /** Moves the clock on with a pong, so the stall detector never calls the fake link dead. */
+        fun advance(ms: Long) {
+            now += ms
+            c.handle("""{"type":"pong","t":$now}""")
+        }
+
+        /** The staggered after-load fetches run on the client's own coroutine with real delays. */
+        fun awaitCount(name: String, n: Int) {
+            val t0 = System.currentTimeMillis()
+            while (count(name) < n && System.currentTimeMillis() - t0 < 3_000) Thread.sleep(20)
+            assertEquals(n, count(name))
+        }
+    }
+
+    @Test fun setActiveQuestSendsTheFormIdAndRefetchesQuestsOnOk() {
+        val r = Rig()
+        try {
+            val id = r.c.setActiveQuest("0001F5A3")!!
+            val cmd = r.commands().last()
+            assertEquals(CMD_SET_QUEST, cmd["name"]!!.jsonPrimitive.content)
+            assertEquals("0001F5A3", cmd["args"]!!.jsonObject["formId"]!!.jsonPrimitive.content)
+            assertEquals(0, r.count(CMD_QUESTS))
+            r.c.handle("""{"type":"result","id":"$id","ok":true,"error":null,"data":{"formId":"0001F5A3","name":"Wild Card"}}""")
+            assertEquals("Tracking Wild Card", r.c.ui.value.actionNote)
+            assertEquals(CMD_QUESTS, r.commands().last()["name"]!!.jsonPrimitive.content) // at once, not throttled
+            assertEquals(1, r.count(CMD_QUESTS))
+        } finally {
+            r.c.stop()
+        }
+    }
+
+    @Test fun aSwitchReplyWithoutANameTakesItFromTheQuestLog() {
+        val r = Rig()
+        try {
+            val qId = r.c.fetchQuests()!!
+            r.c.handle(
+                """{"type":"result","id":"$qId","ok":true,"error":null,"data":{"activeQuestId":"00014EA3","quests":[""" +
+                    """{"formId":"00014EA3","name":"Following in His Footsteps","active":true,"completed":false,"stage":10,"objectives":[]},""" +
+                    """{"formId":"0001F5A3","name":"Wild Card","active":true,"completed":false,"stage":5,"objectives":[]}]}}""",
+            )
+            val id = r.c.setActiveQuest("0001f5a3")!!
+            r.c.handle("""{"type":"result","id":"$id","ok":true,"error":null,"data":{}}""")
+            assertEquals("Tracking Wild Card", r.c.ui.value.actionNote)
+        } finally {
+            r.c.stop()
+        }
+    }
+
+    @Test fun anOlderPluginHidesTrackAndAsksForTheNewDll() {
+        val r = Rig()
+        try {
+            val menu = r.c.setActiveQuest("0001F5A3")!!
+            r.c.handle("""{"type":"result","id":"$menu","ok":false,"error":"in menu","data":null}""")
+            assertEquals("Close menu or dialogue to switch quests", r.c.ui.value.actionNote)
+            assertTrue(r.c.ui.value.questSwitchSupported)
+            val old = r.c.setActiveQuest("0001F5A3")!!
+            r.c.handle("""{"type":"result","id":"$old","ok":false,"error":"unknown command","data":null}""")
+            assertEquals("Update ttw_dualscreen.dll to switch quests", r.c.ui.value.actionNote)
+            assertFalse(r.c.ui.value.questSwitchSupported)
+            assertEquals(0, r.count(CMD_QUESTS)) // a refused switch changes nothing to re-read
+            assertEquals("That quest isn't running", friendlyQuestSwitchError("quest not running"))
+            assertEquals("Blocked during loading screen", friendlyQuestSwitchError("loading"))
+        } finally {
+            r.c.stop()
+        }
+    }
+
+    @Test fun aTrackedQuestChangeInsideTheThrottleIsFetchedOnceTheWindowClears() {
+        val r = Rig()
+        try {
+            val atom = fx("state_spike.json")
+            val wild = atom.replace("\"activeQuest\":\"The Power of the Atom\"", "\"activeQuest\":\"Wild Card\"")
+            assertTrue(wild != atom)
+            r.c.handle(atom) // save loaded: the staggered first fetches start the 2.5 s quest window now
+            r.awaitCount(CMD_QUESTS, 1)
+            r.advance(1_000)
+            r.c.handle(wild) // tracked quest changed 1 s into the window: held back, not sent
+            assertEquals(1, r.count(CMD_QUESTS))
+            r.advance(1_000)
+            r.c.handle(wild) // nothing new, window still open
+            assertEquals(1, r.count(CMD_QUESTS))
+            r.advance(600)
+            r.c.handle(wild) // 2.6 s: the held-back change is fetched although this frame changed nothing
+            assertEquals(2, r.count(CMD_QUESTS))
+            r.advance(3_000)
+            r.c.handle(wild)
+            assertEquals(2, r.count(CMD_QUESTS)) // and only once
+        } finally {
+            r.c.stop()
         }
     }
 

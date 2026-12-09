@@ -272,3 +272,97 @@ TEST_CASE("no save wins over blocked") {
     json r = json::parse(run_command(g, "e2", "spike.equipFirstWeapon"));
     CHECK(r["error"] == "no save loaded");
 }
+
+TEST_CASE("setActiveQuest helpers: console line and validation rule") {
+    using namespace ttwds::game;
+    CHECK(set_active_quest_line(0x0001A2B3) == "SetActiveQuest 0001A2B3");
+    CHECK(set_active_quest_line(0xFF00000C) == "SetActiveQuest FF00000C");
+    CHECK(set_active_quest_error(QuestTarget{true, true, true, false}) == nullptr);
+    CHECK(std::string(set_active_quest_error(QuestTarget{})) == "quest not found");
+    CHECK(std::string(set_active_quest_error(QuestTarget{true, false, true, false})) == "not a quest");
+    CHECK(std::string(set_active_quest_error(QuestTarget{true, true, false, false})) == "quest not running");
+    // Completed wins over the running bit: a finished quest can keep bit 0 set.
+    CHECK(std::string(set_active_quest_error(QuestTarget{true, true, true, true})) == "quest completed");
+    CHECK(std::string(set_active_quest_error(QuestTarget{true, true, false, true})) == "quest completed");
+}
+
+TEST_CASE("setActiveQuest routes to the main thread with its args") {
+    Subscription sub;
+    auto in = classify(R"({"type":"command","id":"q0","name":"spike.setActiveQuest","args":{"formId":"0001A2B3"}})",
+                       ServerInfo{}, sub);
+    CHECK(in.route == Route::MainThread);
+    CHECK(in.commandName == "spike.setActiveQuest");
+    CHECK(in.commandArgs["formId"] == "0001A2B3");
+}
+
+TEST_CASE("setActiveQuest success returns ok, formId and name and runs SetActiveQuest") {
+    FakeGame g;
+    json r = json::parse(run_command(g, "q1", "spike.setActiveQuest", {{"formId", "1a2b3"}}));
+    CHECK(r["ok"] == true);
+    CHECK(r["data"]["formId"] == "0001A2B3");
+    CHECK(r["data"]["name"] == "Wasteland Survival Guide");
+    CHECK(g.activeQuestId == "0001A2B3");
+    REQUIRE(g.consoleLines.size() == 1);
+    CHECK(g.consoleLines[0] == "SetActiveQuest 0001A2B3");
+
+    // A u32 JSON number is accepted and normalized to the same hex form.
+    json n = json::parse(run_command(g, "q2", "spike.setActiveQuest", {{"formId", 0x14E86}}));
+    CHECK(n["ok"] == true);
+    CHECK(n["data"]["formId"] == "00014E86");
+    CHECK(n["data"]["name"] == "The Power of the Atom");
+}
+
+TEST_CASE("setActiveQuest refused while in a menu or loading, and without a save") {
+    for (const char* reason : {"in menu", "loading"}) {
+        FakeGame g;
+        g.blocked = reason;
+        json r = json::parse(run_command(g, "q3", "spike.setActiveQuest", {{"formId", "0001A2B3"}}));
+        CHECK(r["ok"] == false);
+        CHECK(r["error"] == reason);
+        CHECK(g.setQuestCalls == 0);
+        CHECK(g.consoleLines.empty());
+    }
+    FakeGame g;
+    g.loaded = false;
+    g.blocked = "loading";
+    json r = json::parse(run_command(g, "q4", "spike.setActiveQuest", {{"formId", "0001A2B3"}}));
+    CHECK(r["error"] == "no save loaded");
+    CHECK(g.setQuestCalls == 0);
+}
+
+TEST_CASE("setActiveQuest rejects bad args and invalid, non-running or completed quests") {
+    FakeGame g;
+    auto err = [&](const json& args) {
+        json r = json::parse(run_command(g, "q5", "spike.setActiveQuest", args));
+        CHECK(r["ok"] == false);
+        return r["error"].get<std::string>();
+    };
+    CHECK(err(json::object()) == "bad command");                         // missing formId
+    CHECK(err({{"formId", true}}) == "bad command");                     // wrong type
+    CHECK(err({{"formId", -5}}) == "bad command");                       // negative number
+    CHECK(err({{"formId", 0}}) == "bad command");                        // FormID 0
+    CHECK(err({{"formId", 0x100000000ll}}) == "bad command");            // > u32
+    CHECK(err({{"formId", "xyz"}}) == "bad command");                    // not hex
+    CHECK(err({{"formId", "123456789"}}) == "bad command");              // 9 digits
+    CHECK(err({{"formId", "00C0FFEE"}}) == "quest not found");           // no such form
+    CHECK(err({{"formId", "00015169"}}) == "not a quest");               // a Stimpak
+    CHECK(err({{"formId", "000AAAAA"}}) == "quest not running");
+    CHECK(err({{"formId", "000BBBBB"}}) == "quest completed");
+    CHECK(g.consoleLines.empty());
+    CHECK(g.activeQuestId == "00014E86");  // unchanged by every refusal
+}
+
+TEST_CASE("setActiveQuest is a light command for the pump") {
+    CHECK_FALSE(is_heavy_command("spike.setActiveQuest"));
+}
+
+TEST_CASE("a game without setActiveQuest answers unknown command") {
+    struct Bare : FakeGame {
+        ttwds::proto::CommandResult setActiveQuest(const std::string& f) override {
+            return ttwds::proto::IGame::setActiveQuest(f);
+        }
+    } g;
+    json r = json::parse(run_command(g, "q6", "spike.setActiveQuest", {{"formId", "0001A2B3"}}));
+    CHECK(r["ok"] == false);
+    CHECK(r["error"] == "unknown command");
+}

@@ -49,6 +49,7 @@ public:
     proto::CommandResult getCharacter() override;
     proto::CommandResult getQuests() override;
     proto::CommandResult runAction(const std::string& action) override;
+    proto::CommandResult setActiveQuest(const std::string& formIdHex) override;
 
     // Readers that faulted once are switched off for the rest of the session.
     static constexpr uint32_t kHealth = 1u << 0, kHardcore = 1u << 1, kGlobals = 1u << 2,

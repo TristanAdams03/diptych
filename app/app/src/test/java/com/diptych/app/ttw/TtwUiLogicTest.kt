@@ -143,4 +143,14 @@ class TtwUiLogicTest {
         assertEquals("POI", mapMarkerTag(99))
         assertTrue(radarRangeUnits(filtered, listOf(0.0, 0.0, 0.0)) >= 16_000.0)
     }
+
+    @Test fun trackIsOfferedOnlyOnRunningUntrackedQuests() {
+        val running = TtwQuest("00014EA3", "Following in His Footsteps", active = true, stage = 10)
+        assertTrue(canTrackQuest(running, "0001F5A3"))
+        assertTrue(canTrackQuest(running, null))
+        assertFalse(canTrackQuest(running, "00014EA3")) // already tracked
+        assertFalse(canTrackQuest(running, "00014ea3")) // FormIDs compare case-insensitively
+        assertFalse(canTrackQuest(running.copy(completed = true), null))
+        assertFalse(canTrackQuest(running.copy(active = false), null)) // not started or stopped: the game refuses
+    }
 }

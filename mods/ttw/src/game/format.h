@@ -16,6 +16,20 @@ bool parse_form_id(const std::string& hex, uint32_t& out);
 // Console line for EquipItem / UnequipItem: NoUnequip 0, HideMessage 1.
 std::string equip_line(uint32_t formId);
 std::string unequip_line(uint32_t formId);
+// Console line that makes a quest the active (tracked) one: "SetActiveQuest 0001A2B3".
+// Going through the console lets the game refresh the compass, map markers and HUD itself.
+std::string set_active_quest_line(uint32_t formId);
+// What LookupFormByID found for spike.setActiveQuest. `running` / `completed` are TESQuest
+// flags bit 0 / bit 1, the same bits read_quests reports as active / completed.
+struct QuestTarget {
+    bool found = false;    // LookupFormByID returned a form
+    bool isQuest = false;  // ... and it is a TESQuest
+    bool running = false;
+    bool completed = false;
+};
+// nullptr when the quest can be made active, else the client-facing error
+// ("quest not found", "not a quest", "quest not running", "quest completed").
+const char* set_active_quest_error(const QuestTarget& q);
 // SystemColorManager::GetColor returns 0xRRGGBBxx; JG GetSystemColor shifts >> 8
 // (JG functions/fn_ui.cpp:193). -> {r, g, b}
 std::array<int, 3> rgb_from_system_color(uint32_t raw);

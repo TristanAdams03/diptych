@@ -138,18 +138,70 @@ internal fun kh2EndgameNoteTag(sectionTitle: String): String {
 }
 
 /**
- * Whether the save already settles a 100% line, judged from its title: a proof in hand, or a defeated boss from
- * [Kh2MapView.endgameChecks] ("Data Roxas" beats the shorter story "Roxas"). Null when nothing live matches.
+ * Whether the save already settles a 100% line, judged from its title: a proof in hand, a whole boss group from
+ * [Kh2MapView.endgameChecks] ("Data Organization XIII", "Absent Silhouettes"), a drive form at its top level, or one
+ * defeated boss ("Data Roxas" beats the shorter story "Roxas"). Null when nothing live matches.
  */
-internal fun kh2LiveDone(title: String, proofs: Kh2ProofsState?, checks: List<Kh2EndgameView>): Boolean? {
+internal fun kh2LiveDone(
+    title: String,
+    proofs: Kh2ProofsState?,
+    checks: List<Kh2EndgameView>,
+    forms: Kh2FormsState? = null,
+): Boolean? {
     fun has(s: String) = title.contains(s, ignoreCase = true)
     when {
         has("Proof of Connection") -> return proofs?.connection?.let { it > 0 }
         has("Proof of Nonexistence") -> return proofs?.nonexistence?.let { it > 0 }
         has("Proof of Peace") -> return proofs?.peace?.let { it > 0 }
+        // The full Data Organization includes the Data Absent Silhouettes; its proof settles it on its own.
+        has("Data Organization") ->
+            return if ((proofs?.nonexistence ?: 0) > 0) true else kh2AllDefeated(checks, KH2_DATA_ORG, KH2_ABSENT_SILHOUETTE)
+        has("Absent Silhouette") -> return kh2AllDefeated(checks, KH2_ABSENT_SILHOUETTE)
     }
+    kh2FormFor(title, forms)?.let { f -> return f.level?.let { it >= KH2_FORM_MAX_LEVEL } }
     fun key(c: Kh2EndgameView) = c.name.substringBefore(" (").trim()
     return checks.filter { key(it).isNotEmpty() && has(key(it)) }.maxByOrNull { key(it).length }?.defeated
+}
+
+internal const val KH2_DATA_ORG = "Data Org XIII"
+internal const val KH2_ABSENT_SILHOUETTE = "Absent Silhouette"
+
+/** True when every check in [categories] is defeated, false once one is known not to be, null while unread. */
+internal fun kh2AllDefeated(checks: List<Kh2EndgameView>, vararg categories: String): Boolean? {
+    val group = checks.filter { it.category in categories }
+    return when {
+        group.isEmpty() -> null
+        group.all { it.defeated == true } -> true
+        group.any { it.defeated == false } -> false
+        else -> null
+    }
+}
+
+/** A drive form's top level (the game caps every form at LV 7). */
+internal const val KH2_FORM_MAX_LEVEL = 7
+
+/**
+ * The live drive form behind a "Drive Form & Summon Leveling" line, matched on the title's first word ("Valor",
+ * "Limit (FM)", ...); null for other lines or before forms are read.
+ */
+internal fun kh2FormFor(title: String, forms: Kh2FormsState?): Kh2FormState? {
+    if (forms == null) return null
+    return when (title.trim().substringBefore(' ').substringBefore(':').lowercase()) {
+        "valor" -> forms.valor
+        "wisdom" -> forms.wisdom
+        "limit" -> forms.limit
+        "master" -> forms.master
+        "final" -> forms.final
+        else -> null
+    }
+}
+
+/** "LV 5/7", "LOCKED", or null while the form is unread; the same wording as the FORMS panel. */
+internal fun kh2FormTag(form: Kh2FormState?): String? = when {
+    form == null -> null
+    form.unlocked == false -> "LOCKED"
+    form.level == null -> null
+    else -> "LV ${form.level}/$KH2_FORM_MAX_LEVEL"
 }
 
 /** Short label for an endgame check category in the live boss tile. */
@@ -471,11 +523,14 @@ private fun ColumnScope.Kh2EndgameGuide(
                     )
                 }
                 if (!collapsed) {
+                    // Only the leveling section's lines name a form ("Valor: ...", "Final: ...").
+                    val forms = view.forms.takeIf { title.contains("Drive", ignoreCase = true) }
                     items(entries) { entry ->
                         val base = kh2EndgameNoteBase(title, entry)
                         Kh2EndgameCard(
                             item = entry,
-                            done = kh2LiveDone(entry.title, view.proofs, view.endgameChecks) == true,
+                            done = kh2LiveDone(entry.title, view.proofs, view.endgameChecks, forms) == true,
+                            liveTag = kh2FormTag(kh2FormFor(entry.title, forms)),
                             expanded = base in state.expandedEndgame,
                             pinned = notes.hasPin(base),
                             onToggle = { state.expandedEndgame = state.expandedEndgame.toggled(base) },
@@ -595,6 +650,7 @@ private fun Kh2SectionHeader(title: String, count: Int, pinnedCount: Int, collap
 private fun Kh2EndgameCard(
     item: GuideItem,
     done: Boolean,
+    liveTag: String? = null,
     expanded: Boolean,
     pinned: Boolean,
     onToggle: () -> Unit,
@@ -626,6 +682,13 @@ private fun Kh2EndgameCard(
                     maxLines = if (expanded) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
+        if (liveTag != null) {
+            Text(
+                liveTag,
+                color = if (done) Kh2Colors.Hp else Kh2Colors.Text,
+                fontFamily = Fredoka, fontWeight = FontWeight.W700, fontSize = 11.sp, maxLines = 1, softWrap = false,
+            )
         }
         // Like the ENDGAME list: nothing left to pin once the save shows it done.
         if (!done) Kh2NoteButton(pinned = pinned, what = item.title, onPin = onPin)

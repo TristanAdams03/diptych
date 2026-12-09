@@ -52,6 +52,16 @@ internal fun friendlyTtwError(error: String?): String = when (error) {
     else -> error
 }
 
+/** [friendlyTtwError] worded for a quest switch ("in menu" is about quests here, not items). */
+internal fun friendlyQuestSwitchError(error: String?): String = when (error) {
+    "in menu" -> "Close menu or dialogue to switch quests"
+    "unknown command" -> "Update ttw_dualscreen.dll to switch quests"
+    "quest completed" -> "That quest is already completed"
+    "quest not running" -> "That quest isn't running"
+    "quest not found", "not a quest" -> "Quest not found in this game"
+    else -> friendlyTtwError(error)
+}
+
 /** Everything the TTW screens show: the plugin's handshake, the last `spike` frame, and the link's health. */
 @Immutable
 data class TtwUi(
@@ -71,6 +81,8 @@ data class TtwUi(
     val inventorySupported: Boolean = true,
     val characterSupported: Boolean = true,
     val questsSupported: Boolean = true,
+    /** False once the plugin answered `spike.setActiveQuest` with `unknown command` (an older DLL); hides TRACK. */
+    val questSwitchSupported: Boolean = true,
 ) {
     /** Strips per-frame telemetry (`frame`, `ms`, `snapUs`) so idle 5Hz frames don't trigger dashboard recompositions. */
     fun steady(): TtwUi = copy(state = state?.steady())
@@ -123,7 +135,14 @@ class TtwClient(
     @Volatile private var lastAutoCharMs = 0L
     @Volatile private var lastAutoQuestMs = 0L
     @Volatile private var lastAutoWorldMs = 0L
+    /**
+     * The quest log is out of date (the tracked quest changed, or a switch landed) but the 2.5 s throttle held the
+     * re-fetch back; the first state frame after the window clears sends it instead of the change being dropped.
+     */
+    @Volatile private var questRefreshPending = false
     @Volatile private var initialFetchJob: Job? = null
+    /** Command id -> the FormID a pending `spike.setActiveQuest` asked for, to name the quest if the reply doesn't. */
+    private val pendingQuestTargets = ConcurrentHashMap<String, String>()
     private val noteSeq = AtomicInteger(0)
 
     override fun log(line: String) {
@@ -190,6 +209,13 @@ class TtwClient(
         command(CMD_EQUIP_ITEM, buildJsonObject { put("formId", formId) })
 
     /**
+     * Makes the quest with [formId] (`XXXXXXXX`) the tracked one, as the Pip-Boy's quest list does. On ok the quest
+     * log is re-fetched at once; the plugin refuses in menus and loads, and older plugins answer `unknown command`.
+     */
+    fun setActiveQuest(formId: String): String? =
+        command(CMD_SET_QUEST, buildJsonObject { put("formId", formId) })?.also { pendingQuestTargets[it] = formId }
+
+    /**
      * First snapshot of a loaded save: fetches inventory, character and quests [INITIAL_FETCH_GAP_MS] apart instead
      * of in one burst, so the plugin (which drains several queued commands per game frame) does not run all three
      * heavy readers in the frame right after the load. The change-detection throttles start at [now], as before.
@@ -207,6 +233,7 @@ class TtwClient(
         }
         if (curUi.questsSupported) {
             lastAutoQuestMs = now
+            questRefreshPending = false // this fetch reads the log fresh
             steps.add { fetchQuests() }
         }
         initialFetchJob?.cancel()
@@ -282,10 +309,13 @@ class TtwClient(
                     inventorySupported = true,
                     characterSupported = true,
                     questsSupported = true,
+                    questSwitchSupported = true,
                 )
             }
             pendingCmds.clear()
+            pendingQuestTargets.clear()
             autoFetchedForSave = false
+            questRefreshPending = false
             if (opened) {
                 // OkHttp's reader thread delivers frames and then the close (or a read failure), so this follows the
                 // socket's last frame. emit, not tryEmit: a full buffer waits instead of dropping it.
@@ -334,6 +364,7 @@ class TtwClient(
                 if (!m.data.saveLoaded) {
                     autoFetchedForSave = false
                     prevAutoState = null
+                    questRefreshPending = false
                     initialFetchJob?.cancel()
                 } else if (ws != null) {
                     val curUi = _ui.value
@@ -361,8 +392,12 @@ class TtwClient(
                             lastAutoCharMs = now
                             fetchCharacter()
                         }
-                        if (prevState.activeQuest != m.data.activeQuest && curUi.questsSupported && now - lastAutoQuestMs >= throttleMs) {
+                        // A change inside the throttle window is remembered, not dropped: prevAutoState moves on every
+                        // frame, so this frame is the only one that would ever see it.
+                        if (prevState.activeQuest != m.data.activeQuest) questRefreshPending = true
+                        if (questRefreshPending && curUi.questsSupported && now - lastAutoQuestMs >= throttleMs) {
                             lastAutoQuestMs = now
+                            questRefreshPending = false
                             fetchQuests()
                         }
                         if ((prevState.cell != m.data.cell || prevState.worldspace != m.data.worldspace) && now - lastAutoWorldMs >= throttleMs) {
@@ -415,7 +450,9 @@ class TtwClient(
 
     private fun handleResult(cmdName: String?, m: TtwMsg.Result, line: String) {
         var refreshInv = false
+        var refreshQuests = false
         var scheduleNoteClear = false
+        val questTarget = pendingQuestTargets.remove(m.id)
         val isBgFetch = cmdName == CMD_INVENTORY || cmdName == CMD_CHARACTER || cmdName == CMD_QUESTS
         _ui.update { cur ->
             var next = if (isBgFetch) cur else cur.copy(lastResult = line)
@@ -449,6 +486,20 @@ class TtwClient(
                         next = next.copy(actionNote = friendlyTtwError(m.error))
                         scheduleNoteClear = true
                     }
+                }
+                CMD_SET_QUEST -> {
+                    if (m.ok) {
+                        val formId = m.data?.get("formId")?.jsonPrimitive?.contentOrNull ?: questTarget
+                        val name = m.data?.get("name")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                            ?: cur.quests?.quests?.firstOrNull { it.formId.equals(formId, ignoreCase = true) }?.name
+                            ?: "quest"
+                        next = next.copy(actionNote = "Tracking $name", questSwitchSupported = true)
+                        refreshQuests = cur.questsSupported
+                    } else {
+                        if (m.error == "unknown command") next = next.copy(questSwitchSupported = false)
+                        next = next.copy(actionNote = friendlyQuestSwitchError(m.error))
+                    }
+                    scheduleNoteClear = true
                 }
                 CMD_DUMP_WORLD -> {
                     if (m.ok) {
@@ -501,6 +552,13 @@ class TtwClient(
             }
         }
         if (refreshInv && ws != null) fetchInventory()
+        if (refreshQuests && ws != null) {
+            // Straight away, outside the throttle. It restarts the window, so the state frame that then shows the new
+            // tracked quest only queues one follow-up read 2.5 s later.
+            lastAutoQuestMs = clock()
+            questRefreshPending = false
+            fetchQuests()
+        }
     }
 
     private suspend fun pingLoop() {
