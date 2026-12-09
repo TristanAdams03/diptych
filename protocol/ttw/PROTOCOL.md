@@ -9,7 +9,7 @@ Example frames for each message are in `fixtures/`.
 | S->C | `welcome` | `plugin:"0.0.1-spike"`, `protocol:0`, `game:string`, `xnvse:string`, `ttw:bool`, `features:["spike"]` | welcome.json |
 | C->S | `subscribe` | `topics:["spike"]`, `rateHz:int 1..10` | subscribe.json |
 | S->C | `state` | `topic:"spike"`, `data:{...}` (below) | state_spike.json |
-| C->S | `command` | `id:string`, `name:"spike.equipFirstWeapon"\|"spike.dumpWorld"\|"spike.inventory"\|"spike.equipItem"\|"spike.character"\|"spike.quests"\|"spike.action"\|"spike.setFrameCap"`, `args:{...}` | command_equip.json |
+| C->S | `command` | `id:string`, `name:"spike.equipFirstWeapon"\|"spike.dumpWorld"\|"spike.inventory"\|"spike.equipItem"\|"spike.character"\|"spike.quests"\|"spike.action"\|"spike.setFrameCap"\|"spike.profile"`, `args:{...}` | command_equip.json |
 | S->C | `result` | `id:string`, `ok:bool`, `error:string\|null`, `data:object\|null` | result_ok.json, result_no_save.json |
 | C->S | `ping` | `t:int` | ping.json |
 | S->C | `pong` | `t:int` | pong.json |
@@ -40,6 +40,7 @@ where each color is `[r,g,b]`. (`h2o`, `fod`, `slp` are non-null only when `hard
 - `spike.quests` ok -> `data:{activeQuestId:string|null, quests:[{formId,name,active,completed,stage,objectives:[{id,text,completed}]}]}`
 - `spike.action` (`args:{action:"quicksave"}`) ok -> `data:{action:string}`
 - `spike.setFrameCap` (`args:{hz:number}`; `0` = off, else 20..240, fractional allowed; `{}`/no `hz` = query only; works with no save loaded) ok -> `data:{hz:number, enabled:bool, periodUs:number, iniHz:number, frames:int, avgWaitUs:int, maxWaitUs:int, late:int, reanchors:int}` (counters cover the current 30 s perf window). Errors: `bad frame cap` (out of range), `bad command` (`hz` not a number).
+- `spike.profile` (`args:{on?:bool, thresholdMs?:number}`; `thresholdMs` 1..1000; absent/`null` keys keep their value, `{}`/no args = query only; works with no save loaded) ok -> `data:{on:bool, thresholdMs:number, samples:int, avgSuspendUs:int, maxSuspendUs:int, failures:int, intervalMs:int, dropped:int}` (`samples`/suspend/`failures` since the profiler was last turned on; `intervalMs` 1, or 4 after a suspend over 2 ms; `dropped` = samples lost to a full ring). Measurement only: lines go to `ttw_dualscreen.log` (`prof: ...`). Errors: `bad threshold`, `bad command` (`on` not a bool or `thresholdMs` not a number), `profiler failed to start`.
 - Every failed `result` has `ok:false`, `error:<string below>`, `data:null`.
 
 ## Error strings

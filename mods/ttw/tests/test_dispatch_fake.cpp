@@ -435,3 +435,72 @@ TEST_CASE("a game without setFrameCap answers unknown command") {
     CHECK(r["ok"] == false);
     CHECK(r["error"] == "unknown command");
 }
+
+TEST_CASE("profile turns the profiler on and off, sets the threshold and reports, with no save") {
+    FakeGame g;
+    g.loaded = false;
+    g.blocked = "loading";
+    json r = json::parse(run_command(g, "p1", "spike.profile", {{"on", true}, {"thresholdMs", 25}}));
+    CHECK(r["ok"] == true);
+    CHECK(r["data"]["on"] == true);
+    CHECK(r["data"]["thresholdMs"].get<double>() == doctest::Approx(25.0));
+    for (const char* k : {"samples", "avgSuspendUs", "maxSuspendUs", "failures", "intervalMs", "dropped"})
+        CHECK_MESSAGE(r["data"].contains(k), k);
+
+    // No args, {} and nulls only report.
+    for (const json& args : {json(), json::object(), json{{"on", nullptr}, {"thresholdMs", nullptr}}}) {
+        json q = json::parse(run_command(g, "p2", "spike.profile", args));
+        CHECK(q["ok"] == true);
+        CHECK(q["data"]["on"] == true);
+        CHECK(q["data"]["thresholdMs"].get<double>() == doctest::Approx(25.0));
+    }
+
+    json t = json::parse(run_command(g, "p3", "spike.profile", {{"thresholdMs", 12.5}}));  // threshold alone
+    CHECK(t["data"]["on"] == true);
+    CHECK(t["data"]["thresholdMs"].get<double>() == doctest::Approx(12.5));
+
+    json off = json::parse(run_command(g, "p4", "spike.profile", {{"on", false}}));
+    CHECK(off["ok"] == true);
+    CHECK(off["data"]["on"] == false);
+    CHECK(g.profileCalls == 6);
+}
+
+TEST_CASE("profile rejects bad args and thresholds, and reports a failed start") {
+    FakeGame g;
+    auto err = [&](const json& args) {
+        json r = json::parse(run_command(g, "p5", "spike.profile", args));
+        CHECK(r["ok"] == false);
+        return r["error"].get<std::string>();
+    };
+    CHECK(err({{"on", 1}}) == "bad command");            // not a bool
+    CHECK(err({{"on", "true"}}) == "bad command");
+    CHECK(err({{"thresholdMs", "20"}}) == "bad command");  // not a number
+    CHECK(err(json::array({true})) == "bad command");
+    CHECK(err({{"thresholdMs", 0.5}}) == "bad threshold");
+    CHECK(err({{"thresholdMs", 1001}}) == "bad threshold");
+    CHECK(err({{"on", true}, {"thresholdMs", -1}}) == "bad threshold");  // nothing applied
+    CHECK_FALSE(g.profiler.st.on);
+    CHECK(g.profiler.st.thresholdMs == doctest::Approx(20.0));
+    g.profiler.startError = "profiler failed to start";
+    CHECK(err({{"on", true}}) == "profiler failed to start");
+    CHECK_FALSE(g.profiler.st.on);
+}
+
+TEST_CASE("profile routes to the main thread and is a light command") {
+    Subscription sub;
+    auto in = classify(R"({"type":"command","id":"p6","name":"spike.profile","args":{"on":true}})", ServerInfo{}, sub);
+    CHECK(in.route == Route::MainThread);
+    CHECK(in.commandArgs["on"] == true);
+    CHECK_FALSE(is_heavy_command("spike.profile"));
+}
+
+TEST_CASE("a game without profile answers unknown command") {
+    struct Bare : FakeGame {
+        ttwds::proto::CommandResult profile(std::optional<bool> on, std::optional<double> ms) override {
+            return ttwds::proto::IGame::profile(on, ms);
+        }
+    } g;
+    json r = json::parse(run_command(g, "p7", "spike.profile", json::object()));
+    CHECK(r["ok"] == false);
+    CHECK(r["error"] == "unknown command");
+}

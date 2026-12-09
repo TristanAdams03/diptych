@@ -75,6 +75,8 @@ TEST_CASE("shipped ini parses cleanly") {
     CHECK(c.port == 7960);
     CHECK(c.logLevel == LogLevel::Info);
     CHECK(c.frameCapHz == 0.0);  // shipped off: GameNative's own limiter stays in charge
+    CHECK_FALSE(c.profilerOn);   // measurement only, never on by default
+    CHECK(c.profilerThresholdMs == doctest::Approx(20.0));
     CHECK(c.warnings.empty());
 }
 
@@ -92,6 +94,22 @@ TEST_CASE("config FrameCapHz: fractional caps, 0 = off, range 20..240") {
         REQUIRE_MESSAGE(c.warnings.size() == 1, v);
         CHECK(c.warnings[0].find("FrameCapHz") != std::string::npos);
     }
+}
+
+TEST_CASE("config [Profiler]: Mode off|on, ThresholdMs 1..1000") {
+    Config d = parse_config("");
+    CHECK_FALSE(d.profilerOn);
+    CHECK(d.profilerThresholdMs == doctest::Approx(20.0));
+    Config c = parse_config("[profiler]\nMode = ON\nThresholdMs=33.5 ; hitches only\n");
+    CHECK(c.profilerOn);
+    CHECK(c.profilerThresholdMs == doctest::Approx(33.5));
+    CHECK(c.warnings.empty());
+    Config bad = parse_config("[Profiler]\nMode=sometimes\nThresholdMs=0\n");
+    CHECK_FALSE(bad.profilerOn);
+    CHECK(bad.profilerThresholdMs == doctest::Approx(20.0));
+    CHECK(bad.warnings.size() == 2);
+    CHECK(parse_config("[Profiler]\nThresholdMs=1001\n").warnings.size() == 1);
+    CHECK(parse_config("[Pacing]\nMode=on\n").profilerOn == false);  // Mode outside [Profiler]
 }
 
 TEST_CASE("log level names") {

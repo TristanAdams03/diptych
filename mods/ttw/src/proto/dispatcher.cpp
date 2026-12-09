@@ -103,6 +103,24 @@ bool frame_cap_arg(const json& args, std::optional<double>& out) {
     out = h->get<double>();
     return true;
 }
+
+// spike.profile's args: {"on": bool, "thresholdMs": number}, each optional (absent or null = keep);
+// no args at all only reports.
+bool profile_args(const json& args, std::optional<bool>& on, std::optional<double>& thresholdMs) {
+    on.reset();
+    thresholdMs.reset();
+    if (args.is_null()) return true;
+    if (!args.is_object()) return false;
+    if (auto o = args.find("on"); o != args.end() && !o->is_null()) {
+        if (!o->is_boolean()) return false;
+        on = o->get<bool>();
+    }
+    if (auto t = args.find("thresholdMs"); t != args.end() && !t->is_null()) {
+        if (!t->is_number()) return false;
+        thresholdMs = t->get<double>();
+    }
+    return true;
+}
 }  // namespace
 
 std::string run_command(IGame& game, const std::string& id, const std::string& name, const json& args) {
@@ -117,9 +135,18 @@ std::string run_command(IGame& game, const std::string& id, const std::string& n
         const bool isAction = name == "spike.action";
         const bool isSetQuest = name == "spike.setActiveQuest";
         const bool isFrameCap = name == "spike.setFrameCap";
+        const bool isProfile = name == "spike.profile";
         if (!isEquipFirst && !isDumpWorld && !isInventory && !isEquipItem && !isCharacter && !isQuests && !isAction &&
-            !isSetQuest && !isFrameCap) {
+            !isSetQuest && !isFrameCap && !isProfile) {
             r.error = "unknown command";
+        } else if (isProfile) {
+            // Before the save check, like setFrameCap: it measures menus and loading too.
+            std::optional<bool> on;
+            std::optional<double> thresholdMs;
+            if (!profile_args(args, on, thresholdMs))
+                r.error = "bad command";
+            else
+                r = game.profile(on, thresholdMs);
         } else if (isFrameCap) {
             // Before the save check: the pacer runs in menus and at the main menu too.
             std::optional<double> hz;

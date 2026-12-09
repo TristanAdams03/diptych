@@ -30,6 +30,7 @@
 #include "game/log.h"
 #include "game/pacer.h"
 #include "game/perf.h"
+#include "game/profiler_win.h"
 #include "game/readers.h"
 #include "proto/messages.h"
 #include "proto/pump.h"
@@ -90,6 +91,9 @@ struct PerfClock {
 // Exact-rate main-loop frame cap ([Pacing] FrameCapHz, spike.setFrameCap); main thread only.
 ttwds::game::FramePacer g_pacer;
 bool g_timerPeriodSet = false;  // timeBeginPeriod(1) is held while the cap is on
+// Sampling slow-frame profiler ([Profiler], spike.profile). Leaked like g_log and g_server: no
+// static destructor ever joins its sampler thread at process exit.
+ttwds::game::SamplingProfiler& g_prof = *new ttwds::game::SamplingProfiler(g_log);
 
 void log_container_inis() {
     char home[MAX_PATH] = {};
@@ -131,6 +135,7 @@ void flush_perf_window(const char* reason, ULONGLONG nowMs) {
                    g_pacer.enabled() ? ttwds::game::pace_summary(g_pacer).c_str() : "");
     g_perf.reset(nowMs);
     g_pacer.resetStats();
+    g_prof.flushWindow(reason);
 }
 
 int64_t qpc_ns() {
@@ -169,7 +174,9 @@ void pace_frame() {
     const int64_t now = qpc_ns();
     const int64_t deadline = g_pacer.plan(now);
     if (deadline > now) {
+        g_prof.setPaceWait(true);  // samples taken in our own wait are not game work
         wait_until_ns(deadline);
+        g_prof.setPaceWait(false);
         g_pacer.started(qpc_ns());
     } else {
         g_pacer.started(now);
@@ -310,6 +317,7 @@ void init_once() {
     g_log.info("%s %s (log level %s)", kPluginName, kPluginVersionString, ttwds::game::log_level_name(g_cfg.logLevel));
     g_log.info("ini: %s%s", (g_dir + "ttw_dualscreen.ini").c_str(), ini.empty() ? " (missing or empty; defaults)" : "");
     for (const auto& w : g_cfg.warnings) g_log.info("ini warning: %s", w.c_str());
+    g_prof.init(g_cfg.profilerThresholdMs, g_perf.freq.QuadPart);
     g_pacer.setRateHz(g_cfg.frameCapHz);
     if (g_pacer.enabled())
         g_log.info("pace: frame cap %.3f Hz from ini (period %lld ns; GameNative's FPS limiter must be off)",
@@ -341,12 +349,17 @@ void on_main_loop() {
         g_mainTid = tid;
         if (g_game) g_game->setMainThread(tid);
         g_log.info("first MainGameLoop (main thread %lu)", tid);
+        // The sampler needs the main thread's handle and stack bounds, so it starts here.
+        if (g_cfg.profilerOn) {
+            if (const char* err = g_prof.configure(true, std::nullopt)) g_log.info("prof: [Profiler] Mode=on: %s", err);
+        }
     } else if (tid != g_mainTid) {
         if (!g_wrongThreadLogged) g_log.info("MainGameLoop on unexpected thread %lu; skipped", tid);
         g_wrongThreadLogged = true;
         return;
     }
     pace_frame();
+    if (g_prof.on()) g_prof.onFrame(qpc_ns());  // attributes the frame that just ended (after the pacer's wait)
     if (!g_server || !g_game) return;
     const ULONGLONG nowMs = GetTickCount64();
     LARGE_INTEGER tStart{};
@@ -395,6 +408,7 @@ void on_main_loop() {
         } else {
             g_perf.reset(nowMs);
             g_pacer.resetStats();
+            g_prof.flushWindow("30s");
         }
     }
 }
@@ -448,6 +462,7 @@ void message_handler(NVSEMessagingInterface::Message* msg) {
         case NVSEMessagingInterface::kMessage_ExitGame:
         case NVSEMessagingInterface::kMessage_ExitGame_Console:
             flush_perf_window("exit", GetTickCount64());
+            g_prof.shutdown();
             g_log.info("exit game: stopping server");
             if (g_server) g_server->stop();
             break;
@@ -504,6 +519,7 @@ bool NVSEPlugin_Load(NVSEInterface* nvse) {
     g_game = new ttwds::game::NvseGame(g_log);
     g_game->setConsole(console);
     g_game->setPacer(&g_pacer, apply_frame_cap, g_cfg.frameCapHz);
+    g_game->setProfiler(&g_prof);
     // Register before starting the server so a failed Load never leaves a socket open.
     if (!g_messaging->RegisterListener(g_handle, "NVSE", message_handler)) {
         g_log.info("load: RegisterListener failed");

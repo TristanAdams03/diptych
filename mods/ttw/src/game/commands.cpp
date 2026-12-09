@@ -13,6 +13,7 @@
 #include "game/format.h"
 #include "game/log.h"
 #include "game/pacer.h"
+#include "game/profiler.h"
 #include "game/readers.h"
 #include "game/seh.h"
 
@@ -870,6 +871,12 @@ proto::CommandResult NvseGame::setFrameCap(std::optional<double> hz) {
     r.ok = true;
     r.data = frame_cap_json(*pacer_, iniFrameCapHz_);
     return r;
+}
+
+// spike.profile: like setFrameCap, no engine access; the sampler thread lives in profiler_win.cpp.
+proto::CommandResult NvseGame::profile(std::optional<bool> on, std::optional<double> thresholdMs) {
+    if (!onMainThread()) return fail("not on main thread");
+    return profile_command(profiler_, on, thresholdMs);
 }
 
 proto::CommandResult NvseGame::dumpWorld() {

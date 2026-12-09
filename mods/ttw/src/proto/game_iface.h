@@ -63,6 +63,11 @@ public:
     // Main-loop frame cap (spike.setFrameCap): a value sets it (0 = off), nullopt only reports.
     // Needs no save and is never blocked: it touches the plugin's pacer, not the game.
     virtual CommandResult setFrameCap(std::optional<double>) { return {false, "unknown command", nullptr}; }
+    // Sampling slow-frame profiler (spike.profile): on / thresholdMs set when present; both absent
+    // only reports. Needs no save and is never blocked, like setFrameCap.
+    virtual CommandResult profile(std::optional<bool>, std::optional<double>) {
+        return {false, "unknown command", nullptr};
+    }
 };
 
 }  // namespace ttwds::proto

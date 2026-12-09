@@ -5,7 +5,25 @@
 
 #include "game/format.h"
 #include "game/pacer.h"
+#include "game/profiler.h"
 #include "proto/game_iface.h"
+
+// Stands in for profiler_win.cpp's SamplingProfiler: records what spike.profile asked for.
+struct FakeProfiler : ttwds::game::IProfilerControl {
+    ttwds::game::ProfilerStatus st;
+    const char* startError = nullptr;  // e.g. "profiler failed to start"
+    int configureCalls = 0;
+    const char* configure(std::optional<bool> on, std::optional<double> thresholdMs) override {
+        ++configureCalls;
+        if (thresholdMs) st.thresholdMs = *thresholdMs;
+        if (on) {
+            if (*on && !st.on && startError) return startError;
+            st.on = *on;
+        }
+        return nullptr;
+    }
+    ttwds::game::ProfilerStatus status() const override { return st; }
+};
 
 struct FakeGame : ttwds::proto::IGame {
     bool loaded = true;
@@ -114,6 +132,13 @@ struct FakeGame : ttwds::proto::IGame {
             pacer.setRateHz(*hz);
         }
         return {true, "", ttwds::game::frame_cap_json(pacer, iniCapHz)};
+    }
+    // Same shared command logic as NvseGame::profile.
+    FakeProfiler profiler;
+    int profileCalls = 0;
+    ttwds::proto::CommandResult profile(std::optional<bool> on, std::optional<double> thresholdMs) override {
+        ++profileCalls;
+        return ttwds::game::profile_command(&profiler, on, thresholdMs);
     }
     ttwds::proto::CommandResult runAction(const std::string& action) override {
         ++actionCalls;

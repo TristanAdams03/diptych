@@ -22,6 +22,7 @@ namespace ttwds::game {
 
 class Logger;
 class FramePacer;
+class IProfilerControl;
 
 class NvseGame : public proto::IGame {
 public:
@@ -48,6 +49,8 @@ public:
         applyFrameCap_ = apply;
         iniFrameCapHz_ = iniHz;
     }
+    // spike.profile drives the sampling profiler (profiler_win.h) through this.
+    void setProfiler(IProfilerControl* profiler) { profiler_ = profiler; }
 
     bool saveLoaded() override { return loaded_; }
     const char* blockedReason() override;
@@ -61,6 +64,7 @@ public:
     proto::CommandResult runAction(const std::string& action) override;
     proto::CommandResult setActiveQuest(const std::string& formIdHex) override;
     proto::CommandResult setFrameCap(std::optional<double> hz) override;
+    proto::CommandResult profile(std::optional<bool> on, std::optional<double> thresholdMs) override;
 
     // Readers that faulted once are switched off for the rest of the session.
     static constexpr uint32_t kHealth = 1u << 0, kHardcore = 1u << 1, kGlobals = 1u << 2,
@@ -89,6 +93,7 @@ private:
     const FramePacer* pacer_ = nullptr;
     void (*applyFrameCap_)(double) = nullptr;
     double iniFrameCapHz_ = 0.0;
+    IProfilerControl* profiler_ = nullptr;
     uint32_t mainTid_ = 0;
     bool loaded_ = false;
     // FormIDs (never pointers) of the TTW and calendar globals; 0 = not present.

@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cctype>
 #include "game/pacer.h"
+#include "game/profiler.h"
 
 namespace ttwds::game {
 
@@ -105,6 +106,17 @@ Config parse_config(std::string_view text) {
                 c.frameCapHz = hz;
             else
                 c.warnings.push_back("FrameCapHz '" + std::string(value) + "' rejected (0 or 20..240); pacing off");
+        } else if (section == "profiler" && key == "mode") {
+            const std::string v = lower(value);
+            if (v == "on") c.profilerOn = true;
+            else if (v == "off") c.profilerOn = false;
+            else c.warnings.push_back("Profiler Mode '" + std::string(value) + "' unknown; using off");
+        } else if (section == "profiler" && key == "thresholdms") {
+            double ms = 0.0;
+            if (parse_frame_cap(value, ms) && valid_profile_threshold(ms))
+                c.profilerThresholdMs = ms;
+            else
+                c.warnings.push_back("Profiler ThresholdMs '" + std::string(value) + "' rejected (1..1000); using 20");
         }
     }
     return c;
