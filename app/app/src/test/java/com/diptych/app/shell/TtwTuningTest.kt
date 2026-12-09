@@ -44,21 +44,24 @@ class TtwTuningTest {
     }
 
     @Test
-    fun prefsOverridesKeep1080pAndAddGpuRelief() {
+    fun prefsOverridesRender900pAndAddGpuRelief() {
         val display = TtwTuning.PREFS_OVERRIDES.getValue("Display")
-        assertEquals("1920", display["iSize W"])
-        assertEquals("1080", display["iSize H"])
+        // Thor preset: 1600x900 upscaled by GameNative FSR (container Screen Size 1600x900).
+        assertEquals("1600", display["iSize W"])
+        assertEquals("900", display["iSize H"])
         assertEquals("0", display["bTransparencyMultisampling"])
         assertEquals("4", display["iMaxAnisotropy"])
 
         val lod = TtwTuning.PREFS_OVERRIDES.getValue("LOD")
-        assertEquals("10", lod["fLODFadeOutMultItems"])
-        assertEquals("10", lod["fLODFadeOutMultObjects"])
+        assertEquals("4", lod["fLODFadeOutMultItems"])
+        assertEquals("8", lod["fLODFadeOutMultObjects"])
         assertEquals("10", lod["fLODFadeOutMultActors"])
 
         val out = TtwTuning.mergeIni(null, TtwTuning.PREFS_OVERRIDES)
-        assertTrue(out.contains("[LOD]\r\nfLODFadeOutMultItems=10"))
+        assertTrue(out.contains("[LOD]\r\nfLODFadeOutMultItems=4\r\nfLODFadeOutMultObjects=8\r\nfLODFadeOutMultActors=10"))
         assertTrue(out.contains("bTransparencyMultisampling=0"))
+        assertTrue(out.contains("[BlurShaderHDR]\r\nfBlurRadius=5.0000"))
+        assertTrue(out.contains("[ScreenSplatter]\r\nbScreenSplatterEnabled=0"))
     }
 
     @Test
@@ -73,10 +76,13 @@ class TtwTuningTest {
         }
         assertEquals("200", display["fShadowLODStartFade"])
         assertEquals("1000", display["fSpecularLODStartFade"])
-        assertEquals("1000", display["fLightLODStartFade"])
-        // Existing actor-shadow tuning stays.
-        assertEquals("1", display["bDoActorShadows"])
-        assertEquals("512", display["iShadowMapResolution"])
+        assertEquals("1500", display["fLightLODStartFade"])
+        // Phase 1: actor shadows and refraction off too.
+        for (key in listOf("bDrawShadows", "bDoActorShadows", "iActorShadowCount", "iActorShadowCountInt",
+            "iActorShadowCountExt", "bUseRefractionShader")) {
+            assertEquals("Display $key", "0", display[key])
+        }
+        assertEquals("0", p.getValue("ImageSpace")["iRadialBlurLevel"])
 
         val water = p.getValue("Water")
         assertEquals("0", water["bUseWaterHiRes"])
@@ -85,7 +91,7 @@ class TtwTuningTest {
 
         val grass = p.getValue("Grass")
         assertEquals("100", grass["iMinGrassSize"])
-        assertEquals("3500", grass["fGrassStartFadeDistance"])
+        assertEquals("6000", grass["fGrassStartFadeDistance"])
 
         assertEquals("10", p.getValue("Decals")["fDecalLifetime"])
         val terrain = p.getValue("TerrainManager")
@@ -105,7 +111,7 @@ class TtwTuningTest {
         assertEquals("1", general["bUseThreadedAI"])
         assertEquals("3", general["iNumHWThreads"])
         // FalloutCustom.ini is applied last, so its grass fade must agree with FalloutPrefs.ini.
-        assertEquals("3500", TtwTuning.CUSTOM_OVERRIDES.getValue("Grass")["fGrassStartFadeDistance"])
+        assertEquals("6000", TtwTuning.CUSTOM_OVERRIDES.getValue("Grass")["fGrassStartFadeDistance"])
         assertEquals(
             TtwTuning.PREFS_OVERRIDES.getValue("Grass")["fGrassStartFadeDistance"],
             TtwTuning.CUSTOM_OVERRIDES.getValue("Grass")["fGrassStartFadeDistance"],
@@ -117,6 +123,8 @@ class TtwTuningTest {
         val tt = TtwTuning.NVTF_OVERRIDES.getValue("ThreadingTweaks")
         assertEquals("1", tt["iReplaceTextureCreationLocks"])
         assertEquals("1", tt["bAddPauseToSpinLocks"])
+        // Multithreaded geometry precache crashed on the Thor under FEX.
+        assertEquals("0", tt["iReplaceGeometryPrecacheLocks"])
         assertEquals("1", TtwTuning.NVTF_OVERRIDES.getValue("Main")["bEnableThreadingTweaks"])
 
         val merged = TtwTuning.mergeIni("[Main]\r\nbGTCFix=0\r\n", TtwTuning.NVTF_OVERRIDES)
@@ -138,8 +146,71 @@ class TtwTuningTest {
             assertTrue("dxvk.conf missing '$expected'", expected in lines)
         }
         assertFalse("dxgi.emulateUMA must stay off", TtwTuning.DXVK_CONF_TEXT.contains("emulateUMA"))
+        // GameNative never reads the game-root file: the header says so and carries the DXVK_CONFIG line.
+        assertTrue(TtwTuning.DXVK_CONF_TEXT.contains("GameNative NEVER reads this file"))
+        assertTrue(lines.contains("#   " + TtwTuning.GAMENATIVE_DXVK_CONFIG))
         // One value per option: a later duplicate would silently win in DXVK.
         val keys = lines.filter { it.isNotEmpty() && !it.startsWith("#") }.map { it.substringBefore('=').trim() }
         assertEquals(keys.size, keys.toSet().size)
+    }
+
+    @Test
+    fun thorGpuReliefAppliesToPrefsAndCustom() {
+        for (overrides in listOf(TtwTuning.PREFS_OVERRIDES, TtwTuning.CUSTOM_OVERRIDES)) {
+            for ((sec, kvs) in TtwTuning.THOR_GPU_RELIEF) {
+                for ((key, value) in kvs) assertEquals("$sec $key", value, overrides.getValue(sec)[key])
+            }
+        }
+    }
+
+    @Test
+    fun stewieWeaponDamageFixMovesToIniSection() {
+        val tweaks = TtwTuning.STEWIE_OVERRIDES.getValue("Tweaks")
+        assertEquals("1", tweaks["bRemoveChemWarnOffIMOD"])
+        assertEquals("1", tweaks["bMinBloodSplatterHealthDamage"])
+        assertEquals("0", TtwTuning.STEWIE_OVERRIDES.getValue("INI")["bWeaponDamageStagesFix"])
+
+        val stale = "[Tweaks]\r\nbWeaponDamageStagesFix = 0\r\nbDisableHitShader = 0\r\nbWeaponDamageStagesFix=0 ; dup\r\n" +
+            "[INI]\r\nbWeaponDamageStagesFix = 1 ; default\r\n"
+        val once = TtwTuning.mergeIni(stale, TtwTuning.STEWIE_OVERRIDES)
+        val twice = TtwTuning.mergeIni(once, TtwTuning.STEWIE_OVERRIDES)
+        assertEquals(once, twice)
+        val tweaksBlock = once.substringAfter("[Tweaks]").substringBefore("[INI]")
+        assertFalse(tweaksBlock.contains("bWeaponDamageStagesFix", ignoreCase = true))
+        assertTrue(tweaksBlock.contains("bDisableHitShader = 1"))
+        assertTrue(once.contains("[INI]\r\nbWeaponDamageStagesFix = 0 ; default"))
+        assertFalse("REMOVE sentinel must never be written", once.contains('\u0000'))
+
+        // A file without [INI] gains it; the stale [Tweaks] line is still dropped.
+        val fresh = TtwTuning.mergeIni("[Tweaks]\r\nbWeaponDamageStagesFix=0\r\n", TtwTuning.STEWIE_OVERRIDES)
+        assertFalse(fresh.substringBefore("[INI]").contains("bWeaponDamageStagesFix"))
+        assertTrue(fresh.contains("[INI]\r\nbWeaponDamageStagesFix=0"))
+    }
+
+    @Test
+    fun mergeIniRemovalNeverCreatesSections() {
+        val out = TtwTuning.mergeIni(
+            "[Keep]\r\nx=1\r\n",
+            mapOf("Gone" to mapOf("k" to TtwTuning.REMOVE), "Keep" to mapOf("x" to TtwTuning.REMOVE, "y" to "2")),
+        )
+        assertEquals("[Keep]\r\ny=2\r\n", out)
+    }
+
+    @Test
+    fun gameNativeDxvkConfigIsOneLineWithoutFrameCap() {
+        val cfg = TtwTuning.GAMENATIVE_DXVK_CONFIG
+        assertFalse(cfg.contains(' '))
+        assertFalse(cfg.contains("maxFrameRate"))
+        val entries = cfg.split(';').associate { it.substringBefore('=') to it.substringAfter('=') }
+        assertEquals(
+            mapOf(
+                "d3d9.floatEmulation" to "True",
+                "d3d9.maxFrameLatency" to "2",
+                "d3d9.samplerAnisotropy" to "4",
+                "d3d9.forceSwapchainMSAA" to "0",
+                "dxvk.numCompilerThreads" to "3",
+            ),
+            entries,
+        )
     }
 }

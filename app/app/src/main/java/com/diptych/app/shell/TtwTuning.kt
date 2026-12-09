@@ -6,104 +6,148 @@ package com.diptych.app.shell
  * Fallout: New Vegas / TTW folder.
  */
 object TtwTuning {
-    val PREFS_OVERRIDES: Map<String, Map<String, String>> = linkedMapOf(
+    /**
+     * Override value that deletes the key from its section instead of setting it (see [mergeIni]).
+     * A sentinel rather than `null` so every override map keeps its `Map<String, Map<String, String>>` type.
+     */
+    const val REMOVE: String = "\u0000remove"
+
+    /**
+     * Phase 1 GPU relief validated on the Thor (2026-12-09, about -5% GPU work at 1080p). Layered into
+     * BOTH [PREFS_OVERRIDES] and [CUSTOM_OVERRIDES] so neither file can re-enable a cost the other cut.
+     */
+    val THOR_GPU_RELIEF: Map<String, Map<String, String>> = linkedMapOf(
         "Display" to linkedMapOf(
-            "iSize W" to "1920",
-            "iSize H" to "1080",
-            "bFull Screen" to "1",
-            "iPresentInterval" to "0",
-            "iMultiSample" to "0",
-            "iWaterMultisamples" to "1",
-            "bDrawShadows" to "1",
-            "bDoActorShadows" to "1",
-            "iActorShadowCount" to "2",
-            "iActorShadowCountInt" to "2",
-            "iActorShadowCountExt" to "1",
-            "iActorShadowIntMax" to "2",
-            "iActorShadowExtMax" to "1",
-            "bDoCanopyShadowPass" to "0",
-            "iShadowMapResolution" to "512",
-            "iShadowFilter" to "1",
-            "iMaxDecalsPerFrame" to "5",
-            // GPU relief for Adreno 740 at 1080p: no transparency AA, cheaper anisotropic filtering.
-            "bTransparencyMultisampling" to "0",
-            "iMaxAnisotropy" to "4",
-            // Shadow passes the handheld cannot afford: keep actor shadows only.
-            "bShadowsOnGrass" to "0",
-            "bActorSelfShadowing" to "0",
-            "bTreesReceiveShadows" to "0",
-            "bDrawLandShadows" to "0",
-            "bDoStaticAndArchShadows" to "0",
-            "fShadowLODStartFade" to "200",
-            "fSpecularLODStartFade" to "1000",
-            "fLightLODStartFade" to "1000",
-            "bDynamicWindowReflections" to "0",
-            "bSkinnedDecals" to "0",
-        ),
-        "LOD" to linkedMapOf(
-            "fLODFadeOutMultItems" to "10",
-            "fLODFadeOutMultObjects" to "10",
-            "fLODFadeOutMultActors" to "10",
-        ),
-        "Water" to linkedMapOf(
-            "bUseWaterReflections" to "0",
-            "bUseWaterRefractions" to "0",
-            "bUseWaterReflectionBlur" to "0",
-            "iWaterBlurAmount" to "0",
-            "bUseWaterDepth" to "1",
-            "iWaterReflectWidth" to "256",
-            "iWaterReflectHeight" to "256",
-            "bUseWaterHiRes" to "0",
-            "bUseWaterDisplacements" to "0",
-        ),
-        "Grass" to linkedMapOf(
-            "iMinGrassSize" to "100",
-            "fGrassStartFadeDistance" to "3500",
-        ),
-        "Decals" to linkedMapOf(
-            "fDecalLifetime" to "10",
-        ),
-        "TerrainManager" to linkedMapOf(
-            "fBlockLevel0Distance" to "20000",
-            "fBlockLevel1Distance" to "35000",
+            // Actor shadows: a shadow-map pass plus a projection pass per caster for one blob shadow
+            // outdoors (land/static/tree/grass shadows are off already).
+            "bDrawShadows" to "0",
+            "bDoActorShadows" to "0",
+            "iActorShadowCount" to "0",
+            "iActorShadowCountInt" to "0",
+            "iActorShadowCountExt" to "0",
+            // Heat haze / Stealth Boy refraction copies the scene mid-frame: expensive on a tiled GPU.
+            "bUseRefractionShader" to "0",
+            "fLightLODStartFade" to "1500",
         ),
         "ImageSpace" to linkedMapOf(
-            "bDoDepthOfField" to "0",
+            "iRadialBlurLevel" to "0",
+        ),
+        "ScreenSplatter" to linkedMapOf(
+            "bScreenSplatterEnabled" to "0",
+        ),
+        "LOD" to linkedMapOf(
+            "fLODFadeOutMultItems" to "4",
+            "fLODFadeOutMultObjects" to "8",
+            "fLODFadeOutMultActors" to "10",
+        ),
+        "BlurShaderHDR" to linkedMapOf(
+            "fBlurRadius" to "5.0000",
+        ),
+        "Grass" to linkedMapOf(
+            "fGrassStartFadeDistance" to "6000",
         ),
     )
 
-    val CUSTOM_OVERRIDES: Map<String, Map<String, String>> = linkedMapOf(
-        "General" to linkedMapOf(
-            "bUseThreadedAI" to "1",
-            "iNumHWThreads" to "3",
-            "bPreemptivelyUnloadCells" to "0",
-            "bAlwaysActive" to "1",
-            "SIntroMovie" to "",
+    /** Section-wise merge: later layers win, new sections and keys are appended in order. */
+    private fun withOverrides(
+        base: Map<String, Map<String, String>>,
+        vararg layers: Map<String, Map<String, String>>,
+    ): Map<String, Map<String, String>> {
+        val out = LinkedHashMap<String, LinkedHashMap<String, String>>()
+        for ((sec, kvs) in base) out[sec] = LinkedHashMap(kvs)
+        for (layer in layers) {
+            for ((sec, kvs) in layer) out.getOrPut(sec) { LinkedHashMap() }.putAll(kvs)
+        }
+        return out
+    }
+
+    val PREFS_OVERRIDES: Map<String, Map<String, String>> = withOverrides(
+        linkedMapOf(
+            "Display" to linkedMapOf(
+                // Thor preset: render 1600x900 and let GameNative's FSR upscale to the 1080p panel
+                // (container Screen Size must also be 1600x900; ~-18% GPU work vs native 1080p).
+                "iSize W" to "1600",
+                "iSize H" to "900",
+                "bFull Screen" to "1",
+                "iPresentInterval" to "0",
+                "iMultiSample" to "0",
+                "iWaterMultisamples" to "1",
+                "iActorShadowIntMax" to "2",
+                "iActorShadowExtMax" to "1",
+                "bDoCanopyShadowPass" to "0",
+                "iShadowMapResolution" to "512",
+                "iShadowFilter" to "1",
+                "iMaxDecalsPerFrame" to "5",
+                // GPU relief for Adreno 740: no transparency AA, cheaper anisotropic filtering.
+                "bTransparencyMultisampling" to "0",
+                "iMaxAnisotropy" to "4",
+                // Extra shadow passes (alpha-tested grass/trees are worst-case for Adreno binning).
+                "bShadowsOnGrass" to "0",
+                "bActorSelfShadowing" to "0",
+                "bTreesReceiveShadows" to "0",
+                "bDrawLandShadows" to "0",
+                "bDoStaticAndArchShadows" to "0",
+                "fShadowLODStartFade" to "200",
+                "fSpecularLODStartFade" to "1000",
+                "bDynamicWindowReflections" to "0",
+                "bSkinnedDecals" to "0",
+            ),
+            "Water" to linkedMapOf(
+                "bUseWaterReflections" to "0",
+                "bUseWaterRefractions" to "0",
+                "bUseWaterReflectionBlur" to "0",
+                "iWaterBlurAmount" to "0",
+                "bUseWaterDepth" to "1",
+                "iWaterReflectWidth" to "256",
+                "iWaterReflectHeight" to "256",
+                "bUseWaterHiRes" to "0",
+                "bUseWaterDisplacements" to "0",
+            ),
+            "Grass" to linkedMapOf(
+                "iMinGrassSize" to "100",
+            ),
+            "Decals" to linkedMapOf(
+                "fDecalLifetime" to "10",
+            ),
+            "TerrainManager" to linkedMapOf(
+                "fBlockLevel0Distance" to "20000",
+                "fBlockLevel1Distance" to "35000",
+            ),
+            "ImageSpace" to linkedMapOf(
+                "bDoDepthOfField" to "0",
+            ),
         ),
-        "HAVOK" to linkedMapOf(
-            "iNumHavokThreads" to "1",
+        THOR_GPU_RELIEF,
+    )
+
+    val CUSTOM_OVERRIDES: Map<String, Map<String, String>> = withOverrides(
+        linkedMapOf(
+            "General" to linkedMapOf(
+                "bUseThreadedAI" to "1",
+                "iNumHWThreads" to "3",
+                "bPreemptivelyUnloadCells" to "0",
+                "bAlwaysActive" to "1",
+                "SIntroMovie" to "",
+            ),
+            "HAVOK" to linkedMapOf(
+                "iNumHavokThreads" to "1",
+            ),
+            "Audio" to linkedMapOf(
+                "bMultiThreadAudio" to "1",
+                "bUseAudioDebugInformation" to "0",
+                "iAudioCacheSize" to "16384",
+                "iMaxSizeForCachedSound" to "2048",
+            ),
+            "Display" to linkedMapOf(
+                "bFull Screen" to "1",
+                "iPresentInterval" to "0",
+                "iMultiSample" to "0",
+            ),
+            "BlurShader" to linkedMapOf(
+                "bUseBlurShader" to "0",
+            ),
         ),
-        "Audio" to linkedMapOf(
-            "bMultiThreadAudio" to "1",
-            "bUseAudioDebugInformation" to "0",
-            "iAudioCacheSize" to "16384",
-            "iMaxSizeForCachedSound" to "2048",
-        ),
-        "Display" to linkedMapOf(
-            "bFull Screen" to "1",
-            "iPresentInterval" to "0",
-            "iMultiSample" to "0",
-            "bDrawShadows" to "1",
-            "bDoActorShadows" to "1",
-            "iActorShadowCountInt" to "2",
-            "iActorShadowCountExt" to "1",
-        ),
-        "Grass" to linkedMapOf(
-            "fGrassStartFadeDistance" to "3500",
-        ),
-        "BlurShader" to linkedMapOf(
-            "bUseBlurShader" to "0",
-        ),
+        THOR_GPU_RELIEF,
     )
 
     val NVTF_OVERRIDES: Map<String, Map<String, String>> = linkedMapOf(
@@ -132,6 +176,9 @@ object TtwTuning {
         "ThreadingTweaks" to linkedMapOf(
             "iReplaceTextureCreationLocks" to "1",
             "bAddPauseToSpinLocks" to "1",
+            // Multithreaded geometry precache crashed on Thor (FEX): access violation in
+            // "[NVTF] Geometry Precache Queue" on NiSkinInstance right after a quickload.
+            "iReplaceGeometryPrecacheLocks" to "0",
         ),
     )
 
@@ -140,7 +187,15 @@ object TtwTuning {
             "bDisableHitShader" to "1",
             "bDisableExplosionInFaceIMOD" to "1",
             "bPreventAutosaveInCombat" to "1",
-            // Avoids BaseExtraList::GetByType crash in older JIP LN builds when streaming dropped weapons.
+            // Full-screen imagespace / blood effects that only cost GPU in combat.
+            "bRemoveChemWarnOffIMOD" to "1",
+            "bMinBloodSplatterHealthDamage" to "1",
+            // Stale copy written here by older tooling: Stewie never reads it from [Tweaks]. Delete it.
+            "bWeaponDamageStagesFix" to REMOVE,
+        ),
+        // Stewie Tweaks v10.05 reads bWeaponDamageStagesFix from [INI] (default 1). It must be 0 there:
+        // the fix crashes in BaseExtraList::GetByType when dropped weapons stream in (4 crashes on Thor).
+        "INI" to linkedMapOf(
             "bWeaponDamageStagesFix" to "0",
         ),
     )
@@ -151,9 +206,23 @@ object TtwTuning {
         ),
     )
 
+    /**
+     * GameNative sets DXVK_CONFIG_FILE to its own container dxvk.conf, so the game-root [DXVK_CONF_TEXT]
+     * is never read there. Paste this into Container > Environment as `DXVK_CONFIG` (no spaces). It has no
+     * maxFrameRate on purpose: GameNative's FPS limiter (60) is the only frame cap.
+     */
+    const val GAMENATIVE_DXVK_CONFIG: String =
+        "d3d9.floatEmulation=True;d3d9.maxFrameLatency=2;d3d9.samplerAnisotropy=4;" +
+            "d3d9.forceSwapchainMSAA=0;dxvk.numCompilerThreads=3"
+
     const val DXVK_CONF_TEXT: String =
-        "# Handheld DXVK configuration for Fallout: New Vegas / TTW on Snapdragon (Turnip)\n" +
-            "# Single frame-rate cap (keep iPresentInterval=0 and GameNative limiter off to avoid judder).\n" +
+        "# Handheld DXVK configuration for Fallout: New Vegas / TTW on Snapdragon (Turnip) - PC / Winlator copy.\n" +
+            "# GameNative NEVER reads this file: its DXVK_CONFIG_FILE points at the container's own dxvk.conf.\n" +
+            "# On GameNative add Container > Environment > DXVK_CONFIG with exactly (no spaces):\n" +
+            "#   " + GAMENATIVE_DXVK_CONFIG + "\n" +
+            "# and keep GameNative's FPS limiter ON at 60 as the only frame cap (no maxFrameRate in DXVK_CONFIG).\n" +
+            "# Where this file IS read (PC, Winlator), d3d9.maxFrameRate below is the single cap: no other limiter.\n" +
+            "# Keep iPresentInterval=0 (in-game V-Sync off) everywhere.\n" +
             "d3d9.maxFrameRate = 60\n" +
             "dxgi.maxFrameRate = 60\n" +
             "dxvk.numCompilerThreads = 3\n" +
@@ -228,17 +297,29 @@ object TtwTuning {
 
     /**
      * Case-insensitively updates INI sections and keys while preserving existing comments,
-     * ordering, and trailing inline `;` comments.
+     * ordering, and trailing inline `;` comments. An override value of [REMOVE] deletes every
+     * occurrence of that key in that section instead; a section carrying only removals is never created.
      */
     fun mergeIni(existing: String?, overrides: Map<String, Map<String, String>>): String {
         val clean = existing?.removePrefix("\uFEFF") ?: ""
-        val lines = if (clean.isEmpty()) emptyList() else clean.split(Regex("""\r?\n"""))
+        // Like Python's splitlines(): the final newline does not open an extra empty line, so merging is
+        // idempotent instead of growing the file by one blank line per run.
+        val lines = if (clean.isEmpty()) emptyList() else clean.split(Regex("""\r?\n""")).let {
+            if (it.last().isEmpty()) it.dropLast(1) else it
+        }
 
         val pending = LinkedHashMap<String, Pair<String, LinkedHashMap<String, Pair<String, String>>>>()
+        val removals = HashMap<String, MutableSet<String>>()
         for ((sec, kvs) in overrides) {
             val map = LinkedHashMap<String, Pair<String, String>>()
-            for ((k, v) in kvs) map[k.lowercase()] = k to v
-            pending[sec.lowercase()] = sec to map
+            for ((k, v) in kvs) {
+                if (v == REMOVE) {
+                    removals.getOrPut(sec.lowercase()) { HashSet() }.add(k.lowercase())
+                } else {
+                    map[k.lowercase()] = k to v
+                }
+            }
+            if (map.isNotEmpty()) pending[sec.lowercase()] = sec to map
         }
 
         val out = ArrayList<String>(lines.size + 16)
@@ -260,7 +341,7 @@ object TtwTuning {
                 continue
             }
             val secL = curSecLower
-            if (secL != null && pending.containsKey(secL)) {
+            if (secL != null && (pending.containsKey(secL) || removals.containsKey(secL))) {
                 val km = KV_RE.matchEntire(line)
                 if (km != null) {
                     val indent = km.groupValues[1]
@@ -268,8 +349,8 @@ object TtwTuning {
                     val eq = km.groupValues[3]
                     val rest = km.groupValues[4]
                     val keyL = keyRaw.trim().lowercase()
-                    val rem = pending[secL]!!.second
-                    val override = rem.remove(keyL)
+                    if (removals[secL]?.contains(keyL) == true) continue
+                    val override = pending[secL]?.second?.remove(keyL)
                     if (override != null) {
                         val comment = COMMENT_RE.find(rest)?.value ?: ""
                         out.add("$indent${keyRaw.trim()}$eq${override.second}$comment")

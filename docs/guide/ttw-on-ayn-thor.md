@@ -317,7 +317,7 @@ Why this is needed: the New Vegas launcher looks up its install folder in the re
 ### Step 23: Check the launcher, then set resolution and aspect ratio
 1. Temporarily set the executable to `FalloutNVLauncher.exe` and press Play.
 2. The launcher should show **Play**, not **Install** `[27:04][27:12]`.
-3. While you're in the launcher, set **16:9** and **1280×720** under Options. This fixes the picture filling only the top-left corner of the screen.
+3. While you're in the launcher, set **16:9** and the resolution that matches the container's Screen Size under Options. That's **1600×900** for the validated preset in Part D; the video uses 1280×720. This fixes the picture filling only the top-left corner of the screen.
 4. Close the launcher without playing.
 
 [Community-report: video, [r/AynThor (aspect-ratio fix)](https://www.reddit.com/r/AynThor/comments/1um5p4b/fallout_3_new_vegas_optimal_settings/)]
@@ -342,6 +342,40 @@ The first launcher start can take about a minute. Tapping and mouse input in the
 
 ## Part D: Tune for the Thor
 
+### Thor performance preset (validated 2026-12-09)
+Measured on an AYN Thor (Snapdragon 8 Gen 2). The setup was TTW 3.4 + YUPTTW + the Step 9 essentials, on GameNative (`proton-10.0-arm64ec-2`, FEXCore Intermediate, DXVK 1.11.1 Sarek, wrapper-leegao over Turnip 26.2 R4). The test ran outdoors in the Capital Wasteland, in combat, at a 60 FPS lock.
+
+| Change | GPU busy / clock | GPU work (busy × clock) |
+|---|---|---|
+| Phase 1 INI changes below | — | about **−5 %** |
+| 1920×1080 → **1600×900 + GameNative FSR** | 86.6 % @ 680 MHz → ~78 % @ 615 MHz | about **−18 %** |
+
+At a 60 FPS lock the gain shows up as lower GPU load, clocks and temperature, not as more FPS.
+
+**Written by the tooling** (`tools/handheld/prepare_ttw_thor.py` and Diptych's installer, both from `TtwTuning`):
+- **FalloutPrefs.ini *and* FalloutCustom.ini** (both, so neither file can switch a cost back on):
+  - `[Display]` `bDrawShadows=0`, `bDoActorShadows=0`, `iActorShadowCount=0`, `iActorShadowCountInt=0`, `iActorShadowCountExt=0`, `bUseRefractionShader=0`, `fLightLODStartFade=1500`
+  - `[Imagespace]` `iRadialBlurLevel=0`
+  - `[ScreenSplatter]` `bScreenSplatterEnabled=0`
+  - `[LOD]` `fLODFadeOutMultItems=4`, `fLODFadeOutMultObjects=8`, `fLODFadeOutMultActors=10`
+  - `[BlurShaderHDR]` `fBlurRadius=5.0000`
+  - `[Grass]` `fGrassStartFadeDistance=6000`
+- **FalloutPrefs.ini** `[Display]`: `iSize W=1600`, `iSize H=900`.
+- **nvse_stewie_tweaks.ini**: `[Tweaks]` `bRemoveChemWarnOffIMOD=1`, `bMinBloodSplatterHealthDamage=1`.
+- **nvse_stewie_tweaks.ini `[INI]` `bWeaponDamageStagesFix=0`.** This key belongs in **`[INI]`**, not `[Tweaks]`:
+  - Stewie Tweaks v10.05 reads it from `[INI]` (default `1`), confirmed by disassembly.
+  - A copy under `[Tweaks]` is silently ignored. That left the fix on and caused 4 crashes in testing.
+  - The tooling now deletes any stale `[Tweaks]` line.
+- **NVTF.ini** `[ThreadingTweaks]` `iReplaceGeometryPrecacheLocks=0`. The multithreaded geometry precache crashed under FEX in `[NVTF] Geometry Precache Queue`.
+
+**Set by hand in GameNative** (the tooling can't change GameNative settings):
+1. **Container → Screen Size: 1600x900.** It must match `iSize` above.
+2. **Quick Menu → Screen Effects → FSR, sharpness 3/5.** This upscales the 900p image to the 1080p panel.
+3. **Container → Environment:** add `DXVK_CONFIG` = `d3d9.floatEmulation=True;d3d9.maxFrameLatency=2;d3d9.samplerAnisotropy=4;d3d9.forceSwapchainMSAA=0;dxvk.numCompilerThreads=3`. Paste it exactly, with no spaces. Diptych exposes it as `TtwTuning.GAMENATIVE_DXVK_CONFIG` and the tools as `GAMENATIVE_DXVK_CONFIG`.
+4. **GameNative's FPS limiter ON at 60. This is the only frame cap.** Don't put `maxFrameRate` in `DXVK_CONFIG`, don't add `DXVK_FRAME_RATE`, and keep `iPresentInterval=0`.
+
+> **`dxvk.conf` in the game folder is not read under GameNative.** GameNative points `DXVK_CONFIG_FILE` at the container's own file. The tooling still writes `dxvk.conf` for PC and Winlator, where it *is* read. There, its `d3d9.maxFrameRate = 60` is the single cap. Its header now says this too.
+
 ### Performance and fan modes
 The Thor's quick menu has:
 - **Performance Mode:** Standard / Medium / High
@@ -362,14 +396,14 @@ The TTW video's author runs ClusterTune "on Medium" and sees about **70 °C** du
 GameNative also controls clocks and fan through the same service; v1.3.0 "resets clocks and fan after the app is force killed". Whether GameNative and ClusterTune overwrite each other's settings is **untested**. [Verified-by-source: [v1.3.0 notes](https://github.com/utkarshdalal/GameNative/releases/tag/v1.3.0). Interaction is an Unverified-guess]
 
 ### Frame rate
-- **Cap at 60 FPS.** Pocket Wastelands does this with GameNative's FPS limiter plus `DXVK_FRAME_RATE=60`. [Community-report]
+- **Cap at 60 FPS with exactly one limiter: GameNative's FPS limiter.** That is the validated preset above. Pocket Wastelands also adds `DXVK_FRAME_RATE=60`, which is a second limiter; don't stack the two. [Validated on device 2026-12-09; Pocket Wastelands: Community-report]
 - **Never go above about 120 FPS.** NVTF's safe maximum is around 120, and higher frame rates cause bouncing NPCs and a sped-up game. [Verified-by-source: [TBoT](https://thebestoftimes.moddinglinked.com/essentials.html), [TBoT FAQ](https://thebestoftimes.moddinglinked.com/faq.html)]
 - **Reported performance:**
   - TTW: about 46 FPS average in the Pocket Wastelands profile's logged session, and 45–60 FPS for a TTW tester with the Box64/FEXCore presets on Intermediate.
   - Modded plain New Vegas: 55–60 FPS. [Community-report]
 
 ### In-game graphics (launcher → Options)
-**No TTW-on-Thor graphics preset has been tested.** Reports from plain New Vegas on Snapdragon 8 Gen 2/Elite:
+For TTW, use the **validated Thor performance preset** at the top of Part D. Reports from plain New Vegas on Snapdragon 8 Gen 2/Elite:
 
 | Report | Settings |
 |---|---|
@@ -443,6 +477,7 @@ The plugin needs xNVSE (Step 7). It only loads when TTW is started through xNVSE
 | Launcher says **Install**, or its options are greyed out | Registry fix (Step 22) | Verified-by-source: [GOG support](https://support.gog.com/hc/en-us/articles/115003633889-Fallout-New-Vegas-Greyed-out-options-or-missing-Play-button-in-the-launcher) |
 | Picture fills only the top-left corner | Launcher → Options → 16:9 | Community-report: [r/AynThor](https://www.reddit.com/r/AynThor/comments/1um5p4b/fallout_3_new_vegas_optimal_settings/) |
 | Game starts as plain New Vegas, with no TTW start | 1. Check that `plugins.txt` in `C:\users\xuser\AppData\Local\FalloutNV` lists `TaleOfTwoWastelands.esm` and `YUPTTW.esm`.<br>2. Check plugin file dates (Step 15 warning).<br>3. Check that `SCharGenQuest=001FFFF8` is in FalloutCustom.ini. | Community-report: [Pocket Wastelands](https://cybershonk.github.io/PocketWastelands/load-order.html). INI: Verified-by-source (TBoT FAQ) |
+| Crashes with Stewie Tweaks when dropped weapons stream in (`BaseExtraList::GetByType`) | Set `bWeaponDamageStagesFix=0` under **`[INI]`** in `nvse_stewie_tweaks.ini`. Under `[Tweaks]` it is ignored. The tooling writes `[INI]` and removes the stale line. | Validated on device 2026-12-09 (Stewie v10.05 disassembly) |
 | Crashes when loading a save | Change the Box64 and FEXCore presets from **Performance** to **Intermediate**. | Community-report: [r/AynThor](https://www.reddit.com/r/AynThor/comments/1r8t7z6/fallout_new_vegas_with_mods_60fps_gamenative/) |
 | Random crash after 10–30 minutes (vanilla New Vegas) | 1. Install the Step 9 stability mods.<br>2. Use the FEXCore Intermediate preset.<br>3. Older Box64 history: New Vegas needed `STRONGMEM=1` to stay stable under Box64, at a cost in FPS; Box64's developer suggested `BOX64_X87DOUBLE=1` as an alternative. | Community-report: [r/AynThor](https://www.reddit.com/r/AynThor/comments/1t5cey9/fallout_new_vegas_wont_work_on_my_ayn_thor/). Box64: Verified-by-source ([box64 #1936](https://github.com/ptitSeb/box64/issues/1936), 2024) |
 | Crash at Vault 101's "6 years later" cutscene | One tester (Winlator, 2024) skipped it by loading a post-vault starting save ([Nexus 70729](https://www.nexusmods.com/newvegas/mods/70729)). | Community-report: [r/winlator](https://www.reddit.com/r/winlator/comments/1hgi5bq/anyone_has_run_tale_of_two_wastelands/) |

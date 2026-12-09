@@ -47,7 +47,7 @@ class TtwBuilderTest {
             assertTrue(dir.resolve("dxvk.conf").readText().contains("d3d9.maxFrameRate = 60"))
             assertTrue(dir.resolve("ttw_thor_setup.bat").isFile)
             assertTrue(dir.resolve("config/FalloutCustom.ini").readText().contains("iNumHWThreads=3"))
-            assertTrue(dir.resolve("config/FalloutPrefs.ini").readText().contains("iSize W=1920"))
+            assertTrue(dir.resolve("config/FalloutPrefs.ini").readText().contains("iSize W=1600"))
             assertTrue(dir.resolve("Data/NVSE/Plugins/ttw_dualscreen.dll").isFile)
             assertTrue(dir.resolve("Data/NVSE/Plugins/ttw_dualscreen.ini").isFile)
         } finally {

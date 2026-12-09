@@ -256,8 +256,11 @@ def test_package_end_to_end_with_fake_adb(tmp_path: Path) -> None:
     assert profile["cpuListWoW64"] == "3,4,5,6,7"
     assert profile["fexcorePreset"] == "Intermediate"
     assert profile["dxvkVersion"].startswith("2.6") and "gplasync" in profile["dxvkVersion"]
-    assert "DXVK_FRAME_RATE=60" in profile["envVars"]
-    assert profile["fpsLimiter"] is False
+    assert f"DXVK_CONFIG={pkg.GAMENATIVE_DXVK_CONFIG}" in profile["envVars"].split()
+    assert "DXVK_FRAME_RATE" not in profile["envVars"] and "maxFrameRate" not in profile["envVars"]
+    assert profile["fpsLimiter"] is True and profile["fpsLimiterTarget"] == 60
+    assert profile["screenSize"] == "1600x900"
+    assert "FSR" in profile["screenEffects"]
     assert json.loads(profile_copy.read_text(encoding="utf-8")) == profile
 
     manifest = (root / pkg.MANIFEST_NAME).read_text(encoding="utf-8")

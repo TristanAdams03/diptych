@@ -14,105 +14,141 @@ import re
 import shutil
 from pathlib import Path
 
-PREFS_OVERRIDES: dict[str, dict[str, str]] = {
+# Value that deletes a key from its section instead of setting it (see update_ini_file).
+REMOVE = None
+
+# Phase 1 GPU relief validated on the Thor (2026-12-09, about -5% GPU work at 1080p). Layered into
+# BOTH FalloutPrefs.ini and FalloutCustom.ini so neither file can re-enable a cost the other cut.
+THOR_GPU_RELIEF: dict[str, dict[str, str]] = {
     "Display": {
-        "iSize W": "1920",
-        "iSize H": "1080",
-        "bFull Screen": "1",
-        "iPresentInterval": "0",
-        "iMultiSample": "0",
-        "iWaterMultisamples": "1",
-        "bDrawShadows": "1",
-        "bDoActorShadows": "1",
-        "iActorShadowCount": "2",
-        "iActorShadowCountInt": "2",
-        "iActorShadowCountExt": "1",
-        "iActorShadowIntMax": "2",
-        "iActorShadowExtMax": "1",
-        "bDoCanopyShadowPass": "0",
-        "iShadowMapResolution": "512",
-        "iShadowFilter": "1",
-        "iMaxDecalsPerFrame": "5",
-        # GPU relief for Adreno 740 at 1080p: no transparency AA, cheaper anisotropic filtering.
-        "bTransparencyMultisampling": "0",
-        "iMaxAnisotropy": "4",
-        # Drop the extra shadow passes (alpha-tested grass/trees are worst-case for Adreno binning).
-        "bShadowsOnGrass": "0",
-        "bActorSelfShadowing": "0",
-        "bTreesReceiveShadows": "0",
-        "bDrawLandShadows": "0",
-        "bDoStaticAndArchShadows": "0",
-        "fShadowLODStartFade": "200",
-        "fSpecularLODStartFade": "1000",
-        "fLightLODStartFade": "1000",
-        "bDynamicWindowReflections": "0",
-        "bSkinnedDecals": "0",
-    },
-    "LOD": {
-        "fLODFadeOutMultItems": "10",
-        "fLODFadeOutMultObjects": "10",
-        "fLODFadeOutMultActors": "10",
-    },
-    "Water": {
-        "bUseWaterReflections": "0",
-        "bUseWaterRefractions": "0",
-        "bUseWaterReflectionBlur": "0",
-        "iWaterBlurAmount": "0",
-        "bUseWaterDepth": "1",
-        "iWaterReflectWidth": "256",
-        "iWaterReflectHeight": "256",
-        "bUseWaterHiRes": "0",
-        "bUseWaterDisplacements": "0",
-    },
-    "Grass": {
-        "iMinGrassSize": "100",
-        "fGrassStartFadeDistance": "3500",
-    },
-    "Decals": {
-        "fDecalLifetime": "10",
-    },
-    "TerrainManager": {
-        "fBlockLevel0Distance": "20000",
-        "fBlockLevel1Distance": "35000",
+        # Actor shadows: a shadow-map pass plus a projection pass per caster for one blob shadow
+        # outdoors (land/static/tree/grass shadows are off already).
+        "bDrawShadows": "0",
+        "bDoActorShadows": "0",
+        "iActorShadowCount": "0",
+        "iActorShadowCountInt": "0",
+        "iActorShadowCountExt": "0",
+        # Heat haze / Stealth Boy refraction copies the scene mid-frame: expensive on a tiled GPU.
+        "bUseRefractionShader": "0",
+        "fLightLODStartFade": "1500",
     },
     "ImageSpace": {
-        "bDoDepthOfField": "0",
+        "iRadialBlurLevel": "0",
+    },
+    "ScreenSplatter": {
+        "bScreenSplatterEnabled": "0",
+    },
+    "LOD": {
+        "fLODFadeOutMultItems": "4",
+        "fLODFadeOutMultObjects": "8",
+        "fLODFadeOutMultActors": "10",
+    },
+    "BlurShaderHDR": {
+        "fBlurRadius": "5.0000",
+    },
+    "Grass": {
+        "fGrassStartFadeDistance": "6000",
     },
 }
 
-CUSTOM_OVERRIDES: dict[str, dict[str, str]] = {
-    "General": {
-        "bUseThreadedAI": "1",
-        "iNumHWThreads": "3",
-        "bPreemptivelyUnloadCells": "0",
-        "bAlwaysActive": "1",
-        "SIntroMovie": "",
+
+def _with_overrides(base: dict[str, dict[str, str]], *layers: dict[str, dict[str, str]]) -> dict[str, dict[str, str]]:
+    """Section-wise merge: later layers win, new sections and keys are appended in order."""
+    out = {sec: dict(kvs) for sec, kvs in base.items()}
+    for layer in layers:
+        for sec, kvs in layer.items():
+            out.setdefault(sec, {}).update(kvs)
+    return out
+
+
+PREFS_OVERRIDES: dict[str, dict[str, str]] = _with_overrides(
+    {
+        "Display": {
+            # Thor preset: render 1600x900 and let GameNative's FSR upscale to the 1080p panel
+            # (container Screen Size must also be 1600x900; ~-18% GPU work vs native 1080p).
+            "iSize W": "1600",
+            "iSize H": "900",
+            "bFull Screen": "1",
+            "iPresentInterval": "0",
+            "iMultiSample": "0",
+            "iWaterMultisamples": "1",
+            "iActorShadowIntMax": "2",
+            "iActorShadowExtMax": "1",
+            "bDoCanopyShadowPass": "0",
+            "iShadowMapResolution": "512",
+            "iShadowFilter": "1",
+            "iMaxDecalsPerFrame": "5",
+            # GPU relief for Adreno 740: no transparency AA, cheaper anisotropic filtering.
+            "bTransparencyMultisampling": "0",
+            "iMaxAnisotropy": "4",
+            # Extra shadow passes (alpha-tested grass/trees are worst-case for Adreno binning).
+            "bShadowsOnGrass": "0",
+            "bActorSelfShadowing": "0",
+            "bTreesReceiveShadows": "0",
+            "bDrawLandShadows": "0",
+            "bDoStaticAndArchShadows": "0",
+            "fShadowLODStartFade": "200",
+            "fSpecularLODStartFade": "1000",
+            "bDynamicWindowReflections": "0",
+            "bSkinnedDecals": "0",
+        },
+        "Water": {
+            "bUseWaterReflections": "0",
+            "bUseWaterRefractions": "0",
+            "bUseWaterReflectionBlur": "0",
+            "iWaterBlurAmount": "0",
+            "bUseWaterDepth": "1",
+            "iWaterReflectWidth": "256",
+            "iWaterReflectHeight": "256",
+            "bUseWaterHiRes": "0",
+            "bUseWaterDisplacements": "0",
+        },
+        "Grass": {
+            "iMinGrassSize": "100",
+        },
+        "Decals": {
+            "fDecalLifetime": "10",
+        },
+        "TerrainManager": {
+            "fBlockLevel0Distance": "20000",
+            "fBlockLevel1Distance": "35000",
+        },
+        "ImageSpace": {
+            "bDoDepthOfField": "0",
+        },
     },
-    "HAVOK": {
-        "iNumHavokThreads": "1",
+    THOR_GPU_RELIEF,
+)
+
+CUSTOM_OVERRIDES: dict[str, dict[str, str]] = _with_overrides(
+    {
+        "General": {
+            "bUseThreadedAI": "1",
+            "iNumHWThreads": "3",
+            "bPreemptivelyUnloadCells": "0",
+            "bAlwaysActive": "1",
+            "SIntroMovie": "",
+        },
+        "HAVOK": {
+            "iNumHavokThreads": "1",
+        },
+        "Audio": {
+            "bMultiThreadAudio": "1",
+            "bUseAudioDebugInformation": "0",
+            "iAudioCacheSize": "16384",
+            "iMaxSizeForCachedSound": "2048",
+        },
+        "Display": {
+            "bFull Screen": "1",
+            "iPresentInterval": "0",
+            "iMultiSample": "0",
+        },
+        "BlurShader": {
+            "bUseBlurShader": "0",
+        },
     },
-    "Audio": {
-        "bMultiThreadAudio": "1",
-        "bUseAudioDebugInformation": "0",
-        "iAudioCacheSize": "16384",
-        "iMaxSizeForCachedSound": "2048",
-    },
-    "Display": {
-        "bFull Screen": "1",
-        "iPresentInterval": "0",
-        "iMultiSample": "0",
-        "bDrawShadows": "1",
-        "bDoActorShadows": "1",
-        "iActorShadowCountInt": "2",
-        "iActorShadowCountExt": "1",
-    },
-    "Grass": {
-        "fGrassStartFadeDistance": "3500",
-    },
-    "BlurShader": {
-        "bUseBlurShader": "0",
-    },
-}
+    THOR_GPU_RELIEF,
+)
 
 NVTF_OVERRIDES: dict[str, dict[str, str]] = {
     "Main": {
@@ -140,14 +176,26 @@ NVTF_OVERRIDES: dict[str, dict[str, str]] = {
     "ThreadingTweaks": {
         "iReplaceTextureCreationLocks": "1",
         "bAddPauseToSpinLocks": "1",
+        # Multithreaded geometry precache crashed on Thor (FEX): access violation in
+        # "[NVTF] Geometry Precache Queue" on NiSkinInstance right after a quickload.
+        "iReplaceGeometryPrecacheLocks": "0",
     },
 }
 
-STEWIE_OVERRIDES: dict[str, dict[str, str]] = {
+STEWIE_OVERRIDES: dict[str, dict[str, str | None]] = {
     "Tweaks": {
         "bDisableHitShader": "1",
         "bDisableExplosionInFaceIMOD": "1",
         "bPreventAutosaveInCombat": "1",
+        # Full-screen imagespace / blood effects that only cost GPU in combat.
+        "bRemoveChemWarnOffIMOD": "1",
+        "bMinBloodSplatterHealthDamage": "1",
+        # Stale copy written here by older tooling: Stewie never reads it from [Tweaks]. Delete it.
+        "bWeaponDamageStagesFix": REMOVE,
+    },
+    # Stewie Tweaks v10.05 reads bWeaponDamageStagesFix from [INI] (default 1). It must be 0 there:
+    # the fix crashes in BaseExtraList::GetByType when dropped weapons stream in (4 crashes on Thor).
+    "INI": {
         "bWeaponDamageStagesFix": "0",
     },
 }
@@ -158,8 +206,21 @@ NVSE_CONFIG_OVERRIDES: dict[str, dict[str, str]] = {
     },
 }
 
-DXVK_CONF_TEXT = """# Handheld DXVK configuration for Fallout: New Vegas / TTW on Snapdragon (Turnip)
-# Single frame-rate cap (keep iPresentInterval=0 and GameNative limiter off to avoid judder).
+# GameNative sets DXVK_CONFIG_FILE to its own container dxvk.conf, so the game-root dxvk.conf is never
+# read there. Paste this into Container > Environment as DXVK_CONFIG (no spaces). It deliberately has
+# no maxFrameRate: GameNative's FPS limiter (60) is the only frame cap.
+GAMENATIVE_DXVK_CONFIG = (
+    "d3d9.floatEmulation=True;d3d9.maxFrameLatency=2;d3d9.samplerAnisotropy=4;"
+    "d3d9.forceSwapchainMSAA=0;dxvk.numCompilerThreads=3"
+)
+
+DXVK_CONF_TEXT = f"""# Handheld DXVK configuration for Fallout: New Vegas / TTW on Snapdragon (Turnip) - PC / Winlator copy.
+# GameNative NEVER reads this file: its DXVK_CONFIG_FILE points at the container's own dxvk.conf.
+# On GameNative add Container > Environment > DXVK_CONFIG with exactly (no spaces):
+#   {GAMENATIVE_DXVK_CONFIG}
+# and keep GameNative's FPS limiter ON at 60 as the only frame cap (no maxFrameRate in DXVK_CONFIG).
+# Where this file IS read (PC, Winlator), d3d9.maxFrameRate below is the single cap: no other limiter.
+# Keep iPresentInterval=0 (in-game V-Sync off) everywhere.
 d3d9.maxFrameRate = 60
 dxgi.maxFrameRate = 60
 dxvk.numCompilerThreads = 3
@@ -182,8 +243,12 @@ def _split_inline_comment(rest: str) -> str:
     return m.group(1) if m else ""
 
 
-def update_ini_file(path: Path, overrides: dict[str, dict[str, str]], create: bool = False) -> None:
-    """Update INI sections/keys case-insensitively while preserving comments and formatting."""
+def update_ini_file(path: Path, overrides: dict[str, dict[str, str | None]], create: bool = False) -> None:
+    """Update INI sections/keys case-insensitively while preserving comments and formatting.
+
+    A value of REMOVE (None) deletes every occurrence of that key in that section instead of setting
+    it; a section that only carries removals is never created.
+    """
     if not path.exists():
         if not create:
             return
@@ -198,8 +263,14 @@ def update_ini_file(path: Path, overrides: dict[str, dict[str, str]], create: bo
 
     # Case-insensitive lookup: section_lower -> (canonical_name, {key_lower: (canonical_key, val)})
     pending: dict[str, tuple[str, dict[str, tuple[str, str]]]] = {}
+    removals: dict[str, set[str]] = {}
     for sec, kvs in overrides.items():
-        pending[sec.lower()] = (sec, {k.lower(): (k, v) for k, v in kvs.items()})
+        sets = {k.lower(): (k, v) for k, v in kvs.items() if v is not REMOVE}
+        dels = {k.lower() for k, v in kvs.items() if v is REMOVE}
+        if sets:
+            pending[sec.lower()] = (sec, sets)
+        if dels:
+            removals[sec.lower()] = dels
 
     out: list[str] = []
     cur_sec_l: str | None = None
@@ -217,17 +288,20 @@ def update_ini_file(path: Path, overrides: dict[str, dict[str, str]], create: bo
             cur_sec_l = sm.group(1).strip().lower()
             out.append(line)
             continue
-        if cur_sec_l and cur_sec_l in pending:
+        if cur_sec_l and (cur_sec_l in pending or cur_sec_l in removals):
             km = _KV_RE.match(line)
             if km:
                 indent, key_raw, eq, rest = km.groups()
                 key_l = key_raw.strip().lower()
-                _, rem = pending[cur_sec_l]
-                if key_l in rem:
-                    _, new_val = rem.pop(key_l)
-                    comment = _split_inline_comment(rest)
-                    out.append(f"{indent}{key_raw.strip()}{eq}{new_val}{comment}")
+                if key_l in removals.get(cur_sec_l, ()):
                     continue
+                if cur_sec_l in pending:
+                    _, rem = pending[cur_sec_l]
+                    if key_l in rem:
+                        _, new_val = rem.pop(key_l)
+                        comment = _split_inline_comment(rest)
+                        out.append(f"{indent}{key_raw.strip()}{eq}{new_val}{comment}")
+                        continue
         out.append(line)
 
     flush_section(cur_sec_l)
