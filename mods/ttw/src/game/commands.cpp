@@ -179,6 +179,54 @@ void read_inv_summary(void* ctx) {
     }
 }
 
+namespace {
+
+// equipItem's lookup: walks the player's entry list only until `formId` is found and reads
+// just what the equip console line needs (type, count, worn, name). No InventoryRead (~30 KB of
+// per-category arrays), no per-item names/conditions/hotkeys for the rest of the bag.
+struct InvLookupRead {
+    uint32_t formId = 0;
+    bool ok = false;     // the player's entry list was readable
+    bool found = false;  // a playable weapon / armor / aid entry with count > 0
+    bool isAid = false;
+    bool isArmor = false;
+    bool equipped = false;
+    char name[96] = {};
+};
+
+void lookup_inventory_item(void* ctx) {
+    auto* r = static_cast<InvLookupRead*>(ctx);
+    PlayerCharacter* p = g_thePlayer ? *g_thePlayer : nullptr;
+    if (!r->formId || !p || !p->extraDataList.HasType(kExtraData_ContainerChanges)) return;
+    auto* xc = static_cast<ExtraContainerChanges*>(p->extraDataList.GetByType(kExtraData_ContainerChanges));
+    ExtraContainerChanges::EntryDataList* list = xc ? xc->GetEntryDataList() : nullptr;
+    if (!list) return;
+    TESContainer* base = p->baseForm ? DYNAMIC_CAST(p->baseForm, TESForm, TESContainer) : nullptr;
+    r->ok = true;
+
+    uint32_t n = 0;
+    for (auto it = list->Begin(); !it.End() && n < 4096; ++it, ++n) {
+        ExtraContainerChanges::EntryData* e = it.Get();
+        if (!e || !e->type || e->type->refID != r->formId) continue;
+        if (entry_count(e, base) <= 0) continue;  // a stale zero-count entry; keep looking
+        const UInt8 tid = e->type->typeID;
+        const bool isWeap = tid == kFormType_TESObjectWEAP;
+        const bool isArmor = tid == kFormType_TESObjectARMO;
+        const bool isAid = tid == kFormType_AlchemyItem;
+        if (!isWeap && !isArmor && !isAid) return;  // same refusal as read_inventory's target
+        if (isWeap && static_cast<TESObjectWEAP*>(e->type)->IsNonPlayable()) return;
+        if (isArmor && static_cast<TESObjectARMO*>(e->type)->bipedModel.IsNonPlayable()) return;
+        if (!seh_copy_cstr(e->type->GetTheName(), r->name, sizeof r->name) || !r->name[0]) return;
+        r->found = true;
+        r->isAid = isAid;
+        r->isArmor = isArmor;
+        r->equipped = isArmor && entry_worn(e);  // only the armor toggle needs it
+        return;
+    }
+}
+
+}  // namespace
+
 void read_inventory(void* ctx) {
     auto* r = static_cast<InventoryRead*>(ctx);
     PlayerCharacter* p = g_thePlayer ? *g_thePlayer : nullptr;
@@ -588,16 +636,18 @@ proto::CommandResult NvseGame::equipItem(const std::string& formIdHex) {
     uint32_t formId = 0;
     if (!parse_form_id(formIdHex, formId)) return fail("bad command");
 
-    engine::InventoryRead inv;
-    inv.targetFormId = formId;
-    if (!guarded(kInventory, "inventory", engine::read_inventory, &inv))
+    // Targeted walk, not read_inventory(): the full read cost a 41.5 ms tick on Thor for one
+    // Doctor's Bag equip.
+    engine::InvLookupRead item;
+    item.formId = formId;
+    if (!guarded(kInventory, "inventory", engine::lookup_inventory_item, &item))
         return fail("inventory read failed");
-    if (!inv.targetFound) return fail("item not in inventory");
-    if (inv.targetIsAid)
-        return runEquipConsole(formId, inv.targetName, "aid", true, false, false);
-    if (inv.targetIsArmor)
-        return runEquipConsole(formId, inv.targetName, "armor", true, inv.targetEquipped, true);
-    return runEquipConsole(formId, inv.targetName, "weapon", true, false, true);
+    if (!item.found) return fail("item not in inventory");
+    if (item.isAid)
+        return runEquipConsole(formId, item.name, "aid", true, false, false);
+    if (item.isArmor)
+        return runEquipConsole(formId, item.name, "armor", true, item.equipped, true);
+    return runEquipConsole(formId, item.name, "weapon", true, false, true);
 }
 
 proto::CommandResult NvseGame::getCharacter() {

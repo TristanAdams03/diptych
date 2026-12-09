@@ -279,10 +279,15 @@ void on_main_loop() {
     const ULONGLONG nowMs = GetTickCount64();
     LARGE_INTEGER tStart{};
     QueryPerformanceCounter(&tStart);
+    // A hitch is only recorded here; its log line is written after tEnd so the /sdcard write
+    // neither inflates this tick's pluginUs nor delays the commands and snapshot push below.
+    uint64_t hitchFrameUs = 0, hitchPluginUs = 0;
     if (g_perf.prevTick.QuadPart != 0) {
         const uint64_t frameUs = g_perf.us(tStart.QuadPart - g_perf.prevTick.QuadPart);
-        if (g_perf.win.addFrame(frameUs))
-            g_log.info("%s", ttwds::game::hitch_line(frameUs, g_perf.lastTickUs, g_game->lastCell()).c_str());
+        if (g_perf.win.addFrame(frameUs)) {
+            hitchFrameUs = frameUs;
+            hitchPluginUs = g_perf.lastTickUs;  // plugin time inside the hitched frame
+        }
     }
     g_perf.prevTick = tStart;
 
@@ -309,6 +314,8 @@ void on_main_loop() {
     QueryPerformanceCounter(&tEnd);
     g_perf.lastTickUs = g_perf.us(tEnd.QuadPart - tStart.QuadPart);
     g_perf.win.addTick(g_perf.lastTickUs);
+    if (hitchFrameUs)
+        g_log.info("%s", ttwds::game::hitch_line(hitchFrameUs, hitchPluginUs, g_game->lastCell()).c_str());
     if (nowMs - g_perf.lastFlushMs >= 30000) {
         if (g_perf.win.troubled()) flush_perf_window("30s", nowMs);
         else g_perf.reset(nowMs);

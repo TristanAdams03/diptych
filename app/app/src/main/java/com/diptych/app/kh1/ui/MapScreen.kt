@@ -977,7 +977,7 @@ private fun StatRow(label: String, value: String, valueColor: Color) {
 
 private enum class RoomChestFilter(val label: String) { All("ALL"), Trinities("TRINITIES"), Unopened("OPEN") }
 
-enum class JournalRightPane { Worlds, Collectibles, Notes }
+enum class JournalRightPane { Worlds, Collectibles, Notes, Guide }
 
 @Composable
 private fun JournalTabContent(
@@ -997,6 +997,7 @@ private fun JournalTabContent(
     var rightPane by remember { mutableStateOf(initialRightPane) }
     var browsingWorldId by remember { mutableStateOf<Int?>(null) }
     var noteDraft by remember { mutableStateOf("") }
+    val guideState = rememberGuidePaneState()
     val totalAllChests = remember(view.worlds) { view.worlds.sumOf { it.chestsTotal } }
     val totalTrinities = remember(view.worlds) { view.worlds.sumOf { it.trinitiesTotal } }
 
@@ -1103,26 +1104,34 @@ private fun JournalTabContent(
         Column(Modifier.weight(1.35f).fillMaxSize().kh1Panel().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val col = view.collectibles
             val pupLabel = col.puppiesFound?.let { "PUPPIES $it/${col.puppiesTotal}" } ?: "COLLECTIBLES"
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                val worldsLabel = "WORLDS · $totalAllChests ($totalTrinities ★)"
-                val notesLabel = "NOTES (${notes.size})"
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 for ((pane, lbl) in listOf(
-                    JournalRightPane.Worlds to worldsLabel,
+                    JournalRightPane.Worlds to "WORLDS $totalAllChests·$totalTrinities★",
                     JournalRightPane.Collectibles to pupLabel,
-                    JournalRightPane.Notes to notesLabel,
+                    JournalRightPane.Notes to "NOTES ${notes.size}",
+                    JournalRightPane.Guide to "100% GUIDE",
                 )) {
                     val active = rightPane == pane
                     val shape = RoundedCornerShape(7.dp)
+                    // Four tabs share the ~270 dp pane on the Thor's 1240 px screen. Width follows label length, so
+                    // every label fits at 9 sp; a label that still runs long ellipsizes instead of clipping.
                     Box(
-                        Modifier.background(if (active) Kh1Colors.You else Kh1Colors.Room, shape)
+                        Modifier.weight(lbl.length + 2f)
+                            .background(if (active) Kh1Colors.You else Kh1Colors.Room, shape)
                             .border(1.dp, if (active) Color.White else Kh1Colors.KeyRim, shape)
                             .clickable(role = Role.Tab) {
                                 rightPane = pane
                                 if (pane != JournalRightPane.Worlds) browsingWorldId = null
                             }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                            .padding(horizontal = 3.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Text(lbl, color = if (active) Color.White else Kh1Colors.Muted, fontFamily = Fredoka, fontWeight = FontWeight.W600, fontSize = 10.sp, maxLines = 1)
+                        Text(
+                            lbl,
+                            color = if (active) Color.White else Kh1Colors.Muted,
+                            fontFamily = Fredoka, fontWeight = FontWeight.W600, fontSize = 9.sp,
+                            maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
@@ -1264,6 +1273,9 @@ private fun JournalTabContent(
                     }
                 }
             }
+                JournalRightPane.Guide -> {
+                    GuidePane(view = view, notes = notes, onPinNote = onAddNote, state = guideState)
+                }
             }
         }
     }
