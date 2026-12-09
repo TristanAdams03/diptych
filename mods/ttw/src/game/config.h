@@ -1,5 +1,5 @@
 #pragma once
-// ttw_dualscreen.ini: [Server] BindAddress, Port; [Debug] LogLevel; [Doctor] Mode.
+// ttw_dualscreen.ini: [Server] BindAddress, Port; [Debug] LogLevel; [Doctor] Mode; [Pacing] FrameCapHz.
 // Portable, never throws.
 #include <cstdint>
 #include <string>
@@ -18,11 +18,14 @@ struct Config {
     uint16_t port = 7960;
     LogLevel logLevel = LogLevel::Info;
     DoctorMode doctor = DoctorMode::Auto;
+    // Main-loop frame cap in Hz (game/pacer.h): 0 = off, else 20..240, fractional allowed.
+    double frameCapHz = 0.0;
     std::vector<std::string> warnings;  // one per rejected value; logged after the log opens
 };
 
 // Sections and keys are case-insensitive; ';' and '#' start comments; unknown keys ignored.
-// BindAddress must be a 127.x.x.x literal; Port 1-65535 and not a reserved port.
+// BindAddress must be a 127.x.x.x literal; Port 1-65535 and not a reserved port; FrameCapHz a
+// decimal number, 0 or 20..240.
 Config parse_config(std::string_view text);
 
 }  // namespace ttwds::game

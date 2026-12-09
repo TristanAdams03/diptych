@@ -1,6 +1,7 @@
 #include "game/config.h"
 #include <algorithm>
 #include <cctype>
+#include "game/pacer.h"
 
 namespace ttwds::game {
 
@@ -98,6 +99,12 @@ Config parse_config(std::string_view text) {
             else if (v == "on") c.doctor = DoctorMode::On;
             else if (v == "off") c.doctor = DoctorMode::Off;
             else c.warnings.push_back("Doctor Mode '" + std::string(value) + "' unknown; using auto");
+        } else if (section == "pacing" && key == "framecaphz") {
+            double hz = 0.0;
+            if (parse_frame_cap(value, hz) && valid_frame_cap(hz))
+                c.frameCapHz = hz;
+            else
+                c.warnings.push_back("FrameCapHz '" + std::string(value) + "' rejected (0 or 20..240); pacing off");
         }
     }
     return c;

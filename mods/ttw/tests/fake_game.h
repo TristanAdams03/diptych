@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "game/format.h"
+#include "game/pacer.h"
 #include "proto/game_iface.h"
 
 struct FakeGame : ttwds::proto::IGame {
@@ -101,6 +102,18 @@ struct FakeGame : ttwds::proto::IGame {
         switchedTo.push_back(id);
         activeQuestId = ttwds::game::hex_form_id(id);
         return {true, "", nlohmann::json{{"formId", activeQuestId}, {"name", name}}};
+    }
+    // Mirrors NvseGame::setFrameCap: validate with the shared rule, set, and always report.
+    ttwds::game::FramePacer pacer;
+    double iniCapHz = 0.0;
+    int frameCapCalls = 0;
+    ttwds::proto::CommandResult setFrameCap(std::optional<double> hz) override {
+        ++frameCapCalls;
+        if (hz) {
+            if (!ttwds::game::valid_frame_cap(*hz)) return {false, "bad frame cap", nullptr};
+            pacer.setRateHz(*hz);
+        }
+        return {true, "", ttwds::game::frame_cap_json(pacer, iniCapHz)};
     }
     ttwds::proto::CommandResult runAction(const std::string& action) override {
         ++actionCalls;

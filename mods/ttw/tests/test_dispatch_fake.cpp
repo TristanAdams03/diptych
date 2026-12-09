@@ -364,3 +364,74 @@ TEST_CASE("a game without setActiveQuest answers unknown command") {
     CHECK(r["ok"] == false);
     CHECK(r["error"] == "unknown command");
 }
+
+TEST_CASE("setFrameCap sets, reports and clears the cap with no save, in menus and while loading") {
+    FakeGame g;
+    g.loaded = false;
+    g.blocked = "loading";
+    g.iniCapHz = 59.748;
+    json r = json::parse(run_command(g, "f1", "spike.setFrameCap", {{"hz", 59.748}}));
+    CHECK(r["ok"] == true);
+    CHECK(r["data"]["hz"].get<double>() == doctest::Approx(59.748));
+    CHECK(r["data"]["enabled"] == true);
+    CHECK(r["data"]["periodUs"].get<double>() == doctest::Approx(16736.962).epsilon(1e-9));
+    CHECK(r["data"]["iniHz"].get<double>() == doctest::Approx(59.748));
+    CHECK(r["data"]["reanchors"] == 0);
+    CHECK(g.pacer.rateHz() == doctest::Approx(59.748));
+
+    // No hz (or hz null, or no args at all) only reports.
+    for (const json& args : {json::object(), json{{"hz", nullptr}}, json()}) {
+        json q = json::parse(run_command(g, "f2", "spike.setFrameCap", args));
+        CHECK(q["ok"] == true);
+        CHECK(q["data"]["hz"].get<double>() == doctest::Approx(59.748));
+    }
+
+    json i = json::parse(run_command(g, "f3", "spike.setFrameCap", {{"hz", 60}}));  // an integer is fine
+    CHECK(i["data"]["hz"].get<double>() == doctest::Approx(60.0));
+    CHECK(i["data"]["periodUs"].get<double>() == doctest::Approx(16666.667).epsilon(1e-9));
+
+    json off = json::parse(run_command(g, "f4", "spike.setFrameCap", {{"hz", 0}}));
+    CHECK(off["ok"] == true);
+    CHECK(off["data"]["hz"].get<double>() == 0.0);
+    CHECK(off["data"]["enabled"] == false);
+    CHECK_FALSE(g.pacer.enabled());
+    CHECK(g.frameCapCalls == 6);
+}
+
+TEST_CASE("setFrameCap rejects out-of-range caps and bad args, keeping the cap") {
+    FakeGame g;
+    run_command(g, "f5", "spike.setFrameCap", {{"hz", 59.748}});
+    auto err = [&](const json& args) {
+        json r = json::parse(run_command(g, "f6", "spike.setFrameCap", args));
+        CHECK(r["ok"] == false);
+        return r["error"].get<std::string>();
+    };
+    CHECK(err({{"hz", 19.99}}) == "bad frame cap");
+    CHECK(err({{"hz", 240.5}}) == "bad frame cap");
+    CHECK(err({{"hz", -60}}) == "bad frame cap");
+    CHECK(err({{"hz", "60"}}) == "bad command");  // a string is not a number
+    CHECK(err({{"hz", true}}) == "bad command");
+    CHECK(err(json::array({60})) == "bad command");
+    CHECK(g.pacer.rateHz() == doctest::Approx(59.748));  // unchanged by every refusal
+}
+
+TEST_CASE("setFrameCap routes to the main thread and is a light command") {
+    Subscription sub;
+    auto in = classify(R"({"type":"command","id":"f7","name":"spike.setFrameCap","args":{"hz":59.748}})",
+                       ServerInfo{}, sub);
+    CHECK(in.route == Route::MainThread);
+    CHECK(in.commandArgs["hz"].get<double>() == doctest::Approx(59.748));
+    CHECK_FALSE(is_heavy_command("spike.setFrameCap"));
+}
+
+TEST_CASE("a game without setFrameCap answers unknown command") {
+    struct Bare : FakeGame {
+        ttwds::proto::CommandResult setFrameCap(std::optional<double> hz) override {
+            return ttwds::proto::IGame::setFrameCap(hz);
+        }
+    } g;
+    g.loaded = false;
+    json r = json::parse(run_command(g, "f8", "spike.setFrameCap", {{"hz", 60}}));
+    CHECK(r["ok"] == false);
+    CHECK(r["error"] == "unknown command");
+}

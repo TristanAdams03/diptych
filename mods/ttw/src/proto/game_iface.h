@@ -60,6 +60,9 @@ public:
     virtual CommandResult runAction(const std::string&) { return {false, "unknown command", nullptr}; }
     // Make a running, not completed quest the active one. formIdHex: 1..8 hex digits.
     virtual CommandResult setActiveQuest(const std::string&) { return {false, "unknown command", nullptr}; }
+    // Main-loop frame cap (spike.setFrameCap): a value sets it (0 = off), nullopt only reports.
+    // Needs no save and is never blocked: it touches the plugin's pacer, not the game.
+    virtual CommandResult setFrameCap(std::optional<double>) { return {false, "unknown command", nullptr}; }
 };
 
 }  // namespace ttwds::proto

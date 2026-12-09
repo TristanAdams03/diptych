@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <optional>
 #include "proto/messages.h"
 
 namespace ttwds::proto {
@@ -90,6 +91,18 @@ bool form_id_arg(const json& args, std::string& out) {
     }
     return false;
 }
+
+// spike.setFrameCap's args: {"hz": number} sets the cap, {} / no args / "hz": null only reports.
+bool frame_cap_arg(const json& args, std::optional<double>& out) {
+    out.reset();
+    if (args.is_null()) return true;
+    if (!args.is_object()) return false;
+    auto h = args.find("hz");
+    if (h == args.end() || h->is_null()) return true;
+    if (!h->is_number()) return false;
+    out = h->get<double>();
+    return true;
+}
 }  // namespace
 
 std::string run_command(IGame& game, const std::string& id, const std::string& name, const json& args) {
@@ -103,9 +116,17 @@ std::string run_command(IGame& game, const std::string& id, const std::string& n
         const bool isQuests = name == "spike.quests";
         const bool isAction = name == "spike.action";
         const bool isSetQuest = name == "spike.setActiveQuest";
+        const bool isFrameCap = name == "spike.setFrameCap";
         if (!isEquipFirst && !isDumpWorld && !isInventory && !isEquipItem && !isCharacter && !isQuests && !isAction &&
-            !isSetQuest) {
+            !isSetQuest && !isFrameCap) {
             r.error = "unknown command";
+        } else if (isFrameCap) {
+            // Before the save check: the pacer runs in menus and at the main menu too.
+            std::optional<double> hz;
+            if (!frame_cap_arg(args, hz))
+                r.error = "bad command";
+            else
+                r = game.setFrameCap(hz);
         } else if (!game.saveLoaded()) {
             r.error = "no save loaded";
         } else if (isEquipFirst || isEquipItem || isAction || isSetQuest) {

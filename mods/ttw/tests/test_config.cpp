@@ -1,13 +1,20 @@
 #include <doctest/doctest.h>
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <limits>
+#include <random>
 #include <sstream>
 #include <string>
+#include <vector>
 #include "game/config.h"
 #include "game/doctor.h"
 #include "game/format.h"
 #include "game/log.h"
+#include "game/pacer.h"
 #include "game/perf.h"
 #include "test_paths.h"
 
@@ -67,7 +74,24 @@ TEST_CASE("shipped ini parses cleanly") {
     CHECK(c.bind == "127.0.0.1");
     CHECK(c.port == 7960);
     CHECK(c.logLevel == LogLevel::Info);
+    CHECK(c.frameCapHz == 0.0);  // shipped off: GameNative's own limiter stays in charge
     CHECK(c.warnings.empty());
+}
+
+TEST_CASE("config FrameCapHz: fractional caps, 0 = off, range 20..240") {
+    CHECK(parse_config("").frameCapHz == 0.0);
+    CHECK(parse_config("[Pacing]\nFrameCapHz=59.748\n").frameCapHz == doctest::Approx(59.748));
+    CHECK(parse_config("[pacing]\n  framecaphz = 60 ; thor\n").frameCapHz == doctest::Approx(60.0));
+    CHECK(parse_config("[Pacing]\nFrameCapHz=20\n").frameCapHz == doctest::Approx(20.0));
+    CHECK(parse_config("[Pacing]\nFrameCapHz=240\n").frameCapHz == doctest::Approx(240.0));
+    CHECK(parse_config("[Pacing]\nFrameCapHz=0\n").warnings.empty());
+    CHECK(parse_config("FrameCapHz=60\n[Server]\nFrameCapHz=60\n").frameCapHz == 0.0);  // outside [Pacing]
+    for (const char* v : {"19.9", "240.1", "-60", "abc", "59,748", "6e1", "inf", "nan", "", "60fps"}) {
+        Config c = parse_config(std::string("[Pacing]\nFrameCapHz=") + v + "\n");
+        CHECK_MESSAGE(c.frameCapHz == 0.0, v);
+        REQUIRE_MESSAGE(c.warnings.size() == 1, v);
+        CHECK(c.warnings[0].find("FrameCapHz") != std::string::npos);
+    }
 }
 
 TEST_CASE("log level names") {
@@ -467,4 +491,157 @@ TEST_CASE("hitch line") {
     CHECK(hitch_line(73449, 120, "Megaton") == "hitch: frameMs=73.4 pluginUs=120 cell=Megaton");
     CHECK(hitch_line(50000, 0, "") == "hitch: frameMs=50.0 pluginUs=0 cell=?");
     CHECK(hitch_line(1234567, 5, nullptr) == "hitch: frameMs=1234.6 pluginUs=5 cell=?");
+}
+
+namespace {
+constexpr int64_t kMs = 1000000;  // ns
+
+// Plays the main loop against a FramePacer: plan at `now`, wake at the deadline (never early),
+// work, repeat. Returns each frame's start.
+struct PaceSim {
+    explicit PaceSim(FramePacer& pacer, int64_t startNs = 0) : p(pacer), now(startNs) {}
+    FramePacer& p;
+    int64_t now;
+    std::vector<int64_t> starts;
+    void frame(int64_t workNs, int64_t wakeLateNs = 0) {
+        const int64_t deadline = p.plan(now);
+        const int64_t start = deadline > now ? deadline + wakeLateNs : now;
+        p.started(start);
+        starts.push_back(start);
+        now = start + workNs;
+    }
+};
+}  // namespace
+
+TEST_CASE("frame cap validation and parsing") {
+    CHECK(valid_frame_cap(0.0));
+    CHECK(valid_frame_cap(20.0));
+    CHECK(valid_frame_cap(59.748));
+    CHECK(valid_frame_cap(240.0));
+    CHECK_FALSE(valid_frame_cap(19.999));
+    CHECK_FALSE(valid_frame_cap(240.001));
+    CHECK_FALSE(valid_frame_cap(-60.0));
+    CHECK_FALSE(valid_frame_cap(std::numeric_limits<double>::quiet_NaN()));
+    CHECK_FALSE(valid_frame_cap(std::numeric_limits<double>::infinity()));
+    double v = -1;
+    CHECK(parse_frame_cap("59.748", v));
+    CHECK(v == doctest::Approx(59.748));
+    CHECK(parse_frame_cap("0", v));
+    CHECK(v == 0.0);
+    CHECK_FALSE(parse_frame_cap("", v));
+    CHECK_FALSE(parse_frame_cap("59,748", v));
+    CHECK_FALSE(parse_frame_cap("6e1", v));
+    CHECK_FALSE(parse_frame_cap("inf", v));
+}
+
+TEST_CASE("QPC ticks to ns never overflow") {
+    CHECK(ticks_to_ns(12345678901234LL, 10000000) == 1234567890123400LL);  // 10 MHz (Wine, Windows 10)
+    CHECK(ticks_to_ns(9000000000000000000LL, 3000000000LL) == 3000000000000000000LL);  // TSC rate, ~95 years up
+    CHECK(ticks_to_ns(3000000001LL, 3000000000LL) == 1000000000LL);  // 0.33 ns rounds down
+    CHECK(ticks_to_ns(5, 0) == 0);
+}
+
+TEST_CASE("pacer off passes every frame straight through") {
+    FramePacer p;
+    CHECK_FALSE(p.enabled());
+    CHECK(p.plan(123) == 123);
+    p.started(123);
+    CHECK(p.stats().frames == 0);
+    p.setRateHz(59.748);
+    CHECK(p.enabled());
+    CHECK(p.periodNs() == 16736962);
+    p.setRateHz(0.0);
+    CHECK_FALSE(p.enabled());
+    p.setRateHz(10.0);  // out of range: off
+    CHECK_FALSE(p.enabled());
+}
+
+TEST_CASE("pacer: jittery frames average exactly the period and never burst") {
+    FramePacer p;
+    p.setRateHz(59.748);
+    const int64_t P = p.periodNs();
+    PaceSim sim{p, 1000 * kMs};
+    std::mt19937 rng(20261209);
+    const int n = 10000;
+    for (int i = 0; i < n; ++i) {
+        // Mostly 6-15 ms of work; every 37th frame a 24 ms spike (late, but under 2 P: repaid, not re-anchored).
+        int64_t work = 6 * kMs + static_cast<int64_t>(rng() % 9000000u);
+        if (i % 37 == 0) work = 24 * kMs;
+        sim.frame(work, static_cast<int64_t>(rng() % 300000u));  // Sleep + yield wake up to 0.3 ms late
+    }
+    int64_t minInterval = std::numeric_limits<int64_t>::max();
+    for (size_t i = 1; i < sim.starts.size(); ++i) minInterval = std::min(minInterval, sim.starts[i] - sim.starts[i - 1]);
+    const double mean = static_cast<double>(sim.starts.back() - sim.starts.front()) / (n - 1);
+    CHECK(std::abs(mean - static_cast<double>(P)) / static_cast<double>(P) < 0.001);
+    CHECK(minInterval >= P * 3 / 4);
+    CHECK(p.stats().frames == static_cast<uint64_t>(n));
+    CHECK(p.stats().reanchors == 0);
+    CHECK(p.stats().late > 0);  // the spikes were caught up, not dropped
+}
+
+TEST_CASE("pacer repays a slow frame in 0.75 P steps, then holds the grid") {
+    FramePacer p;
+    p.setRateHz(50.0);  // P = 20 ms, 0.75 P = 15 ms
+    PaceSim sim{p};
+    for (int64_t work : {32, 1, 1, 1, 1, 1}) sim.frame(work * kMs);
+    // 32 ms frame: 12 ms of debt, repaid at most 5 ms per frame; back on the 20 ms grid at 100 ms.
+    CHECK(sim.starts == std::vector<int64_t>{0, 32 * kMs, 47 * kMs, 62 * kMs, 80 * kMs, 100 * kMs});
+    CHECK(p.stats().late == 1);
+    CHECK(p.stats().reanchors == 0);
+}
+
+TEST_CASE("pacer re-anchors after a load-length frame or when a period behind, without a burst") {
+    FramePacer p;
+    p.setRateHz(50.0);
+    PaceSim sim{p};
+    sim.frame(1 * kMs);   // starts at 0
+    sim.frame(60 * kMs);  // starts at 20, then a 60 ms load
+    sim.frame(1 * kMs);   // >= 50 ms frame: starts now (80) on a fresh grid
+    sim.frame(1 * kMs);   // a full period later, not a 15 ms catch-up step
+    CHECK(sim.starts == std::vector<int64_t>{0, 20 * kMs, 80 * kMs, 100 * kMs});
+    CHECK(p.stats().reanchors == 1);
+
+    FramePacer q;
+    q.setRateHz(100.0);  // P = 10 ms
+    PaceSim s2{q};
+    s2.frame(25 * kMs);  // 25 ms: under 50 ms, but 15 ms past its 10 ms slot (> 1 period)
+    s2.frame(1 * kMs);
+    s2.frame(1 * kMs);
+    CHECK(s2.starts == std::vector<int64_t>{0, 25 * kMs, 35 * kMs});
+    CHECK(q.stats().reanchors == 1);
+    CHECK(q.stats().late == 0);  // a re-anchored frame is on its new grid, not late
+
+    q.setRateHz(60.0);  // a new rate starts a fresh grid without counting a re-anchor
+    s2.frame(1 * kMs);
+    CHECK(q.stats().reanchors == 0);
+}
+
+TEST_CASE("pacer: a game slower than the cap is never held back") {
+    FramePacer p;
+    p.setRateHz(50.0);
+    PaceSim sim{p};
+    for (int i = 0; i < 40; ++i) sim.frame(25 * kMs);
+    for (size_t i = 1; i < sim.starts.size(); ++i) CHECK(sim.starts[i] - sim.starts[i - 1] == 25 * kMs);
+    CHECK(p.stats().waitedNs == 0);
+    CHECK(p.stats().reanchors > 0);  // it drifts a period behind and restarts instead of bursting
+}
+
+TEST_CASE("pace summary and frame cap reply") {
+    FramePacer p;
+    p.setRateHz(50.0);
+    PaceSim sim{p};
+    sim.frame(1 * kMs);  // starts at 0, no wait
+    sim.frame(1 * kMs);  // planned at 1 ms, starts at 20: 19 ms wait
+    sim.frame(1 * kMs);  // planned at 21 ms, starts at 40: 19 ms wait
+    CHECK(pace_summary(p) == " | pace cap=50.000 avgWaitUs=12666 maxWaitUs=19000 late=0 reanchors=0");
+    const nlohmann::json j = frame_cap_json(p, 59.748);
+    CHECK(j["hz"].get<double>() == doctest::Approx(50.0));
+    CHECK(j["enabled"] == true);
+    CHECK(j["periodUs"].get<double>() == doctest::Approx(20000.0));
+    CHECK(j["iniHz"].get<double>() == doctest::Approx(59.748));
+    CHECK(j["frames"] == 3);
+    CHECK(j["avgWaitUs"] == 12666);
+    CHECK(j["maxWaitUs"] == 19000);
+    p.resetStats();
+    CHECK(pace_summary(p) == " | pace cap=50.000 avgWaitUs=0 maxWaitUs=0 late=0 reanchors=0");
 }

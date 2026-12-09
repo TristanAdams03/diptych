@@ -12,6 +12,7 @@
 #include "game/engine.h"
 #include "game/format.h"
 #include "game/log.h"
+#include "game/pacer.h"
 #include "game/readers.h"
 #include "game/seh.h"
 
@@ -854,6 +855,20 @@ proto::CommandResult NvseGame::setActiveQuest(const std::string& formIdHex) {
     proto::CommandResult r;
     r.ok = true;
     r.data = nlohmann::json{{"formId", hex_form_id(formId)}, {"name", std::string(q.name)}};
+    return r;
+}
+
+// spike.setFrameCap: no engine access at all, so it runs without a save, in menus and while loading.
+proto::CommandResult NvseGame::setFrameCap(std::optional<double> hz) {
+    if (!onMainThread()) return fail("not on main thread");
+    if (!pacer_ || !applyFrameCap_) return fail("pacer unavailable");
+    if (hz) {
+        if (!valid_frame_cap(*hz)) return fail("bad frame cap");
+        applyFrameCap_(*hz);
+    }
+    proto::CommandResult r;
+    r.ok = true;
+    r.data = frame_cap_json(*pacer_, iniFrameCapHz_);
     return r;
 }
 

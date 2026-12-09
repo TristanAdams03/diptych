@@ -8,6 +8,7 @@
 // - every engine read runs under a hardware-exception guard and yields null on failure;
 // - no writes to game memory, no hooks. The only "action" path is the xNVSE console.
 #include <cstdint>
+#include <optional>
 #include <string>
 #include "proto/game_iface.h"
 
@@ -20,6 +21,7 @@ struct WorldRead;
 namespace ttwds::game {
 
 class Logger;
+class FramePacer;
 
 class NvseGame : public proto::IGame {
 public:
@@ -38,6 +40,14 @@ public:
     // Cell name from the last snapshot ("" until one ran, e.g. no client connected). For the
     // hitch log only: a cached copy, never a game read.
     const char* lastCell() const { return lastCell_; }
+    // spike.setFrameCap reads [pacer] (the main loop's) and changes its rate through [apply], which
+    // nvse_main.cpp uses to close the perf window first so no window mixes two caps. [iniHz] is the
+    // [Pacing] FrameCapHz the plugin started with.
+    void setPacer(const FramePacer* pacer, void (*apply)(double hz), double iniHz) {
+        pacer_ = pacer;
+        applyFrameCap_ = apply;
+        iniFrameCapHz_ = iniHz;
+    }
 
     bool saveLoaded() override { return loaded_; }
     const char* blockedReason() override;
@@ -50,6 +60,7 @@ public:
     proto::CommandResult getQuests() override;
     proto::CommandResult runAction(const std::string& action) override;
     proto::CommandResult setActiveQuest(const std::string& formIdHex) override;
+    proto::CommandResult setFrameCap(std::optional<double> hz) override;
 
     // Readers that faulted once are switched off for the rest of the session.
     static constexpr uint32_t kHealth = 1u << 0, kHardcore = 1u << 1, kGlobals = 1u << 2,
@@ -75,6 +86,9 @@ private:
 
     Logger& log_;
     NVSEConsoleInterface* console_ = nullptr;
+    const FramePacer* pacer_ = nullptr;
+    void (*applyFrameCap_)(double) = nullptr;
+    double iniFrameCapHz_ = 0.0;
     uint32_t mainTid_ = 0;
     bool loaded_ = false;
     // FormIDs (never pointers) of the TTW and calendar globals; 0 = not present.
