@@ -64,6 +64,7 @@ enum class Kh2Tab(val label: String) {
     Forms("FORMS"),
     Chests("CHESTS"),
     Notes("NOTES"),
+    Guide("GUIDE"),
 }
 
 enum class Kh2ChestsSubTab(val label: String) {
@@ -184,6 +185,11 @@ private fun Kh2CompanionContent(
                         onDeleteNote = onDeleteNote,
                         onClearDoneNotes = onClearDoneNotes,
                     )
+                }
+            }
+            if (Kh2Tab.Guide in visitedTabs) {
+                KeepAliveTabSlot(activeTab == Kh2Tab.Guide) {
+                    Kh2GuidePane(view = view, notes = notes, onPinNote = onAddNote)
                 }
             }
         }
@@ -1101,6 +1107,7 @@ private fun Kh2TabBar(activeTab: Kh2Tab, onSelect: (Kh2Tab) -> Unit) {
                     t.label,
                     color = if (on) Color.White else Kh2Colors.TabText,
                     fontFamily = Fredoka, fontWeight = FontWeight.W700, fontSize = 13.sp, letterSpacing = 0.8.sp,
+                    maxLines = 1, softWrap = false,
                 )
             }
         }
