@@ -555,6 +555,45 @@ TEST_CASE("hitch line") {
     CHECK(hitch_line(73449, 120, "Megaton") == "hitch: frameMs=73.4 pluginUs=120 cell=Megaton");
     CHECK(hitch_line(50000, 0, "") == "hitch: frameMs=50.0 pluginUs=0 cell=?");
     CHECK(hitch_line(1234567, 5, nullptr) == "hitch: frameMs=1234.6 pluginUs=5 cell=?");
+    CHECK(hitch_line(61000, 40, "Megaton [ext WastelandNV 1,-3]") ==
+          "hitch: frameMs=61.0 pluginUs=40 cell=Megaton [ext WastelandNV 1,-3]");
+}
+
+TEST_CASE("location label: cell, interior/exterior, worldspace and grid cell") {
+    char b[128];
+    auto label = [&](const char* cell, bool interior, const char* ws, float x, float y) {
+        location_label(b, sizeof b, cell, interior, ws, x, y);
+        return std::string(b);
+    };
+    CHECK(label("Megaton", false, "Wasteland", 4100.0f, -9000.0f) == "Megaton [ext Wasteland 1,-3]");
+    CHECK(label("Goodsprings", false, "WastelandNV", 0.0f, -0.0f) == "Goodsprings [ext WastelandNV 0,0]");
+    CHECK(label("Somewhere", false, "WastelandNV", -1.0f, 4095.9f) == "Somewhere [ext WastelandNV -1,0]");
+    CHECK(label("Vault 101", true, "Wasteland", 10.0f, 20.0f) == "Vault 101 [int]");  // ws ignored inside
+    CHECK(label("", false, "WastelandNV", 8192.0f, 8192.0f) == "[ext WastelandNV 2,2]");  // nameless exterior
+    CHECK(label("Capital Wasteland", false, "", 0.0f, 0.0f) == "Capital Wasteland [ext 0,0]");
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    CHECK(label("Megaton", false, "Wasteland", nan, 0.0f) == "Megaton [ext Wasteland]");  // no usable grid
+    CHECK(label("Megaton", false, nullptr, std::numeric_limits<float>::infinity(), 0.0f) == "Megaton [ext]");
+    CHECK(label("", true, "", 0.0f, 0.0f).empty());     // nothing known
+    CHECK(label(nullptr, false, nullptr, nan, nan).empty());
+
+    // A long name is cut so the tag survives.
+    const std::string longName(300, 'n');
+    const std::string cut = label(longName.c_str(), false, "WastelandNV", 0.0f, 0.0f);
+    CHECK(cut.size() == sizeof b - 1);
+    CHECK(cut.substr(cut.size() - 22) == " [ext WastelandNV 0,0]");
+    char tiny[8];
+    location_label(tiny, 7, "Megaton", true, "", 0.0f, 0.0f);  // only the tag fits
+    CHECK(std::string(tiny) == "[int]");
+    location_label(tiny, 8, "Megaton", true, "", 0.0f, 0.0f);  // one character of the name, then the tag
+    CHECK(std::string(tiny) == "M [int]");
+    location_label(tiny, 0, "Megaton", true, "", 0.0f, 0.0f);  // n = 0: untouched, no crash
+
+    // One read per frame at most: a prof line and a hitch line for the same frame share it.
+    CHECK(location_refresh_due(1000, 0, false));  // never read since the save loaded
+    CHECK_FALSE(location_refresh_due(1049, 1000, true));
+    CHECK(location_refresh_due(1050, 1000, true));
+    CHECK(location_refresh_due(900, 1000, true));  // clock went backwards: read again
 }
 
 namespace {

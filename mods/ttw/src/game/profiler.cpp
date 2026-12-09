@@ -248,7 +248,7 @@ std::string detail_tail(const ProfAggregate& a, const ModuleMap& m) {
 }  // namespace
 
 std::string prof_frame_line(const ProfFrameInfo& f, const ProfAggregate& a, const ModuleMap& m) {
-    char head[192];
+    char head[256];  // room for a 127-char location label
     std::snprintf(head, sizeof head, "prof: frame %sms n=%llu susp=%lluus pace=%lluus plugin=%lluus cell=%s",
                   fmt_ms(f.frameUs).c_str(), static_cast<unsigned long long>(a.samples()),
                   static_cast<unsigned long long>(a.avgSuspendUs()), static_cast<unsigned long long>(f.paceUs),

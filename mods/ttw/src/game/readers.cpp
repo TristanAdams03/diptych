@@ -12,6 +12,7 @@
 #include "game/engine.h"
 #include "game/format.h"
 #include "game/log.h"
+#include "game/perf.h"
 #include "game/seh.h"
 
 #include "nvse/GameAPI.h"
@@ -294,8 +295,43 @@ void NvseGame::resolveInteriorWorldspace(engine::WorldRead& w) {
 void NvseGame::dropState(const char* why) {
     loaded_ = false;
     dcId_ = nvId_ = hourId_ = dayId_ = monthId_ = yearId_ = 0;
-    lastCell_[0] = '\0';
+    location_[0] = '\0';
+    locationRead_ = false;
     log_.debug("state dropped (%s)", why);
+}
+
+void NvseGame::setLocation(const engine::WorldRead& w, uint64_t nowMs) {
+    // An interior's worldspace (from the last exterior door) is left out: [int] says enough.
+    location_label(location_, sizeof location_, w.cell, w.interior, w.interior ? "" : w.worldspace, w.pos[0],
+                   w.pos[1]);
+    locationMs_ = nowMs;
+    locationRead_ = true;
+}
+
+const char* NvseGame::location(uint64_t nowMs) {
+    if (!loaded_ || !onMainThread() || !location_refresh_due(nowMs, locationMs_, locationRead_)) return location_;
+    LARGE_INTEGER t0 = {}, t1 = {}, freq = {};
+    QueryPerformanceCounter(&t0);
+    engine::WorldRead w;
+    const bool ok = guarded(kLocation, "location", engine::read_world, &w) && w.ok;
+    if (ok) {
+        setLocation(w, nowMs);
+    } else {
+        locationMs_ = nowMs;  // no cell (e.g. mid-load): keep the last label, retry after kLocationFreshMs
+        locationRead_ = true;
+    }
+    QueryPerformanceCounter(&t1);
+    QueryPerformanceFrequency(&freq);
+    const long long us = freq.QuadPart > 0 ? ((t1.QuadPart - t0.QuadPart) * 1000000LL) / freq.QuadPart : 0;
+    if (!locationCostLogged_ && ok) {
+        locationCostLogged_ = true;
+        log_.info("location: %s (read %lld us; re-read only for hitch/prof lines)", location_[0] ? location_ : "?",
+                  us);
+    } else if (us > 50 && !locationSlowLogged_) {
+        locationSlowLogged_ = true;
+        log_.info("location: a read took %lld us (> 50 us; logged once)", us);
+    }
+    return location_;
 }
 
 void NvseGame::scanGlobals() {
@@ -428,7 +464,7 @@ proto::SpikeSnapshot NvseGame::snapshot(int64_t frame, int64_t ms) {
         s.interior = w.interior;
         if (w.worldspace[0]) s.worldspace = std::string(w.worldspace);
         if (w.cell[0]) s.cell = std::string(w.cell);
-        std::snprintf(lastCell_, sizeof lastCell_, "%s", w.cell);
+        setLocation(w, GetTickCount64());
         if (std::isfinite(w.pos[0]) && std::isfinite(w.pos[1]) && std::isfinite(w.pos[2]))
             s.pos = std::array<float, 3>{w.pos[0], w.pos[1], w.pos[2]};
         if (std::isfinite(w.rotZ)) s.rotZ = w.rotZ;

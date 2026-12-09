@@ -1,6 +1,8 @@
 #include "game/perf.h"
 
+#include <cmath>
 #include <cstdio>
+#include <cstring>
 
 namespace ttwds::game {
 
@@ -46,10 +48,39 @@ std::string PerfWindow::summary(const char* reason) const {
 
 std::string hitch_line(uint64_t frameUs, uint64_t pluginUs, const char* cell) {
     const unsigned long long f10 = (frameUs + 50) / 100;
-    char b[200];
+    char b[256];  // room for a 127-char location label
     std::snprintf(b, sizeof b, "hitch: frameMs=%llu.%llu pluginUs=%llu cell=%s", f10 / 10, f10 % 10,
                   static_cast<unsigned long long>(pluginUs), (cell && cell[0]) ? cell : "?");
     return b;
+}
+
+void location_label(char* out, size_t n, const char* cell, bool interior, const char* worldspace, float x,
+                    float y) {
+    if (!out || n == 0) return;
+    out[0] = '\0';
+    const bool haveCell = cell && cell[0];
+    const bool haveWs = worldspace && worldspace[0];
+    char tag[160];
+    if (interior) {
+        if (!haveCell) return;
+        std::snprintf(tag, sizeof tag, "[int]");
+    } else {
+        char grid[32] = "";
+        if (std::isfinite(x) && std::isfinite(y) && std::fabs(x) < 1e9f && std::fabs(y) < 1e9f)
+            std::snprintf(grid, sizeof grid, "%d,%d", static_cast<int>(std::floor(x / 4096.0f)),
+                          static_cast<int>(std::floor(y / 4096.0f)));
+        if (!haveCell && !haveWs && !grid[0]) return;
+        std::snprintf(tag, sizeof tag, "[ext%s%.96s%s%s]", haveWs ? " " : "", haveWs ? worldspace : "",
+                      grid[0] ? " " : "", grid);
+    }
+    const size_t tagLen = std::strlen(tag);
+    if (!haveCell || n < tagLen + 3) {  // no room for even one character of the name
+        std::snprintf(out, n, "%s", tag);
+        return;
+    }
+    const size_t room = n - tagLen - 2;  // the name, a space, the tag and the NUL
+    const size_t cellLen = std::strlen(cell);
+    std::snprintf(out, n, "%.*s %s", static_cast<int>(cellLen < room ? cellLen : room), cell, tag);
 }
 
 }  // namespace ttwds::game

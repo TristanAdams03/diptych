@@ -39,9 +39,12 @@ public:
     void onExitToMainMenu();
     // Load-order index of TaleOfTwoWastelands.esm, -1 if absent or unreadable.
     int ttwModIndex();
-    // Cell name from the last snapshot ("" until one ran, e.g. no client connected). For the
-    // hitch log only: a cached copy, never a game read.
-    const char* lastCell() const { return lastCell_; }
+    // Location label for hitch and prof frame lines (perf.h location_label; "" when unknown or
+    // no save is loaded). Called only when such a line is about to be written, so other frames pay
+    // nothing: one guarded world read (own fault bit kLocation, a few us; the first read's cost is
+    // logged, and any read over 50 us once), skipped when the snapshot or an earlier line read the
+    // location under kLocationFreshMs ago. No app subscriber needed. Main thread only.
+    const char* location(uint64_t nowMs);
     // spike.setFrameCap reads [pacer] (the main loop's) and changes its rate through [apply], which
     // nvse_main.cpp uses to close the perf window first so no window mixes two caps. [iniHz] is the
     // [Pacing] FrameCapHz the plugin started with.
@@ -80,7 +83,7 @@ public:
                               kLimbs = 1u << 16, kStats = 1u << 17, kSnapInv = 1u << 18,
                               kChar = 1u << 19, kQuests = 1u << 20, kRadio = 1u << 21,
                               kMarkers = 1u << 22, kRep = 1u << 23,
-                              kSetQuest = 1u << 24;
+                              kSetQuest = 1u << 24, kLocation = 1u << 25;
 
 private:
     bool onMainThread() const;
@@ -107,7 +110,12 @@ private:
     uint32_t lastColorsRaw_[5] = {};
     bool colorsLogged_ = false;
     bool firstSnapshotLogged_ = false;
-    char lastCell_[64] = {};
+    // Last location label: refreshed by snapshot() (with a subscriber) and location() (log lines).
+    void setLocation(const engine::WorldRead& w, uint64_t nowMs);
+    char location_[128] = {};
+    uint64_t locationMs_ = 0;  // GetTickCount64 of the last read
+    bool locationRead_ = false;  // read since the save loaded (locationMs_ is valid)
+    bool locationCostLogged_ = false, locationSlowLogged_ = false;
 };
 
 }  // namespace ttwds::game

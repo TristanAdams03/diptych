@@ -358,6 +358,10 @@ struct ServerTransport final : ttwds::proto::ITransport {
     bool hasSpikeSubscriber(int& rateHz) override { return s.hasSpikeSubscriber(rateHz); }
 };
 
+// For the profiler's frame lines: where the player is now (a guarded game read, see
+// NvseGame::location), so no app subscriber is needed for the line to name the cell.
+const char* current_location() { return g_game ? g_game->location(GetTickCount64()) : nullptr; }
+
 void on_main_loop() {
     const DWORD tid = GetCurrentThreadId();
     if (!g_mainTid) {
@@ -377,9 +381,9 @@ void on_main_loop() {
     }
     pace_frame();
     // Publishes the new frame's start (hitch mode arms on it) and attributes the frame that just ended.
-    // lastTickUs is the plugin's work at the start of that frame; lastCell a cached copy, no game read.
-    if (g_prof.on())
-        g_prof.onFrame(qpc_ns(), g_lastPaceWaitUs, g_perf.lastTickUs, g_game ? g_game->lastCell() : nullptr);
+    // lastTickUs is the plugin's work at the start of that frame; current_location is only called
+    // when a frame line is written.
+    if (g_prof.on()) g_prof.onFrame(qpc_ns(), g_lastPaceWaitUs, g_perf.lastTickUs, current_location);
     // Re-pins the main thread when [Affinity] / spike.setAffinity asks (the vendor service keeps
     // overwriting it) and records which CPU this frame starts on.
     g_aff.onFrame(GetTickCount64());
@@ -422,8 +426,8 @@ void on_main_loop() {
     QueryPerformanceCounter(&tEnd);
     g_perf.lastTickUs = g_perf.us(tEnd.QuadPart - tStart.QuadPart);
     g_perf.win.addTick(g_perf.lastTickUs);
-    if (hitchFrameUs)
-        g_log.info("%s", ttwds::game::hitch_line(hitchFrameUs, hitchPluginUs, g_game->lastCell()).c_str());
+    if (hitchFrameUs)  // the location is read here, after tEnd: only hitch frames pay for it
+        g_log.info("%s", ttwds::game::hitch_line(hitchFrameUs, hitchPluginUs, g_game->location(nowMs)).c_str());
     if (nowMs - g_perf.lastFlushMs >= 30000) {
         // While a cap or a core mask is on every window is logged: an A/B reads exactly these lines.
         if (g_perf.win.troubled() || g_pacer.enabled() || g_aff.managing()) {

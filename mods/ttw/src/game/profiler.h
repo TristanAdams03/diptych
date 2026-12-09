@@ -209,7 +209,7 @@ struct ProfFrameInfo {
     uint64_t frameUs = 0;
     uint64_t paceUs = 0;    // the frame pacer's wait at the end of the frame
     uint64_t pluginUs = 0;  // the plugin's own main-loop work inside the frame
-    const char* cell = nullptr;  // cached cell name ("" or null = unknown)
+    const char* cell = nullptr;  // location label, perf.h location_label ("" or null = unknown)
 };
 
 // "prof: frame 87.3ms n=81 susp=42us pace=0us plugin=85us cell=Megaton | FalloutNV 58% d3d9 21% |

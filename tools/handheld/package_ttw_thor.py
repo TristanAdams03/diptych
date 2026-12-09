@@ -68,6 +68,7 @@ def build_profile() -> dict:
         "wineVersion": "proton-10.0-arm64ec-2",
         "graphicsDriver": "turnip",
         "dxwrapper": "dxvk",
+        "winComponents": "direct3d=0 (Builtin Wine): Wine's D3DX loads textures ~3x faster than native x86 D3DX under FEX",
         "dxvkVersion": "2.6.1-gplasync",
         "emulator32": "FEXCore",
         "fexcorePreset": "Intermediate",

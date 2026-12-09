@@ -29,8 +29,9 @@ public:
     void setPaceWait(bool waiting);
     // Top of each main-loop call, after the pacer: publishes the new frame's start (hitch mode arms
     // on it) and attributes the previous frame's samples. paceUs: the pacer's wait just now;
-    // pluginUs: the plugin's own work in that frame; cell: cached cell name for the line.
-    void onFrame(int64_t nowNs, uint64_t paceUs, uint64_t pluginUs, const char* cell);
+    // pluginUs: the plugin's own work in that frame; location: called only when a frame line is
+    // written, for the location it names (nullptr = none).
+    void onFrame(int64_t nowNs, uint64_t paceUs, uint64_t pluginUs, const char* (*location)());
     // Logs the window's normal-frame baseline and slow-frame summary (when on), then resets it.
     void flushWindow(const char* reason);
     // Exit game: stops the sampler thread.

@@ -374,7 +374,7 @@ ProfilerStatus SamplingProfiler::status() const {
 
 void SamplingProfiler::setPaceWait(bool waiting) { impl_->paceWait.store(waiting, std::memory_order_relaxed); }
 
-void SamplingProfiler::onFrame(int64_t nowNs, uint64_t paceUs, uint64_t pluginUs, const char* cell) {
+void SamplingProfiler::onFrame(int64_t nowNs, uint64_t paceUs, uint64_t pluginUs, const char* (*location)()) {
     Impl& p = *impl_;
     if (!p.on) return;
     // First: the new frame starts now. Hitch mode arms on this, so publish it before anything else.
@@ -427,7 +427,7 @@ void SamplingProfiler::onFrame(int64_t nowNs, uint64_t paceUs, uint64_t pluginUs
     f.frameUs = frameUs;
     f.paceUs = paceUs;
     f.pluginUs = pluginUs;
-    f.cell = cell;
+    f.cell = location ? location() : nullptr;  // a game read, so only for a line that is written
     p.logger.info("%s", prof_frame_line(f, p.frame, p.modules).c_str());
 }
 

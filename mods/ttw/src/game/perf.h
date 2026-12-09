@@ -3,6 +3,7 @@
 // ~30 s; nvse_main.cpp logs a summary line when the window had trouble, plus one line per
 // hitch (a frame of >= kHitchUs), at most kMaxHitchLogs per window so a stuttering fight
 // does not turn into a stream of writes to /sdcard.
+#include <cstddef>
 #include <cstdint>
 #include <string>
 
@@ -35,7 +36,20 @@ struct PerfWindow {
     void reset() { *this = PerfWindow{}; }
 };
 
-// "hitch: frameMs=73.4 pluginUs=120 cell=Megaton"
+// "hitch: frameMs=73.4 pluginUs=120 cell=Megaton [ext WastelandNV 1,-3]"
 std::string hitch_line(uint64_t frameUs, uint64_t pluginUs, const char* cell);
+
+// The location named on hitch and prof frame lines: "Megaton [ext WastelandNV 1,-3]" (exterior:
+// worldspace EditorID and grid cell = floor(pos / 4096), FNV cells being 4096 units square; the
+// grid is left out when the position is unusable), "Vault 101 [int]". A nameless exterior cell
+// gives just the tag; "" when nothing is known. The cell name is cut first so the tag survives.
+void location_label(char* out, size_t n, const char* cell, bool interior, const char* worldspace, float x,
+                    float y);
+// Read the location again for a log line? Not when it was read under kLocationFreshMs ago, so a prof
+// frame line and a hitch line for the same frame share one read (a hitch is a >= 50 ms frame).
+constexpr uint64_t kLocationFreshMs = 50;
+inline bool location_refresh_due(uint64_t nowMs, uint64_t lastReadMs, bool everRead) {
+    return !everRead || nowMs < lastReadMs || nowMs - lastReadMs >= kLocationFreshMs;
+}
 
 }  // namespace ttwds::game
