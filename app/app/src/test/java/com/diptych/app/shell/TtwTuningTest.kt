@@ -225,4 +225,16 @@ class TtwTuningTest {
         assertTrue(merged.contains("FrameCapHz=59.7477"))
         assertFalse(merged.contains("FrameCapHz=0"))
     }
+
+    @Test
+    fun pluginIniTurnsOnTheThorWinePatches() {
+        val merged = TtwTuning.mergeIni(
+            "[Input]\r\nNopDinputPoll=auto\r\nNoDinputPump=off\r\n[D3D]\r\nTebThreadId=off\r\n",
+            TtwTuning.TTW_PLUGIN_OVERRIDES,
+        )
+        assertTrue(merged.contains("NopDinputPoll=auto"))
+        assertTrue(merged.contains("NoDinputPump=on"))
+        assertTrue(merged.contains("TebThreadId=on"))
+        assertFalse(merged.contains("=off"))
+    }
 }

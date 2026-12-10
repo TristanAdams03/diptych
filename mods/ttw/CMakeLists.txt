@@ -39,7 +39,8 @@ file(GLOB TTWDS_NET_SRC CONFIGURE_DEPENDS src/net/*.cpp)
 file(GLOB TTWDS_PROTO_SRC CONFIGURE_DEPENDS src/proto/*.cpp)
 # Engine-free parts of the game layer (unit-tested on Linux).
 set(TTWDS_GAME_PORTABLE_SRC src/game/config.cpp src/game/log.cpp src/game/format.cpp
-  src/game/doctor.cpp src/game/perf.cpp src/game/profiler.cpp src/game/affinity.cpp)
+  src/game/doctor.cpp src/game/perf.cpp src/game/profiler.cpp src/game/affinity.cpp src/game/fastclock.cpp
+  src/game/tweaks.cpp)
 set(TTWDS_SERVER_SRC)
 if(WIN32)
   file(GLOB TTWDS_SERVER_SRC CONFIGURE_DEPENDS src/server/*.cpp)
@@ -62,7 +63,8 @@ if(NOT EXISTS "${FIXTURES_DIR}/hello.json")
 endif()
 enable_testing()
 add_executable(ttwds_tests tests/main.cpp tests/test_net.cpp tests/test_proto.cpp
-  tests/test_dispatch_fake.cpp tests/test_config.cpp tests/test_profiler.cpp tests/test_affinity.cpp)
+  tests/test_dispatch_fake.cpp tests/test_config.cpp tests/test_profiler.cpp tests/test_affinity.cpp
+  tests/test_fastclock.cpp tests/test_tweaks.cpp)
 target_compile_definitions(ttwds_tests PRIVATE FIXTURES_DIR="${FIXTURES_DIR}"
   INI_PATH="${CMAKE_CURRENT_SOURCE_DIR}/ttw_dualscreen.ini")
 find_package(Threads REQUIRED)  # the profiler ring test runs a real producer thread
@@ -115,7 +117,8 @@ if(WIN32 AND MSVC)
 
   add_library(ttw_dualscreen SHARED
     src/game/nvse_main.cpp src/game/readers.cpp src/game/commands.cpp src/game/seh.cpp
-    src/game/profiler_win.cpp src/game/affinity_win.cpp src/game/exports.def)
+    src/game/profiler_win.cpp src/game/affinity_win.cpp src/game/fastclock_win.cpp src/game/tweaks_win.cpp
+    src/game/exports.def)
   # advapi32: registry (container doctor's Installed Path).
   target_link_libraries(ttw_dualscreen PRIVATE ttwds_core xnvse_sdk advapi32)
   target_compile_options(ttw_dualscreen PRIVATE ${XNVSE_FLAGS})

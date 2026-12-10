@@ -157,6 +157,23 @@ bool affinity_args(const json& args, AffinityArgs& out) {
     }
     return true;
 }
+
+// spike.setTweak's args: {"name": string, "on": bool} switches one tweak; {} / no args / both null
+// only reports. A name without on (or on without a name) is a bad command. Types only.
+bool tweak_args(const json& args, TweakArgs& out) {
+    out = TweakArgs{};
+    if (args.is_null()) return true;
+    if (!args.is_object()) return false;
+    if (auto n = args.find("name"); n != args.end() && !n->is_null()) {
+        if (!n->is_string()) return false;
+        out.name = n->get<std::string>();
+    }
+    if (auto o = args.find("on"); o != args.end() && !o->is_null()) {
+        if (!o->is_boolean()) return false;
+        out.on = o->get<bool>();
+    }
+    return out.name.has_value() == out.on.has_value();
+}
 }  // namespace
 
 std::string run_command(IGame& game, const std::string& id, const std::string& name, const json& args) {
@@ -173,9 +190,17 @@ std::string run_command(IGame& game, const std::string& id, const std::string& n
         const bool isFrameCap = name == "spike.setFrameCap";
         const bool isProfile = name == "spike.profile";
         const bool isAffinity = name == "spike.setAffinity";
+        const bool isTweak = name == "spike.setTweak";
         if (!isEquipFirst && !isDumpWorld && !isInventory && !isEquipItem && !isCharacter && !isQuests && !isAction &&
-            !isSetQuest && !isFrameCap && !isProfile && !isAffinity) {
+            !isSetQuest && !isFrameCap && !isProfile && !isAffinity && !isTweak) {
             r.error = "unknown command";
+        } else if (isTweak) {
+            // Before the save check, like setFrameCap: A/B runs switch in menus too.
+            TweakArgs ta;
+            if (!tweak_args(args, ta))
+                r.error = "bad command";
+            else
+                r = game.setTweak(ta);
         } else if (isAffinity) {
             // Before the save check, like setFrameCap: the main thread runs in menus too.
             AffinityArgs aa;

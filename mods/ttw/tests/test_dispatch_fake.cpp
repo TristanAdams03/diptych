@@ -592,3 +592,69 @@ TEST_CASE("setAffinity routes to the main thread, is light, and old games answer
     json r = json::parse(run_command(g, "a7", "spike.setAffinity", json::object()));
     CHECK(r["error"] == "unknown command");
 }
+
+TEST_CASE("setTweak: status with no args, switches one tweak by name, with no save") {
+    FakeGame g;
+    g.loaded = false;
+    g.blocked = "loading";
+    for (const json& args : {json(), json::object(), json{{"name", nullptr}, {"on", nullptr}}}) {
+        json q = json::parse(run_command(g, "t1", "spike.setTweak", args));
+        REQUIRE(q["ok"] == true);
+        for (const char* k : {"fastQpc", "fastTgt", "dinputPollNop", "d3d9TebTid", "dinputNoPump"}) {
+            CHECK_MESSAGE(q["data"][k]["on"] == false, k);
+            CHECK_MESSAGE(q["data"][k].contains("available"), k);
+        }
+        CHECK(q["data"]["d3d9TebTid"]["available"] == false);
+        CHECK(q["data"]["d3d9TebTid"]["note"] == "needs an ARM64 host");
+        CHECK_FALSE(q["data"]["fastQpc"].contains("note"));  // only when there is something to say
+    }
+    CHECK(g.tweaks.setCalls == 0);  // a status read switches nothing
+
+    json on = json::parse(run_command(g, "t2", "spike.setTweak", {{"name", "fastQpc"}, {"on", true}}));
+    CHECK(on["ok"] == true);
+    CHECK(on["data"]["fastQpc"]["on"] == true);
+    json tgt = json::parse(run_command(g, "t3", "spike.setTweak", {{"name", "FASTTGT"}, {"on", true}}));
+    CHECK(tgt["data"]["fastTgt"]["on"] == true);
+    // fastQpc off takes fastTgt with it; the reply shows both.
+    json off = json::parse(run_command(g, "t4", "spike.setTweak", {{"name", "fastQpc"}, {"on", false}}));
+    CHECK(off["data"]["fastQpc"]["on"] == false);
+    CHECK(off["data"]["fastTgt"]["on"] == false);
+    json poll = json::parse(run_command(g, "t5", "spike.setTweak", {{"name", "dinputPollNop"}, {"on", true}}));
+    CHECK(poll["data"]["dinputPollNop"]["on"] == true);
+}
+
+TEST_CASE("setTweak type-checks its args and passes the control's errors through") {
+    FakeGame g;
+    auto err = [&](const json& args) {
+        json r = json::parse(run_command(g, "t6", "spike.setTweak", args));
+        CHECK(r["ok"] == false);
+        return r["error"].get<std::string>();
+    };
+    CHECK(err({{"name", "fastQpc"}}) == "bad command");  // a name needs on, and on a name
+    CHECK(err({{"on", true}}) == "bad command");
+    CHECK(err({{"name", 1}, {"on", true}}) == "bad command");
+    CHECK(err({{"name", "fastQpc"}, {"on", 1}}) == "bad command");
+    CHECK(err({{"name", "fastQpc"}, {"on", "true"}}) == "bad command");
+    CHECK(err(json::array({"fastQpc"})) == "bad command");
+    CHECK(g.tweakCalls == 0);
+    CHECK(err({{"name", "turbo"}, {"on", true}}) == "bad tweak");
+    CHECK(err({{"name", "d3d9TebTid"}, {"on", true}}) == "not available (see status)");
+    CHECK(err({{"name", "fastTgt"}, {"on", true}}) == "fastTgt needs fastQpc on");
+}
+
+TEST_CASE("setTweak routes to the main thread, is light, and old games answer unknown command") {
+    Subscription sub;
+    auto in = classify(R"({"type":"command","id":"t7","name":"spike.setTweak","args":{"name":"fastQpc","on":false}})",
+                       ServerInfo{}, sub);
+    CHECK(in.route == Route::MainThread);
+    CHECK(in.commandArgs["on"] == false);
+    CHECK_FALSE(is_heavy_command("spike.setTweak"));
+    struct Bare : FakeGame {
+        ttwds::proto::CommandResult setTweak(const ttwds::proto::TweakArgs& a) override {
+            return ttwds::proto::IGame::setTweak(a);
+        }
+    } g;
+    json r = json::parse(run_command(g, "t8", "spike.setTweak", json::object()));
+    CHECK(r["error"] == "unknown command");
+    CHECK(ttwds::game::tweak_command(nullptr, ttwds::proto::TweakArgs{}).error == "tweaks unavailable");
+}

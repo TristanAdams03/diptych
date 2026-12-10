@@ -48,6 +48,15 @@ bool reserved_port(long p) {
     return (p >= 7786 && p <= 7788) || p == 8765 || p == 27000 || p == 28000;
 }
 
+// on/off switches: on|off|true|false|1|0, case-insensitive.
+bool parse_switch(std::string_view s, bool& out) {
+    const std::string v = lower(s);
+    if (v == "on" || v == "true" || v == "1") out = true;
+    else if (v == "off" || v == "false" || v == "0") out = false;
+    else return false;
+    return true;
+}
+
 }  // namespace
 
 Config parse_config(std::string_view text) {
@@ -107,6 +116,27 @@ Config parse_config(std::string_view text) {
                 c.frameCapHz = hz;
             else
                 c.warnings.push_back("FrameCapHz '" + std::string(value) + "' rejected (0 or 20..240); pacing off");
+        } else if (section == "pacing" && key == "disabledxvklimiter") {
+            if (!parse_switch(value, c.disableDxvkLimiter))
+                c.warnings.push_back("DisableDxvkLimiter '" + std::string(value) + "' unknown (on|off); using on");
+        } else if (section == "pacing" && key == "wait") {
+            if (!parse_pace_wait(value, c.paceWait))
+                c.warnings.push_back("Pacing Wait '" + std::string(value) + "' unknown (spin|sleep); using spin");
+        } else if (section == "clock" && key == "fastqpc") {
+            if (!parse_auto_mode(value, c.fastQpc))
+                c.warnings.push_back("Clock FastQpc '" + std::string(value) + "' unknown (auto|on|off); using auto");
+        } else if (section == "input" && key == "nopdinputpoll") {
+            if (!parse_auto_mode(value, c.nopDinputPoll))
+                c.warnings.push_back("Input NopDinputPoll '" + std::string(value) + "' unknown (auto|on|off); using auto");
+        } else if (section == "input" && key == "nodinputpump") {
+            if (!parse_switch(value, c.noDinputPump))
+                c.warnings.push_back("Input NoDinputPump '" + std::string(value) + "' unknown (on|off); using off");
+        } else if (section == "d3d" && key == "tebthreadid") {
+            if (!parse_switch(value, c.d3d9TebThreadId))
+                c.warnings.push_back("D3D TebThreadId '" + std::string(value) + "' unknown (on|off); using off");
+        } else if (section == "clock" && key == "fasttimegettime") {
+            if (!parse_auto_mode(value, c.fastTimeGetTime))
+                c.warnings.push_back("Clock FastTimeGetTime '" + std::string(value) + "' unknown (auto|on|off); using auto");
         } else if (section == "profiler" && key == "mode") {
             const std::string v = lower(value);
             if (v == "on" || v == "hitch") {

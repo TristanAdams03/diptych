@@ -60,6 +60,13 @@ struct AffinityArgs {
     std::optional<std::string> priority;  // "normal" | "highest"
 };
 
+// spike.setTweak's args as sent: no name = status only; a name comes with on (both or neither,
+// checked by the dispatcher). The game layer checks the name (game/tweaks.h tweak_command).
+struct TweakArgs {
+    std::optional<std::string> name;  // "fastQpc" | "fastTgt" | "dinputPollNop"
+    std::optional<bool> on;
+};
+
 class IGame {
 public:
     virtual ~IGame() = default;
@@ -86,6 +93,8 @@ public:
     // Main-thread core control (spike.setAffinity): the fields present change, none only reports.
     // Needs no save and is never blocked, like setFrameCap.
     virtual CommandResult setAffinity(const AffinityArgs&) { return {false, "unknown command", nullptr}; }
+    // Live A/B switches of the runtime patches (spike.setTweak). Needs no save, never blocked.
+    virtual CommandResult setTweak(const TweakArgs&) { return {false, "unknown command", nullptr}; }
 };
 
 }  // namespace ttwds::proto

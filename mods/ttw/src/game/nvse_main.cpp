@@ -19,6 +19,7 @@
 // thread); otherwise process exit tears the socket down. The server object is leaked on
 // purpose so no static destructor ever joins.
 #include <windows.h>
+#include <d3d9.h>      // Direct3DCreate9 via GetProcAddress (no d3d9.lib): the doctor's adapter name
 #include <mmsystem.h>  // timeBeginPeriod: 1 ms Sleep granularity for the frame pacer on Windows
 
 #include <cstdint>
@@ -31,8 +32,11 @@
 #include "game/pacer.h"
 #include "game/perf.h"
 #include "game/affinity_win.h"
+#include "game/fastclock_win.h"
+#include "game/tweaks_win.h"
 #include "game/profiler_win.h"
 #include "game/readers.h"
+#include "game/seh.h"
 #include "proto/messages.h"
 #include "proto/pump.h"
 #include "server/ws_server.h"
@@ -98,6 +102,15 @@ ttwds::game::SamplingProfiler& g_prof = *new ttwds::game::SamplingProfiler(g_log
 uint64_t g_lastPaceWaitUs = 0;  // the pacer's wait at the top of this main-loop call (profiler lines)
 // Main-thread core control ([Affinity], spike.setAffinity) and the per-frame CPU histogram.
 ttwds::game::MainThreadAffinity& g_aff = *new ttwds::game::MainThreadAffinity(g_log);
+// Fast QueryPerformanceCounter under Wine ([Clock] FastQpc). Leaked: its worker never stops.
+ttwds::game::FastClock& g_clock = *new ttwds::game::FastClock(g_log);
+// Live A/B switches of the runtime patches (spike.setTweak, game/tweaks.h).
+ttwds::game::TweakControl& g_tweaks = *new ttwds::game::TweakControl(g_log, g_clock);
+bool g_underWine = false;  // decided once in init_once
+// The pacer sleeps with NtDelayExecution (sub-ms under Wine) until g_spinMarginNs before a deadline.
+using NtDelayExecutionFn = LONG(NTAPI*)(BOOLEAN, const LARGE_INTEGER*);
+NtDelayExecutionFn g_ntDelay = nullptr;
+int64_t g_spinMarginNs = ttwds::game::kPaceSpinMarginNativeNs;
 
 void log_container_inis() {
     char home[MAX_PATH] = {};
@@ -135,12 +148,13 @@ void log_container_inis() {
 
 void flush_perf_window(const char* reason, ULONGLONG nowMs) {
     if (g_perf.win.frames > 0 || g_perf.win.ticks > 0)
-        g_log.info("%s | heavy cmds waiting=%zu%s%s", g_perf.win.summary(reason).c_str(), g_pump.deferred(),
+        g_log.info("%s | heavy cmds waiting=%zu%s%s%s", g_perf.win.summary(reason).c_str(), g_pump.deferred(),
                    g_pacer.enabled() ? ttwds::game::pace_summary(g_pacer).c_str() : "",
-                   g_aff.windowSummary().c_str());
+                   g_aff.windowSummary().c_str(), g_clock.windowSummary(nowMs - g_perf.lastFlushMs).c_str());
     g_perf.reset(nowMs);
     g_pacer.resetStats();
     g_aff.resetWindow();
+    g_clock.resetWindow();
     g_prof.flushWindow(reason);
 }
 
@@ -150,19 +164,35 @@ int64_t qpc_ns() {
     return ttwds::game::ticks_to_ns(t.QuadPart, g_perf.freq.QuadPart);
 }
 
-// Holds the main thread until deadlineNs: Sleep for all but the last ~1.5-2.5 ms, then yield until
-// the deadline, so the spin stays short and Sleep's overshoot (larger under Wine+FEX) never lands
-// past the deadline. A deadline more than 250 ms out is ignored (the pacer never asks for one).
+// Holds the main thread until deadlineNs ([Pacing] Wait, game/pacer.h has the arithmetic and its
+// tests). A deadline more than 250 ms out is ignored (the pacer never asks for one).
+// - spin (default): Sleep for all but the last ~1.5-2.5 ms, then yield until the deadline. The
+//   busy last stretch keeps the Thor's governor from clocking down or migrating the main thread
+//   (fight A/B: 'sleep' had 2-3x the late frames); with [Clock] FastQpc each QPC is ~37 ns.
+// - sleep: NtDelayExecution until g_spinMarginNs before it (250 us under Wine, where the sleep is
+//   a microsecond select(); 2 ms on Windows, which sleeps in timer ticks), then YieldProcessor.
 void wait_until_ns(int64_t deadlineNs) {
     const int64_t remaining = deadlineNs - qpc_ns();
-    if (remaining <= 0 || remaining > 250000000) return;
-    if (remaining > 2000000) {
-        const DWORD ms = static_cast<DWORD>((remaining - 1500000) / 1000000);  // floor(remaining ms - 1.5)
+    if (!ttwds::game::pace_should_wait(remaining)) return;
+    if (g_cfg.paceWait == ttwds::game::PaceWait::Spin) {
+        const DWORD ms = static_cast<DWORD>(ttwds::game::pace_spin_sleep_ms(remaining));
         if (ms > 0) Sleep(ms);
+        while (qpc_ns() < deadlineNs) {
+            if (!SwitchToThread()) YieldProcessor();
+        }
+        return;
     }
-    while (qpc_ns() < deadlineNs) {
-        if (!SwitchToThread()) YieldProcessor();
+    const int64_t sleepNs = ttwds::game::pace_sleep_ns(remaining, g_spinMarginNs);
+    if (sleepNs > 0) {
+        if (g_ntDelay) {
+            LARGE_INTEGER interval{};
+            interval.QuadPart = ttwds::game::nt_relative_interval(sleepNs);
+            g_ntDelay(FALSE, &interval);
+        } else {
+            Sleep(static_cast<DWORD>(sleepNs / 1000000));
+        }
     }
+    while (qpc_ns() < deadlineNs) YieldProcessor();
 }
 
 // First thing in each main-loop call, before the perf frame measurement, so the perf window
@@ -271,6 +301,56 @@ std::string ensure_installed_path(const std::string& want) {
     return result;
 }
 
+// The default adapter as the game will see it: FNV compares Description with FalloutPrefs.ini
+// [Display] sD3DDevice and opens its launcher (which resets the graphics settings) on a mismatch.
+// FalloutNV.exe imports d3d9.dll, so this is the same DXVK/Wine module the game will use.
+struct AdapterQuery {
+    char desc[MAX_DEVICE_IDENTIFIER_STRING];
+    DWORD vendor;
+    DWORD device;
+    bool ok;
+};
+
+void query_default_adapter(void* ctx) {
+    auto* q = static_cast<AdapterQuery*>(ctx);
+    HMODULE m = LoadLibraryW(L"d3d9.dll");
+    if (!m) return;
+    using CreateFn = IDirect3D9*(WINAPI*)(UINT);
+    if (auto create = reinterpret_cast<CreateFn>(GetProcAddress(m, "Direct3DCreate9"))) {
+        if (IDirect3D9* d3d = create(D3D_SDK_VERSION)) {
+            D3DADAPTER_IDENTIFIER9 id{};
+            if (SUCCEEDED(d3d->GetAdapterIdentifier(D3DADAPTER_DEFAULT, 0, &id))) {
+                lstrcpynA(q->desc, id.Description, sizeof q->desc);
+                q->vendor = id.VendorId;
+                q->device = id.DeviceId;
+                q->ok = true;
+            }
+            d3d->Release();
+        }
+    }
+    FreeLibrary(m);
+}
+
+std::string default_adapter_description() {
+    AdapterQuery q{};
+    LARGE_INTEGER t0{}, t1{};
+    QueryPerformanceCounter(&t0);
+    unsigned long code = 0;
+    const bool clean = ttwds::game::seh_call(query_default_adapter, &q, &code);
+    QueryPerformanceCounter(&t1);
+    const auto us = static_cast<unsigned long long>(g_perf.us(t1.QuadPart - t0.QuadPart));
+    if (!clean) {
+        g_log.info("doctor: adapter query faulted (0x%08lx); sD3DDevice left alone", code);
+        return {};
+    }
+    if (!q.ok) {
+        g_log.info("doctor: no D3D9 adapter identifier (%lluus); sD3DDevice left alone", us);
+        return {};
+    }
+    g_log.info("doctor: adapter \"%s\" vendor %04lx device %04lx (%lluus)", q.desc, q.vendor, q.device, us);
+    return q.desc;
+}
+
 // See the header comment and game/doctor.h. Runs once, from NVSEPlugin_Load.
 void run_container_doctor() {
     using ttwds::game::DoctorMode;
@@ -295,6 +375,7 @@ void run_container_doctor() {
         paths.docsDir = home + "\\Documents\\My Games\\FalloutNV";
         paths.appDir = home + "\\AppData\\Local\\FalloutNV";
     }
+    paths.adapterDesc = default_adapter_description();
     const ttwds::game::DoctorResult r = ttwds::game::sync_container_files(paths);
     QueryPerformanceCounter(&t1);
     for (const auto& n : r.notes) g_log.info("doctor: %s", n.c_str());
@@ -334,9 +415,39 @@ void init_once() {
         g_log.info("affinity: ini MainMask %s, re-applied every %u ms from the first MainGameLoop",
                    ttwds::game::cpu_mask_hex(g_cfg.affinityMask).c_str(), static_cast<unsigned>(g_cfg.affinityReapplyMs));
     g_pacer.setRateHz(g_cfg.frameCapHz);
+    g_underWine = running_under_wine();
+    if (HMODULE nt = GetModuleHandleA("ntdll.dll"))
+        g_ntDelay = reinterpret_cast<NtDelayExecutionFn>(GetProcAddress(nt, "NtDelayExecution"));
+    g_spinMarginNs = g_underWine ? ttwds::game::kPaceSpinMarginWineNs : ttwds::game::kPaceSpinMarginNativeNs;
     if (g_pacer.enabled())
-        g_log.info("pace: frame cap %.3f Hz from ini (period %lld ns; GameNative's FPS limiter must be off)",
-                   g_pacer.rateHz(), static_cast<long long>(g_pacer.periodNs()));
+        g_log.info("pace: frame cap %.3f Hz from ini (period %lld ns; GameNative's FPS limiter must be off); "
+                   "Wait=%s (%s)",
+                   g_pacer.rateHz(), static_cast<long long>(g_pacer.periodNs()),
+                   ttwds::game::pace_wait_name(g_cfg.paceWait),
+                   g_cfg.paceWait == ttwds::game::PaceWait::Spin
+                       ? "Sleep to 1.5-2.5 ms before, then spin on QPC"
+                       : (g_ntDelay ? (g_underWine ? "NtDelayExecution to 250 us before, then spin"
+                                                   : "NtDelayExecution to 2 ms before, then spin")
+                                    : "Sleep, then spin"));
+}
+
+// [Pacing] DisableDxvkLimiter: DXVK reads DXVK_FRAME_RATE when it creates the swapchain, after
+// plugin load, and the variable overrides dxvk.conf's d3d9.maxFrameRate (0 = no limit). Only with
+// the plugin's cap on at load: spike.setFrameCap later cannot reach an existing swapchain.
+void maybe_disable_dxvk_limiter() {
+    const std::string fr = env_var("DXVK_FRAME_RATE");
+    if (!ttwds::game::should_disable_dxvk_limiter(g_cfg.disableDxvkLimiter, g_cfg.frameCapHz, fr)) {
+        if (g_cfg.frameCapHz > 0.0)
+            g_log.info("pace: DXVK's frame limiter left alone (DisableDxvkLimiter=%s, DXVK_FRAME_RATE='%s')",
+                       g_cfg.disableDxvkLimiter ? "on" : "off", fr.c_str());
+        return;
+    }
+    if (SetEnvironmentVariableA("DXVK_FRAME_RATE", "0"))
+        g_log.info("pace: set DXVK_FRAME_RATE=0: DXVK's own frame limiter off (it busy-waits on QPC; the plugin "
+                   "paces at %.3f Hz). DXVK_CONFIG='%s'",
+                   g_cfg.frameCapHz, env_var("DXVK_CONFIG").c_str());
+    else
+        g_log.info("pace: could not set DXVK_FRAME_RATE (%lu)", GetLastError());
 }
 
 struct ServerTransport final : ttwds::proto::ITransport {
@@ -436,6 +547,7 @@ void on_main_loop() {
             g_perf.reset(nowMs);
             g_pacer.resetStats();
             g_aff.resetWindow();
+            g_clock.resetWindow();
             g_prof.flushWindow("30s");
         }
     }
@@ -470,12 +582,14 @@ void message_handler(NVSEMessagingInterface::Message* msg) {
             const bool ok = msg->data != nullptr;
             g_log.info("PostLoadGame (success=%d)", ok ? 1 : 0);
             if (g_game) g_game->onPostLoadGame(ok);
+            if (ok) g_tweaks.onPostLoadGame();  // arms dinputNoPump once the startup movies are over
             g_pump.resetPushClock();
             break;
         }
         case NVSEMessagingInterface::kMessage_NewGame:
             g_log.info("NewGame");
             if (g_game) g_game->onNewGame();
+            g_tweaks.onPostLoadGame();  // the startup movies are over here too
             g_pump.resetPushClock();
             break;
         case NVSEMessagingInterface::kMessage_PreLoadGame:
@@ -563,6 +677,19 @@ bool NVSEPlugin_Load(NVSEInterface* nvse) {
         g_log.info("load: server failed to start on %s:%u (port in use?); plugin stays loaded, idle",
                    g_cfg.bind.c_str(), static_cast<unsigned>(g_cfg.port));
 
+    // Last, once Load can no longer fail: xNVSE FreeLibrary()s a plugin whose Load fails, and the
+    // fast clock's hook jumps into this DLL (it also pins the DLL).
+    maybe_disable_dxvk_limiter();
+    g_clock.start(g_cfg.fastQpc, g_cfg.fastTimeGetTime, g_underWine);
+    // Every tweak change closes the perf window first, so each 30 s window measures one setup.
+    g_tweaks.setBeforeChange([](const char* reason) { flush_perf_window(reason, GetTickCount64()); });
+    ttwds::game::TweakControl::Init tweakInit;
+    tweakInit.nopDinputPoll = g_cfg.nopDinputPoll;
+    tweakInit.noDinputPump = g_cfg.noDinputPump;
+    tweakInit.d3d9TebThreadId = g_cfg.d3d9TebThreadId;
+    tweakInit.underWine = g_underWine;
+    g_tweaks.init(tweakInit);
+    g_game->setTweakControl(&g_tweaks);
     g_log.info("load: ok");
     return true;
 }

@@ -173,15 +173,76 @@ void sync_prefs(const fs::path& src, const fs::path& dst, const fs::path& stampP
 
 }  // namespace
 
+namespace {
+
+// Value of a `key = value` line: after '=', blanks trimmed, one pair of surrounding quotes removed.
+std::string ini_line_value(const std::string& line) {
+    const size_t eq = line.find('=');
+    if (eq == std::string::npos) return {};
+    size_t b = eq + 1, e = line.size();
+    while (b < e && (line[b] == ' ' || line[b] == '\t')) ++b;
+    while (e > b && (line[e - 1] == ' ' || line[e - 1] == '\t' || line[e - 1] == '\r')) --e;
+    if (e - b >= 2 && line[b] == '"' && line[e - 1] == '"') ++b, --e;
+    return line.substr(b, e - b);
+}
+
+bool usable_device_name(const std::string& desc) {
+    if (desc.empty() || desc.size() > 255) return false;
+    bool blank = true;
+    for (const char c : desc) {
+        const auto u = static_cast<unsigned char>(c);
+        if (u < 0x20 || u == 0x7F || c == '"') return false;
+        if (c != ' ') blank = false;
+    }
+    return !blank;
+}
+
+void align_device(const fs::path& prefsPath, const std::string& desc, DoctorResult& r) {
+    std::error_code ec;
+    if (!fs::is_regular_file(prefsPath, ec)) return;  // the game never ran: nothing to correct
+    std::string live;
+    if (!read_all(prefsPath, live)) {
+        ++r.failed;
+        r.notes.push_back("FalloutPrefs.ini: cannot read live copy for sD3DDevice");
+        return;
+    }
+    std::string was;
+    const std::string want = align_prefs_device(live, desc, &was);
+    if (want == live) return;
+    make_writable(prefsPath);
+    if (!write_all(prefsPath, want)) {
+        ++r.failed;
+        r.notes.push_back("FalloutPrefs.ini: sD3DDevice write failed");
+        return;
+    }
+    ++r.written;
+    r.deviceAligned = true;
+    r.deviceWas = was;
+    r.notes.push_back("FalloutPrefs.ini: sD3DDevice \"" + was + "\" -> \"" + desc + "\" (current adapter)");
+}
+
+}  // namespace
+
+std::string align_prefs_device(const std::string& prefs, const std::string& desc, std::string* was) {
+    const std::string line = ini_find_line(prefs, "Display", "sD3DDevice");
+    const std::string old = line.empty() ? std::string() : ini_line_value(line);
+    if (was) *was = old;
+    if (!usable_device_name(desc) || (!line.empty() && old == desc)) return prefs;
+    return ini_set_line(prefs, "Display", "sD3DDevice", "sD3DDevice=\"" + desc + "\"");
+}
+
 std::string DoctorResult::summary() const {
     std::string s;
-    if (!stagedConfig && !stagedAppdata) return "no staged config\\ or appdata\\; nothing to sync";
+    if (!stagedConfig && !stagedAppdata)
+        return deviceAligned ? "no staged config\\ or appdata\\; sD3DDevice set to the current adapter"
+                             : "no staged config\\ or appdata\\; nothing to sync";
     s = std::string(stagedAppdata ? "appdata" : "") + (stagedAppdata && stagedConfig ? "+" : "") +
         (stagedConfig ? "config" : "");
     s += ": " + std::to_string(written) + " written, " + std::to_string(same) + " same, " +
          std::to_string(failed) + " failed";
     if (prefsKept) s += "; prefs kept (staged copy unchanged since last sync)";
     else if (deviceKept) s += "; prefs kept live sD3DDevice";
+    if (deviceAligned) s += "; sD3DDevice set to the current adapter";
     return s;
 }
 
@@ -218,6 +279,9 @@ DoctorResult sync_container_files(const DoctorPaths& paths) {
             if (fs::is_regular_file(cfgSrc / "FalloutPrefs.ini", ec))
                 sync_prefs(cfgSrc / "FalloutPrefs.ini", docs / "FalloutPrefs.ini", docs / kDoctorStampName, r);
         }
+        // After the merge (which keeps the live line): the game must find the adapter it runs on.
+        if (!paths.docsDir.empty() && !paths.adapterDesc.empty())
+            align_device(fs::path(paths.docsDir) / "FalloutPrefs.ini", paths.adapterDesc, r);
     } catch (const std::exception& e) {  // bad_alloc or a path conversion error: never fatal
         ++r.failed;
         r.notes.push_back(std::string("exception: ") + e.what());

@@ -82,7 +82,53 @@ TEST_CASE("shipped ini parses cleanly") {
     CHECK(c.affinityMask == 0);  // shipped: the main thread's mask is left alone
     CHECK(c.affinityReapplyMs == 1000);
     CHECK_FALSE(c.affinityHighestPriority);
+    CHECK(c.disableDxvkLimiter);              // only acts with FrameCapHz on
+    CHECK(c.fastQpc == AutoMode::Auto);    // only under Wine
+    CHECK(c.fastTimeGetTime == AutoMode::Auto);
+    CHECK(c.paceWait == PaceWait::Spin);      // the busy last stretch keeps the Thor's X3 clocked
+    CHECK(c.nopDinputPoll == AutoMode::Auto);  // under Wine
+    CHECK_FALSE(c.noDinputPump);               // default off: toggled live for A/B first
+    CHECK_FALSE(c.d3d9TebThreadId);
     CHECK(c.warnings.empty());
+}
+
+TEST_CASE("config [Clock] FastQpc and [Pacing] DisableDxvkLimiter") {
+    Config d = parse_config("");
+    CHECK(d.fastQpc == AutoMode::Auto);
+    CHECK(d.disableDxvkLimiter);
+    CHECK(parse_config("[Clock]\nFastQpc=on\n").fastQpc == AutoMode::On);
+    CHECK(parse_config("[clock]\nfastqpc = OFF\n").fastQpc == AutoMode::Off);
+    CHECK(parse_config("[Pacing]\nFastQpc=on\n").fastQpc == AutoMode::Auto);  // wrong section
+    for (const char* v : {"off", "OFF", "false", "0"})
+        CHECK_MESSAGE(!parse_config(std::string("[Pacing]\nDisableDxvkLimiter=") + v + "\n").disableDxvkLimiter, v);
+    for (const char* v : {"on", "True", "1"})
+        CHECK_MESSAGE(parse_config(std::string("[Pacing]\nDisableDxvkLimiter=off\nDisableDxvkLimiter=") + v + "\n").disableDxvkLimiter, v);
+    Config bad = parse_config("[Clock]\nFastQpc=fast\n[Pacing]\nDisableDxvkLimiter=maybe\n");
+    CHECK(bad.fastQpc == AutoMode::Auto);
+    CHECK(bad.disableDxvkLimiter);
+    CHECK(bad.warnings.size() == 2);
+
+    CHECK(parse_config("[Clock]\nFastTimeGetTime=off\n").fastTimeGetTime == AutoMode::Off);
+    CHECK(parse_config("[Clock]\nFastTimeGetTime=ON\n").fastTimeGetTime == AutoMode::On);
+    Config badTgt = parse_config("[Clock]\nFastTimeGetTime=sometimes\n");
+    CHECK(badTgt.fastTimeGetTime == AutoMode::Auto);
+    CHECK(badTgt.warnings.size() == 1);
+}
+
+TEST_CASE("config [Pacing] Wait: spin (default) or sleep") {
+    CHECK(parse_config("").paceWait == PaceWait::Spin);
+    CHECK(parse_config("[Pacing]\nWait=sleep\n").paceWait == PaceWait::Sleep);
+    CHECK(parse_config("[pacing]\nwait = SPIN\n").paceWait == PaceWait::Spin);
+    Config bad = parse_config("[Pacing]\nWait=nap\n");
+    CHECK(bad.paceWait == PaceWait::Spin);
+    REQUIRE(bad.warnings.size() == 1);
+    CHECK(bad.warnings[0].find("spin|sleep") != std::string::npos);
+    PaceWait w = PaceWait::Spin;
+    CHECK(parse_pace_wait("Sleep", w));
+    CHECK(w == PaceWait::Sleep);
+    CHECK_FALSE(parse_pace_wait("", w));
+    CHECK(std::string(pace_wait_name(PaceWait::Spin)) == "spin");
+    CHECK(std::string(pace_wait_name(PaceWait::Sleep)) == "sleep");
 }
 
 TEST_CASE("config FrameCapHz: fractional caps, 0 = off, range 20..240") {
@@ -487,6 +533,93 @@ TEST_CASE("doctor merges staged FalloutPrefs.ini keys into the live file") {
           "[Grass]\r\niMinGrassSize=100\r\n[LOD]\r\nfLODFadeOutMultItems=10\r\n");
 }
 
+TEST_CASE("align_prefs_device writes the current adapter into [Display] sD3DDevice") {
+    const std::string prefs = "[General]\r\nA=1\r\n[Display]\r\nsD3DDevice=\"Turnip Adreno (TM) 740\"\r\niSize W=1600\r\n";
+    std::string was = "untouched";
+    CHECK(align_prefs_device(prefs, "NVIDIA GeForce RTX 4080", &was) ==
+          "[General]\r\nA=1\r\n[Display]\r\nsD3DDevice=\"NVIDIA GeForce RTX 4080\"\r\niSize W=1600\r\n");
+    CHECK(was == "Turnip Adreno (TM) 740");
+
+    // Already the adapter (spacing, key case and quotes aside): left byte for byte.
+    const std::string same = "[display]\r\n  SD3DDEVICE = \"Turnip Adreno (TM) 740\"  \r\nx=1\r\n";
+    was = "untouched";
+    CHECK(align_prefs_device(same, "Turnip Adreno (TM) 740", &was) == same);
+    CHECK(was == "Turnip Adreno (TM) 740");
+    CHECK(align_prefs_device("[Display]\nsD3DDevice=Turnip Adreno (TM) 740\n", "Turnip Adreno (TM) 740", nullptr) ==
+          "[Display]\nsD3DDevice=Turnip Adreno (TM) 740\n");
+
+    // Missing key or section: added (the game then sees a known device instead of none).
+    was = "untouched";
+    CHECK(align_prefs_device("[Display]\r\niSize W=1600\r\n", "GPU", &was) ==
+          "[Display]\r\nsD3DDevice=\"GPU\"\r\niSize W=1600\r\n");
+    CHECK(was.empty());
+    CHECK(align_prefs_device("[Audio]\nfMasterVolume=1\n", "GPU", nullptr) ==
+          "[Audio]\nfMasterVolume=1\n[Display]\nsD3DDevice=\"GPU\"\n");
+
+    // A name the INI line cannot carry, or none at all: no change.
+    CHECK(align_prefs_device(prefs, "", nullptr) == prefs);
+    CHECK(align_prefs_device(prefs, "   ", nullptr) == prefs);
+    CHECK(align_prefs_device(prefs, "Bad \"quoted\" GPU", nullptr) == prefs);
+    CHECK(align_prefs_device(prefs, "Bad\r\nGPU", nullptr) == prefs);
+    CHECK(align_prefs_device(prefs, std::string(300, 'x'), nullptr) == prefs);
+}
+
+TEST_CASE("doctor sets the live sD3DDevice to the current adapter") {
+    DoctorFixture fx;
+    fx.paths.adapterDesc = "Turnip Adreno (TM) 740";
+    put(fx.cfg("FalloutPrefs.ini"), "[Display]\r\nsD3DDevice=\"NVIDIA GeForce RTX 3080\"\r\niPresentInterval=0\r\n");
+
+    // First boot: the staged copy (built on a PC) lands with the adapter the game will see, so
+    // the game does not open its launcher and reset the settings.
+    DoctorResult r = sync_container_files(fx.paths);
+    CHECK(r.failed == 0);
+    CHECK(r.deviceAligned);
+    CHECK(r.deviceWas == "NVIDIA GeForce RTX 3080");
+    CHECK(get(fx.docs("FalloutPrefs.ini")) == "[Display]\r\nsD3DDevice=\"Turnip Adreno (TM) 740\"\r\niPresentInterval=0\r\n");
+    REQUIRE_FALSE(r.notes.empty());
+    CHECK(r.notes.back() ==
+          "FalloutPrefs.ini: sD3DDevice \"NVIDIA GeForce RTX 3080\" -> \"Turnip Adreno (TM) 740\" (current adapter)");
+    CHECK(r.summary().find("sD3DDevice set to the current adapter") != std::string::npos);
+
+    // Same adapter next boot: nothing written.
+    r = sync_container_files(fx.paths);
+    CHECK_FALSE(r.deviceAligned);
+    CHECK(r.written == 0);
+
+    // The container switched DXVK builds and the adapter name changed: the live file follows it
+    // and keeps every other key.
+    put(fx.docs("FalloutPrefs.ini"),
+        "[Display]\r\nsD3DDevice=\"Turnip Adreno (TM) 740\"\r\niPresentInterval=0\r\n[Audio]\r\nfMasterVolume=0.4\r\n");
+    fx.paths.adapterDesc = "AMD Radeon RX 480";
+    r = sync_container_files(fx.paths);
+    CHECK(r.deviceAligned);
+    CHECK(r.written == 1);
+    CHECK(get(fx.docs("FalloutPrefs.ini")) ==
+          "[Display]\r\nsD3DDevice=\"AMD Radeon RX 480\"\r\niPresentInterval=0\r\n[Audio]\r\nfMasterVolume=0.4\r\n");
+
+    // No adapter name (the query failed): the live file is left alone.
+    put(fx.docs("FalloutPrefs.ini"), "[Display]\r\nsD3DDevice=\"Other\"\r\n");
+    fx.paths.adapterDesc.clear();
+    r = sync_container_files(fx.paths);
+    CHECK_FALSE(r.deviceAligned);
+    CHECK(get(fx.docs("FalloutPrefs.ini")) == "[Display]\r\nsD3DDevice=\"Other\"\r\n");
+}
+
+TEST_CASE("doctor aligns sD3DDevice without a staged config folder") {
+    DoctorFixture fx;
+    fx.paths.adapterDesc = "GPU";
+    put(fx.docs("FalloutPrefs.ini"), "[Display]\r\nsD3DDevice=\"Old\"\r\n");
+    const DoctorResult r = sync_container_files(fx.paths);
+    CHECK(r.deviceAligned);
+    CHECK(r.written == 1);
+    CHECK(get(fx.docs("FalloutPrefs.ini")) == "[Display]\r\nsD3DDevice=\"GPU\"\r\n");
+    // No live prefs yet (the game never ran): nothing is created.
+    DoctorFixture fresh;
+    fresh.paths.adapterDesc = "GPU";
+    CHECK_FALSE(sync_container_files(fresh.paths).deviceAligned);
+    CHECK_FALSE(fs::exists(fresh.docs("FalloutPrefs.ini")));
+}
+
 TEST_CASE("doctor clears read-only destinations") {
     DoctorFixture fx;
     put(fx.cfg("Fallout.ini"), "[General]\r\nA=1\r\n");
@@ -644,6 +777,46 @@ TEST_CASE("QPC ticks to ns never overflow") {
     CHECK(ticks_to_ns(5, 0) == 0);
 }
 
+TEST_CASE("pacer wait=spin: Sleep whole ms to 1.5-2.5 ms before the deadline (the original wait)") {
+    CHECK(pace_spin_sleep_ms(16000000) == 14);  // floor(16 - 1.5)
+    CHECK(pace_spin_sleep_ms(3500000) == 2);
+    CHECK(pace_spin_sleep_ms(3499999) == 1);
+    CHECK(pace_spin_sleep_ms(2500000) == 1);
+    CHECK(pace_spin_sleep_ms(2499999) == 0);
+    CHECK(pace_spin_sleep_ms(2000001) == 0);
+    CHECK(pace_spin_sleep_ms(2000000) == 0);  // not more than 2 ms: spin only
+    CHECK(pace_spin_sleep_ms(1000000) == 0);
+    CHECK(pace_spin_sleep_ms(0) == 0);
+    CHECK(pace_spin_sleep_ms(-3000000) == 0);
+    CHECK(pace_spin_sleep_ms(250000000) == 248);
+    CHECK(pace_spin_sleep_ms(250000001) == 0);  // beyond the 250 ms the pacer never asks for
+    // Whatever the remaining time, the spin covers at least 1.5 ms after the Sleep.
+    for (int64_t r = 2000001; r <= 30000000; r += 77777)
+        CHECK(r - pace_spin_sleep_ms(r) * 1000000 >= 1500000);
+}
+
+TEST_CASE("pacer wait=sleep: NtDelayExecution until the spin margin, then spin") {
+    // Under Wine: sleep to 250 us before the deadline.
+    CHECK(pace_sleep_ns(16000000, kPaceSpinMarginWineNs) == 16000000 - 250000);
+    CHECK(pace_sleep_ns(300000, kPaceSpinMarginWineNs) == 50000);   // exactly the minimum sleep
+    CHECK(pace_sleep_ns(299999, kPaceSpinMarginWineNs) == 0);       // shorter: spin only
+    CHECK(pace_sleep_ns(100000, kPaceSpinMarginWineNs) == 0);
+    // Native Windows keeps a 2 ms margin (timer-tick sleeps).
+    CHECK(pace_sleep_ns(16000000, kPaceSpinMarginNativeNs) == 14000000);
+    CHECK(pace_sleep_ns(1500000, kPaceSpinMarginNativeNs) == 0);
+    // Nothing to wait for, or a deadline the pacer never asks for.
+    CHECK_FALSE(pace_should_wait(0));
+    CHECK_FALSE(pace_should_wait(-5));
+    CHECK(pace_should_wait(kPaceMaxWaitNs));
+    CHECK_FALSE(pace_should_wait(kPaceMaxWaitNs + 1));
+    CHECK(pace_sleep_ns(kPaceMaxWaitNs + 1, kPaceSpinMarginWineNs) == 0);
+    CHECK(pace_sleep_ns(-1, kPaceSpinMarginWineNs) == 0);
+    // NtDelayExecution: negative = relative, 100 ns units, at least one.
+    CHECK(nt_relative_interval(15750000) == -157500);
+    CHECK(nt_relative_interval(150) == -1);
+    CHECK(nt_relative_interval(0) == -1);
+}
+
 TEST_CASE("pacer off passes every frame straight through") {
     FramePacer p;
     CHECK_FALSE(p.enabled());
@@ -747,4 +920,22 @@ TEST_CASE("pace summary and frame cap reply") {
     CHECK(j["maxWaitUs"] == 19000);
     p.resetStats();
     CHECK(pace_summary(p) == " | pace cap=50.000 avgWaitUs=0 maxWaitUs=0 late=0 reanchors=0");
+}
+
+TEST_CASE("config [Input] NopDinputPoll, NoDinputPump and [D3D] TebThreadId") {
+    Config d = parse_config("");
+    CHECK(d.nopDinputPoll == AutoMode::Auto);
+    CHECK_FALSE(d.noDinputPump);
+    CHECK_FALSE(d.d3d9TebThreadId);
+    Config c = parse_config("[Input]\nNopDinputPoll=off\nNoDinputPump=on\n[D3D]\nTebThreadId=ON\n");
+    CHECK(c.nopDinputPoll == AutoMode::Off);
+    CHECK(c.noDinputPump);
+    CHECK(c.d3d9TebThreadId);
+    CHECK(c.warnings.empty());
+    CHECK(parse_config("[Input]\nTebThreadId=on\n").d3d9TebThreadId == false);  // wrong section
+    Config bad = parse_config("[Input]\nNopDinputPoll=maybe\nNoDinputPump=2\n[D3D]\nTebThreadId=fast\n");
+    CHECK(bad.nopDinputPoll == AutoMode::Auto);
+    CHECK_FALSE(bad.noDinputPump);
+    CHECK_FALSE(bad.d3d9TebThreadId);
+    CHECK(bad.warnings.size() == 3);
 }
