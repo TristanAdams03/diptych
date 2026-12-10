@@ -13,6 +13,7 @@
 #include "game/format.h"
 #include "game/log.h"
 #include "game/affinity.h"
+#include "game/tweaks.h"
 #include "game/pacer.h"
 #include "game/profiler.h"
 #include "game/readers.h"
@@ -885,6 +886,12 @@ proto::CommandResult NvseGame::profile(const proto::ProfileArgs& args) {
 proto::CommandResult NvseGame::setAffinity(const proto::AffinityArgs& args) {
     if (!onMainThread()) return fail("not on main thread");
     return affinity_command(affinity_, args);
+}
+
+// spike.setTweak: the patches are written from the main thread (tweaks_win.cpp).
+proto::CommandResult NvseGame::setTweak(const proto::TweakArgs& args) {
+    if (!onMainThread()) return fail("not on main thread");
+    return tweak_command(tweaks_, args);
 }
 
 proto::CommandResult NvseGame::dumpWorld() {

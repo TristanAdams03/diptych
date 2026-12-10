@@ -7,6 +7,7 @@
 #include "game/affinity.h"
 #include "game/pacer.h"
 #include "game/profiler.h"
+#include "game/tweaks.h"
 #include "proto/game_iface.h"
 
 // Stands in for profiler_win.cpp's SamplingProfiler: records what spike.profile asked for.
@@ -47,6 +48,29 @@ struct FakeAffinity : ttwds::game::IAffinityControl {
         return nullptr;
     }
     ttwds::game::AffinityStatus status() const override { return st; }
+};
+
+// Stands in for tweaks_win.cpp's TweakControl: in-memory switches with the real dependency
+// (fastTgt needs fastQpc; fastQpc off takes fastTgt off) and one tweak unavailable.
+struct FakeTweaks : ttwds::game::ITweakControl {
+    ttwds::game::TweakStatus st;
+    int setCalls = 0;
+    FakeTweaks() {
+        using ttwds::game::Tweak;
+        for (Tweak t : ttwds::game::kTweaks) st[t].available = true;
+        st[Tweak::D3d9TebTid].available = false;
+        st[Tweak::D3d9TebTid].note = "needs an ARM64 host";
+    }
+    const char* set(ttwds::game::Tweak t, bool on) override {
+        using ttwds::game::Tweak;
+        ++setCalls;
+        if (!st[t].available) return "not available (see status)";
+        if (t == Tweak::FastTgt && on && !st[Tweak::FastQpc].on) return "fastTgt needs fastQpc on";
+        if (t == Tweak::FastQpc && !on) st[Tweak::FastTgt].on = false;
+        st[t].on = on;
+        return nullptr;
+    }
+    ttwds::game::TweakStatus status() const override { return st; }
 };
 
 struct FakeGame : ttwds::proto::IGame {
@@ -170,6 +194,12 @@ struct FakeGame : ttwds::proto::IGame {
     ttwds::proto::CommandResult setAffinity(const ttwds::proto::AffinityArgs& args) override {
         ++affinityCalls;
         return ttwds::game::affinity_command(&affinity, args);
+    }
+    FakeTweaks tweaks;
+    int tweakCalls = 0;
+    ttwds::proto::CommandResult setTweak(const ttwds::proto::TweakArgs& args) override {
+        ++tweakCalls;
+        return ttwds::game::tweak_command(&tweaks, args);
     }
     ttwds::proto::CommandResult runAction(const std::string& action) override {
         ++actionCalls;

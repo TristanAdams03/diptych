@@ -15,6 +15,7 @@
 // start, or one following a frame of >= 50 ms (load, hitch), re-anchors the grid instead
 // (no catch-up at all).
 #include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <cmath>
 #include <cstdint>
@@ -49,6 +50,48 @@ inline bool parse_frame_cap(std::string_view text, double& out) {
 inline int64_t ticks_to_ns(int64_t ticks, int64_t freq) {
     if (freq <= 0) return 0;
     return (ticks / freq) * 1000000000LL + (ticks % freq) * 1000000000LL / freq;
+}
+
+// The pacer's wait (nvse_main.cpp wait_until_ns), [Pacing] Wait:
+// - spin (default): Sleep whole ms to 1.5-2.5 ms before the deadline, then spin on QPC with
+//   SwitchToThread / YieldProcessor. Keeping the main thread busy for the last ms keeps the AYN
+//   Thor's governor from dropping the X3 core's clock or migrating the thread: in a fight A/B
+//   'sleep' had 2-3x the late frames and half the headroom. With [Clock] FastQpc the spin's QPC
+//   reads are cheap (37 ns).
+// - sleep (experiments): NtDelayExecution until marginNs before the deadline, then spin with
+//   YieldProcessor only. Under Wine a relative NtDelayExecution is a select() with microsecond
+//   precision, so 250 us is margin enough; native Windows sleeps in timer ticks and keeps 2 ms.
+enum class PaceWait : uint8_t { Spin, Sleep };
+inline const char* pace_wait_name(PaceWait w) { return w == PaceWait::Sleep ? "sleep" : "spin"; }
+inline bool parse_pace_wait(std::string_view s, PaceWait& out) {
+    std::string v(s);
+    for (auto& c : v) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (v == "spin") out = PaceWait::Spin;
+    else if (v == "sleep") out = PaceWait::Sleep;
+    else return false;
+    return true;
+}
+// Wait=spin: whole ms to Sleep() before spinning, floor(remaining ms - 1.5), only when more
+// than 2 ms remain (0 = spin only).
+inline int64_t pace_spin_sleep_ms(int64_t remainingNs) {
+    if (!(remainingNs > 2000000 && remainingNs <= 250000000)) return 0;
+    return (remainingNs - 1500000) / 1000000;
+}
+constexpr int64_t kPaceSpinMarginWineNs = 250000;
+constexpr int64_t kPaceSpinMarginNativeNs = 2000000;
+constexpr int64_t kPaceMinSleepNs = 50000;     // a shorter sleep costs more than it saves: spin
+constexpr int64_t kPaceMaxWaitNs = 250000000;  // a deadline further out is ignored (never asked for)
+inline bool pace_should_wait(int64_t remainingNs) { return remainingNs > 0 && remainingNs <= kPaceMaxWaitNs; }
+// How long to sleep before spinning for a deadline remainingNs away (0 = spin only).
+inline int64_t pace_sleep_ns(int64_t remainingNs, int64_t marginNs) {
+    if (!pace_should_wait(remainingNs)) return 0;
+    const int64_t sleepNs = remainingNs - marginNs;
+    return sleepNs >= kPaceMinSleepNs ? sleepNs : 0;
+}
+// NtDelayExecution's interval: negative = relative, in 100 ns units (at least one).
+inline int64_t nt_relative_interval(int64_t ns) {
+    const int64_t units = ns / 100;
+    return -(units > 0 ? units : 1);
 }
 
 // Counters for one perf window (~30 s), reset with it.

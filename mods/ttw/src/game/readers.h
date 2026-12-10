@@ -24,6 +24,7 @@ class Logger;
 class FramePacer;
 class IProfilerControl;
 class IAffinityControl;
+class ITweakControl;
 
 class NvseGame : public proto::IGame {
 public:
@@ -57,6 +58,8 @@ public:
     void setProfiler(IProfilerControl* profiler) { profiler_ = profiler; }
     // spike.setAffinity drives main-thread core control (affinity_win.h) through this.
     void setAffinityControl(IAffinityControl* affinity) { affinity_ = affinity; }
+    // spike.setTweak switches the runtime patches (tweaks_win.h) through this.
+    void setTweakControl(ITweakControl* tweaks) { tweaks_ = tweaks; }
 
     bool saveLoaded() override { return loaded_; }
     const char* blockedReason() override;
@@ -72,6 +75,7 @@ public:
     proto::CommandResult setFrameCap(std::optional<double> hz) override;
     proto::CommandResult profile(const proto::ProfileArgs& args) override;
     proto::CommandResult setAffinity(const proto::AffinityArgs& args) override;
+    proto::CommandResult setTweak(const proto::TweakArgs& args) override;
 
     // Readers that faulted once are switched off for the rest of the session.
     static constexpr uint32_t kHealth = 1u << 0, kHardcore = 1u << 1, kGlobals = 1u << 2,
@@ -102,6 +106,7 @@ private:
     double iniFrameCapHz_ = 0.0;
     IProfilerControl* profiler_ = nullptr;
     IAffinityControl* affinity_ = nullptr;
+    ITweakControl* tweaks_ = nullptr;
     uint32_t mainTid_ = 0;
     bool loaded_ = false;
     // FormIDs (never pointers) of the TTW and calendar globals; 0 = not present.

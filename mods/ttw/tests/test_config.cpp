@@ -82,7 +82,53 @@ TEST_CASE("shipped ini parses cleanly") {
     CHECK(c.affinityMask == 0);  // shipped: the main thread's mask is left alone
     CHECK(c.affinityReapplyMs == 1000);
     CHECK_FALSE(c.affinityHighestPriority);
+    CHECK(c.disableDxvkLimiter);              // only acts with FrameCapHz on
+    CHECK(c.fastQpc == AutoMode::Auto);    // only under Wine
+    CHECK(c.fastTimeGetTime == AutoMode::Auto);
+    CHECK(c.paceWait == PaceWait::Spin);      // the busy last stretch keeps the Thor's X3 clocked
+    CHECK(c.nopDinputPoll == AutoMode::Auto);  // under Wine
+    CHECK_FALSE(c.noDinputPump);               // default off: toggled live for A/B first
+    CHECK_FALSE(c.d3d9TebThreadId);
     CHECK(c.warnings.empty());
+}
+
+TEST_CASE("config [Clock] FastQpc and [Pacing] DisableDxvkLimiter") {
+    Config d = parse_config("");
+    CHECK(d.fastQpc == AutoMode::Auto);
+    CHECK(d.disableDxvkLimiter);
+    CHECK(parse_config("[Clock]\nFastQpc=on\n").fastQpc == AutoMode::On);
+    CHECK(parse_config("[clock]\nfastqpc = OFF\n").fastQpc == AutoMode::Off);
+    CHECK(parse_config("[Pacing]\nFastQpc=on\n").fastQpc == AutoMode::Auto);  // wrong section
+    for (const char* v : {"off", "OFF", "false", "0"})
+        CHECK_MESSAGE(!parse_config(std::string("[Pacing]\nDisableDxvkLimiter=") + v + "\n").disableDxvkLimiter, v);
+    for (const char* v : {"on", "True", "1"})
+        CHECK_MESSAGE(parse_config(std::string("[Pacing]\nDisableDxvkLimiter=off\nDisableDxvkLimiter=") + v + "\n").disableDxvkLimiter, v);
+    Config bad = parse_config("[Clock]\nFastQpc=fast\n[Pacing]\nDisableDxvkLimiter=maybe\n");
+    CHECK(bad.fastQpc == AutoMode::Auto);
+    CHECK(bad.disableDxvkLimiter);
+    CHECK(bad.warnings.size() == 2);
+
+    CHECK(parse_config("[Clock]\nFastTimeGetTime=off\n").fastTimeGetTime == AutoMode::Off);
+    CHECK(parse_config("[Clock]\nFastTimeGetTime=ON\n").fastTimeGetTime == AutoMode::On);
+    Config badTgt = parse_config("[Clock]\nFastTimeGetTime=sometimes\n");
+    CHECK(badTgt.fastTimeGetTime == AutoMode::Auto);
+    CHECK(badTgt.warnings.size() == 1);
+}
+
+TEST_CASE("config [Pacing] Wait: spin (default) or sleep") {
+    CHECK(parse_config("").paceWait == PaceWait::Spin);
+    CHECK(parse_config("[Pacing]\nWait=sleep\n").paceWait == PaceWait::Sleep);
+    CHECK(parse_config("[pacing]\nwait = SPIN\n").paceWait == PaceWait::Spin);
+    Config bad = parse_config("[Pacing]\nWait=nap\n");
+    CHECK(bad.paceWait == PaceWait::Spin);
+    REQUIRE(bad.warnings.size() == 1);
+    CHECK(bad.warnings[0].find("spin|sleep") != std::string::npos);
+    PaceWait w = PaceWait::Spin;
+    CHECK(parse_pace_wait("Sleep", w));
+    CHECK(w == PaceWait::Sleep);
+    CHECK_FALSE(parse_pace_wait("", w));
+    CHECK(std::string(pace_wait_name(PaceWait::Spin)) == "spin");
+    CHECK(std::string(pace_wait_name(PaceWait::Sleep)) == "sleep");
 }
 
 TEST_CASE("config FrameCapHz: fractional caps, 0 = off, range 20..240") {
@@ -731,6 +777,46 @@ TEST_CASE("QPC ticks to ns never overflow") {
     CHECK(ticks_to_ns(5, 0) == 0);
 }
 
+TEST_CASE("pacer wait=spin: Sleep whole ms to 1.5-2.5 ms before the deadline (the original wait)") {
+    CHECK(pace_spin_sleep_ms(16000000) == 14);  // floor(16 - 1.5)
+    CHECK(pace_spin_sleep_ms(3500000) == 2);
+    CHECK(pace_spin_sleep_ms(3499999) == 1);
+    CHECK(pace_spin_sleep_ms(2500000) == 1);
+    CHECK(pace_spin_sleep_ms(2499999) == 0);
+    CHECK(pace_spin_sleep_ms(2000001) == 0);
+    CHECK(pace_spin_sleep_ms(2000000) == 0);  // not more than 2 ms: spin only
+    CHECK(pace_spin_sleep_ms(1000000) == 0);
+    CHECK(pace_spin_sleep_ms(0) == 0);
+    CHECK(pace_spin_sleep_ms(-3000000) == 0);
+    CHECK(pace_spin_sleep_ms(250000000) == 248);
+    CHECK(pace_spin_sleep_ms(250000001) == 0);  // beyond the 250 ms the pacer never asks for
+    // Whatever the remaining time, the spin covers at least 1.5 ms after the Sleep.
+    for (int64_t r = 2000001; r <= 30000000; r += 77777)
+        CHECK(r - pace_spin_sleep_ms(r) * 1000000 >= 1500000);
+}
+
+TEST_CASE("pacer wait=sleep: NtDelayExecution until the spin margin, then spin") {
+    // Under Wine: sleep to 250 us before the deadline.
+    CHECK(pace_sleep_ns(16000000, kPaceSpinMarginWineNs) == 16000000 - 250000);
+    CHECK(pace_sleep_ns(300000, kPaceSpinMarginWineNs) == 50000);   // exactly the minimum sleep
+    CHECK(pace_sleep_ns(299999, kPaceSpinMarginWineNs) == 0);       // shorter: spin only
+    CHECK(pace_sleep_ns(100000, kPaceSpinMarginWineNs) == 0);
+    // Native Windows keeps a 2 ms margin (timer-tick sleeps).
+    CHECK(pace_sleep_ns(16000000, kPaceSpinMarginNativeNs) == 14000000);
+    CHECK(pace_sleep_ns(1500000, kPaceSpinMarginNativeNs) == 0);
+    // Nothing to wait for, or a deadline the pacer never asks for.
+    CHECK_FALSE(pace_should_wait(0));
+    CHECK_FALSE(pace_should_wait(-5));
+    CHECK(pace_should_wait(kPaceMaxWaitNs));
+    CHECK_FALSE(pace_should_wait(kPaceMaxWaitNs + 1));
+    CHECK(pace_sleep_ns(kPaceMaxWaitNs + 1, kPaceSpinMarginWineNs) == 0);
+    CHECK(pace_sleep_ns(-1, kPaceSpinMarginWineNs) == 0);
+    // NtDelayExecution: negative = relative, 100 ns units, at least one.
+    CHECK(nt_relative_interval(15750000) == -157500);
+    CHECK(nt_relative_interval(150) == -1);
+    CHECK(nt_relative_interval(0) == -1);
+}
+
 TEST_CASE("pacer off passes every frame straight through") {
     FramePacer p;
     CHECK_FALSE(p.enabled());
@@ -834,4 +920,22 @@ TEST_CASE("pace summary and frame cap reply") {
     CHECK(j["maxWaitUs"] == 19000);
     p.resetStats();
     CHECK(pace_summary(p) == " | pace cap=50.000 avgWaitUs=0 maxWaitUs=0 late=0 reanchors=0");
+}
+
+TEST_CASE("config [Input] NopDinputPoll, NoDinputPump and [D3D] TebThreadId") {
+    Config d = parse_config("");
+    CHECK(d.nopDinputPoll == AutoMode::Auto);
+    CHECK_FALSE(d.noDinputPump);
+    CHECK_FALSE(d.d3d9TebThreadId);
+    Config c = parse_config("[Input]\nNopDinputPoll=off\nNoDinputPump=on\n[D3D]\nTebThreadId=ON\n");
+    CHECK(c.nopDinputPoll == AutoMode::Off);
+    CHECK(c.noDinputPump);
+    CHECK(c.d3d9TebThreadId);
+    CHECK(c.warnings.empty());
+    CHECK(parse_config("[Input]\nTebThreadId=on\n").d3d9TebThreadId == false);  // wrong section
+    Config bad = parse_config("[Input]\nNopDinputPoll=maybe\nNoDinputPump=2\n[D3D]\nTebThreadId=fast\n");
+    CHECK(bad.nopDinputPoll == AutoMode::Auto);
+    CHECK_FALSE(bad.noDinputPump);
+    CHECK_FALSE(bad.d3d9TebThreadId);
+    CHECK(bad.warnings.size() == 3);
 }
