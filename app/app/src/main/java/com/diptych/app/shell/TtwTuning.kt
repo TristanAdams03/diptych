@@ -213,7 +213,9 @@ object TtwTuning {
      * Frame pacing on the Thor (measured 2026-12-09): GameNative's FPS limiter must be OFF. Its CPU pacer
      * runs at an integer 60.000 with catch-up bursts while the top panel really refreshes at 59.7477 Hz,
      * dropping a frame every ~4 s. The ttw_dualscreen plugin paces at [THOR_PANEL_HZ] instead
-     * ([TTW_PLUGIN_OVERRIDES]); `d3d9.maxFrameRate=60` is only a no-burst safety cap.
+     * ([TTW_PLUGIN_OVERRIDES]); `d3d9.maxFrameRate=60` is only a fallback cap for when the plugin is
+     * missing: while its pacer runs, the plugin sets DXVK_FRAME_RATE=0, because DXVK's limiter busy-waits
+     * on QueryPerformanceCounter (1-3.5M calls/s on the Thor) even when it never needs to hold a frame.
      */
     const val GAMENATIVE_DXVK_CONFIG: String =
         "d3d9.floatEmulation=True;d3d9.maxFrameLatency=2;d3d9.samplerAnisotropy=4;" +
@@ -222,10 +224,22 @@ object TtwTuning {
     /** AYN Thor top panel, from SurfaceFlinger present timestamps (16.737037 ms per vsync). */
     const val THOR_PANEL_HZ: String = "59.7477"
 
-    /** ttw_dualscreen.ini: the plugin's exact-rate main-loop pacer ([Pacing], plugin 2026-12-09+). */
+    /**
+     * ttw_dualscreen.ini for the Thor: the plugin's exact-rate main-loop pacer ([Pacing], plugin 2026-12-09+),
+     * plus two Wine/ARM64 patches that default to off in the plugin and measured a win in a TTW fight on the
+     * Thor (2026-12-10, interleaved A/B: ~28% fewer >20 ms frames): DXVK's D3D9 lock reads the thread id
+     * from the TEB instead of calling kernel32 ([D3D] TebThreadId), and Wine's dinput8 skips its redundant
+     * per-poll X event pump ([Input] NoDinputPump; PeekMessage already pumps every frame).
+     */
     val TTW_PLUGIN_OVERRIDES: Map<String, Map<String, String>> = linkedMapOf(
         "Pacing" to linkedMapOf(
             "FrameCapHz" to THOR_PANEL_HZ,
+        ),
+        "Input" to linkedMapOf(
+            "NoDinputPump" to "on",
+        ),
+        "D3D" to linkedMapOf(
+            "TebThreadId" to "on",
         ),
     )
 
@@ -235,7 +249,7 @@ object TtwTuning {
             "# On GameNative add Container > Environment > DXVK_CONFIG with exactly (no spaces):\n" +
             "#   " + GAMENATIVE_DXVK_CONFIG + "\n" +
             "# with GameNative's FPS limiter OFF; the ttw_dualscreen plugin paces at the panel's real rate\n" +
-            "# ([Pacing] FrameCapHz) and DXVK's maxFrameRate=60 is only a no-burst safety cap.\n" +
+            "# ([Pacing] FrameCapHz) and turns DXVK's limiter off (DXVK_FRAME_RATE=0); maxFrameRate=60 is a fallback.\n" +
             "# Where this file IS read (PC, Winlator), d3d9.maxFrameRate below is the single cap: no other limiter.\n" +
             "# Keep iPresentInterval=0 (in-game V-Sync off) everywhere.\n" +
             "d3d9.maxFrameRate = 60\n" +
