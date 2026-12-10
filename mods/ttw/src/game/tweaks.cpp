@@ -1,5 +1,6 @@
 #include "game/tweaks.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cstring>
 
@@ -115,16 +116,73 @@ void put_le32(uint8_t* out, uint32_t v) {
 }
 }  // namespace
 
-void call_indirect_bytes(uint32_t moduleBase, uint32_t slotRva, uint8_t out[6]) {
+void call_indirect_bytes(uint32_t slotVa, uint8_t out[kTebTidSiteBytes]) {
     out[0] = 0xFF;
     out[1] = 0x15;
-    put_le32(out + 2, moduleBase + slotRva);
+    put_le32(out + 2, slotVa);
+}
+
+bool teb_tid_follow_ok(uint8_t op) {
+    switch (op) {
+        case 0x89: case 0x8B: case 0x39: case 0x3B: case 0x85: case 0x8D: case 0xC7: case 0xA3: case 0x50: case 0x3D:
+            return true;
+        default:
+            return false;
+    }
+}
+
+TebTidScan scan_teb_tid(const uint8_t* code, size_t n, const uint32_t* slotVas, size_t slotCount) {
+    TebTidScan r;
+    if (!code || !slotVas || slotCount == 0) {
+        r.error = "no code or no import slot";
+        return r;
+    }
+    std::vector<uint32_t> sites;
+    for (size_t k = 0; k < slotCount; ++k) {
+        uint8_t call[kTebTidSiteBytes];
+        call_indirect_bytes(slotVas[k], call);
+        const size_t count = find_all(code, n, call, kTebTidSiteBytes, nullptr, 0);
+        if (count == 0) continue;
+        std::vector<size_t> hits(count);
+        find_all(code, n, call, kTebTidSiteBytes, hits.data(), count);
+        for (size_t off : hits) {
+            ++r.found;
+            const size_t next = off + kTebTidSiteBytes;
+            if (next >= n || !teb_tid_follow_ok(code[next])) ++r.badFollow;
+            sites.push_back(static_cast<uint32_t>(off));
+        }
+    }
+    std::sort(sites.begin(), sites.end());
+    for (size_t i = 1; i < sites.size(); ++i)
+        if (sites[i] - sites[i - 1] < kTebTidSiteBytes) {
+            r.error = "overlapping sites";
+            return r;
+        }
+    if (r.found < kTebTidMinSites || r.found > kTebTidMaxSites) {
+        r.error = r.found < kTebTidMinSites ? "too few call sites" : "too many call sites";
+        return r;
+    }
+    if (r.badFollow) {
+        r.error = "a site is not followed by a plausible instruction";
+        return r;
+    }
+    r.sites = std::move(sites);
+    return r;
+}
+
+bool hook_ticks_ok(int64_t before, int64_t via, int64_t after, int64_t slack) {
+    return after >= before && via >= before - slack && via <= after + slack;
+}
+
+bool hook_ms_ok(uint32_t before, uint32_t via, uint32_t after, int32_t slack) {
+    const auto d = [](uint32_t a, uint32_t b) { return static_cast<int32_t>(a - b); };  // a - b, across the wrap
+    return d(after, before) >= 0 && d(via, before) >= -slack && d(after, via) >= -slack;
 }
 
 void no_pump_tail_bytes(uint32_t moduleBase, uint8_t out[kNoPumpTailBytes]) {
     const uint8_t head[8] = {0xC7, 0x44, 0x24, 0x10, 0x00, 0x00, 0x00, 0x00};
     std::memcpy(out, head, sizeof head);
-    call_indirect_bytes(moduleBase, kNoPumpSlotRva, out + 8);
+    call_indirect_bytes(moduleBase + kNoPumpSlotRva, out + 8);
     out[14] = 0x5D;
     out[15] = 0xC3;
 }

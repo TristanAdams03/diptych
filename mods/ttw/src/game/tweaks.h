@@ -7,8 +7,9 @@
 //                  so switching fastQpc off switches it off first
 //   dinputPollNop  FNV's per-frame IDirectInputDevice8::Poll on keyboard and mouse ([Input]
 //                  NopDinputPoll): 2 x 6 bytes in FalloutNV.exe
-//   d3d9TebTid     DXVK's 15 call [GetCurrentThreadId] (its device and other locks) read the TEB
-//                  instead ([D3D] TebThreadId): 15 x 6 bytes in d3d9.dll
+//   d3d9TebTid     DXVK's call [GetCurrentThreadId] sites (its device and other locks) read the
+//                  TEB instead ([D3D] TebThreadId): 6 bytes each, found by scanning d3d9.dll
+//                  (15 in Sarek 1.11.1, 20 in 1.14.1)
 //   dinputNoPump   Wine dinput8's check_dinput_events (an X-queue MsgWait per keyboard/mouse poll)
 //                  returns at once ([Input] NoDinputPump): 1 byte; armed only after the first
 //                  PostLoadGame (startup movies poll input before the message loop runs)
@@ -23,6 +24,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -86,19 +88,45 @@ constexpr size_t kPollSiteBytes = 6;
 constexpr uint8_t kPollCall[kPollSiteBytes] = {0x50, 0x8B, 0x51, 0x64, 0xFF, 0xD2};
 constexpr uint8_t kPollNops[kPollSiteBytes] = {0x90, 0x90, 0x90, 0x90, 0x90, 0x90};
 
-// d3d9TebTid. DXVK-Sarek 1.11.1 (GameNative "1.11.1-sarek", d3d9.dll md5 57ebedb8...): 15 sites of
-// call [__imp_GetCurrentThreadId] (FF 15 <base + 0x3324F8>, relocated at load) become
-// mov eax, fs:[0x24] (TEB->ClientId.UniqueThread, what Wine's GetCurrentThreadId returns):
-// same length, writes only eax (the call also clobbered ecx/edx, which the callers reload).
-constexpr uint32_t kD3d9TidSlotRva = 0x3324F8;
-constexpr size_t kD3d9TidSites = 15;
-constexpr uint32_t kD3d9TidSiteRvas[kD3d9TidSites] = {0x02E05E, 0x0DFF37, 0x0E9657, 0x0E9681, 0x0E96D3,
-                                                      0x11ABCC, 0x11AC59, 0x11ADAC, 0x11AE41, 0x11B05C,
-                                                      0x11B0D9, 0x11B118, 0x11BD95, 0x11C37C, 0x11C4DD};
-constexpr size_t kD3d9TidSiteBytes = 6;
-constexpr uint8_t kTebTidLoad[kD3d9TidSiteBytes] = {0x64, 0xA1, 0x24, 0x00, 0x00, 0x00};
-// The original bytes at a loaded base: FF 15 <base + slot RVA, little endian>.
-void call_indirect_bytes(uint32_t moduleBase, uint32_t slotRva, uint8_t out[6]);
+// d3d9TebTid. DXVK's call [__imp_GetCurrentThreadId] sites (its device RecursiveSpinlock, the
+// other recursive and ticket locks, the thread wrapper) become mov eax, fs:[0x24]
+// (TEB->ClientId.UniqueThread, what Wine's GetCurrentThreadId returns): same length, writes only
+// eax (the call also clobbered ecx/edx, which the callers reload). No per-build table: the import
+// slot is the IAT entry that holds kernel32's (or kernelbase's) GetCurrentThreadId, resolved live,
+// and the sites are every FF 15 <absolute slot address> in d3d9.dll's code (relocated at load).
+// DXVK-Sarek 1.11.1 (GameNative "1.11.1-sarek", md5 57ebedb8...) has 15, 1.14.1 (md5 6ca682e4...)
+// 20, and nothing else in either file encodes that address (claude-2, sarek114 notes).
+constexpr size_t kTebTidSiteBytes = 6;
+constexpr uint8_t kTebTidLoad[kTebTidSiteBytes] = {0x64, 0xA1, 0x24, 0x00, 0x00, 0x00};
+constexpr size_t kTebTidMinSites = 8, kTebTidMaxSites = 40;
+// The original bytes at a loaded image: FF 15 <slot VA, little endian>.
+void call_indirect_bytes(uint32_t slotVa, uint8_t out[kTebTidSiteBytes]);
+// The opcode right after a site plausibly consumes the thread id in eax: mov r/m,eax (89),
+// mov r,r/m (8B), cmp (39/3B), test (85), lea (8D), mov r/m,imm (C7, the callers' next store),
+// mov moffs,eax (A3), push eax (50), cmp eax,imm32 (3D). Every site in both Sarek builds is one of
+// 89/8B/39/8D/C7. Anything else means the bytes are data or another build's code: patch nothing.
+bool teb_tid_follow_ok(uint8_t opcode);
+struct TebTidScan {
+    std::vector<uint32_t> sites;  // offsets into code, ascending (only when ok)
+    size_t found = 0;             // FF 15 <slot> occurrences
+    size_t badFollow = 0;         // of those, followed by an implausible opcode
+    const char* error = nullptr;  // nullptr: ok, patch all of sites
+};
+// Scans code[0, n) for FF 15 <slotVa> (one or more slots: a build may import it twice). ok only
+// with kTebTidMinSites..kTebTidMaxSites sites, every one followed (inside code) by a plausible
+// opcode and none overlapping another. All or nothing: any doubt patches no site.
+TebTidScan scan_teb_tid(const uint8_t* code, size_t n, const uint32_t* slotVas, size_t slotCount);
+
+// Live clock-hook self-checks (fastclock_win.cpp, spike.setTweak fastQpc / fastTgt on): the real
+// clock is read right before and right after one call through the hook, and the hooked answer
+// must lie in [before - slack, after + slack]. A bracket instead of one real read after the call:
+// a main thread preempted between the two reads (Thor, emulated and oversubscribed) failed the old
+// point check by the length of the preemption, and refused "fastTgt on" right after "fastQpc on".
+// A failed check is tried again (kHookCheckTries in all) before the hook is undone.
+constexpr int kHookCheckTries = 3;
+bool hook_ticks_ok(int64_t before, int64_t via, int64_t after, int64_t slack);
+// The same in timeGetTime's wrapping DWORD milliseconds.
+bool hook_ms_ok(uint32_t before, uint32_t via, uint32_t after, int32_t slack);
 
 // dinputNoPump. Proton 10 i386 dinput8.dll (md5 4ce657ea...): check_dinput_events at RVA 0xD420
 // is MsgWaitForMultipleObjectsEx(0, NULL, 0, QS_ALLINPUT, 0) behind the hot-patch nop; it is

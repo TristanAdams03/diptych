@@ -174,32 +174,48 @@ bool tsc_trustworthy(const char*& why) {
     return false;
 }
 
-// The QPC hook answers through kernel32 and agrees with the real clock to 1 ms.
-bool qpc_hook_answers(int64_t& diffTicks) {
-    const uint32_t callsBefore = g_calls.load(std::memory_order_relaxed);
-    LARGE_INTEGER viaHook{};
-    QueryPerformanceCounter(&viaHook);
-    const ClockSample real = read_real();
-    const bool answered = g_calls.load(std::memory_order_relaxed) != callsBefore;
-    diffTicks = viaHook.QuadPart - real.qpc;
-    return answered && real.width != UINT64_MAX && diffTicks <= kResyncTicks && diffTicks >= -kResyncTicks;
+int64_t real_qpc() {
+    LARGE_INTEGER q{};
+    return g_real(&q, nullptr) == 0 ? q.QuadPart : -1;
 }
 
-// timeGetTime: swap the jmp in and check a call through the export reaches the hook and agrees
-// with floor(real QPC / 10^4) to 1 ms; unhooks again on failure. nullptr on success.
+// The QPC hook answers through kernel32 and lies within 1 ms of the real clock read right before
+// and right after it (game/tweaks.h hook_ticks_ok: a bracket, so a preempted check still passes).
+// Up to kHookCheckTries attempts. diffTicks: the last attempt's hooked minus real-after.
+bool qpc_hook_answers(int64_t& diffTicks) {
+    for (int attempt = 0; attempt < kHookCheckTries; ++attempt) {
+        const uint32_t callsBefore = g_calls.load(std::memory_order_relaxed);
+        const int64_t before = real_qpc();
+        LARGE_INTEGER viaHook{};
+        QueryPerformanceCounter(&viaHook);
+        const int64_t after = real_qpc();
+        const bool answered = g_calls.load(std::memory_order_relaxed) != callsBefore;
+        diffTicks = viaHook.QuadPart - after;
+        if (answered && before >= 0 && hook_ticks_ok(before, viaHook.QuadPart, after, kResyncTicks)) return true;
+    }
+    return false;
+}
+
+// timeGetTime: swap the jmp in and check a call through the export reaches the hook and lies
+// within 1 ms of floor(real QPC / 10^4) read right before and right after it (up to
+// kHookCheckTries attempts); unhooks again on failure. nullptr on success.
 const char* install_tgt(Logger& log) {
     if (!swap8(g_tgt, g_tgtOrig8, g_tgtHook8)) return "fastTgt: timeGetTime changed under us (another hook?)";
-    const uint32_t callsBefore = g_tgtCalls.load(std::memory_order_relaxed);
-    const DWORD viaHook = reinterpret_cast<TimeGetTimeFn>(g_tgt)();
-    LARGE_INTEGER q{};
-    g_real(&q, nullptr);
-    const DWORD realMs = qpc_to_tgt_ms(q.QuadPart);
-    const bool answered = g_tgtCalls.load(std::memory_order_relaxed) != callsBefore;
-    const int32_t diff = static_cast<int32_t>(viaHook - realMs);
-    if (!answered || diff > 1 || diff < -1) {
+    bool answered = false, ok = false;
+    int32_t diff = 0;
+    for (int attempt = 0; attempt < kHookCheckTries && !ok; ++attempt) {
+        const uint32_t callsBefore = g_tgtCalls.load(std::memory_order_relaxed);
+        const DWORD beforeMs = qpc_to_tgt_ms(real_qpc());
+        const DWORD viaHook = reinterpret_cast<TimeGetTimeFn>(g_tgt)();
+        const DWORD afterMs = qpc_to_tgt_ms(real_qpc());
+        answered = g_tgtCalls.load(std::memory_order_relaxed) != callsBefore;
+        diff = static_cast<int32_t>(viaHook - afterMs);
+        ok = answered && hook_ms_ok(beforeMs, viaHook, afterMs, 1);
+    }
+    if (!ok) {
         const bool restored = swap8(g_tgt, g_tgtHook8, g_tgtOrig8);
-        log.info("clock: timeGetTime hook check failed (answered=%d, off by %d ms); %s", answered ? 1 : 0,
-                 static_cast<int>(diff), restored ? "unhooked" : "could not unhook");
+        log.info("clock: timeGetTime hook check failed %d times (answered=%d, off by %d ms); %s", kHookCheckTries,
+                 answered ? 1 : 0, static_cast<int>(diff), restored ? "unhooked" : "could not unhook");
         return "fastTgt: hook check failed";
     }
     g_tgtHooked.store(true, std::memory_order_release);

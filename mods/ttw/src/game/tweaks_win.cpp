@@ -18,6 +18,7 @@ struct Image {
     uint32_t size = 0;
     const IMAGE_SECTION_HEADER* sections = nullptr;
     unsigned sectionCount = 0;
+    const IMAGE_NT_HEADERS32* nt = nullptr;
     bool contains(uint32_t rva, size_t n) const { return base && rva <= size && n <= size - rva; }
 };
 
@@ -33,6 +34,7 @@ Image image_of(HMODULE m) {
     img.size = nt->OptionalHeader.SizeOfImage;
     img.sections = IMAGE_FIRST_SECTION(nt);
     img.sectionCount = nt->FileHeader.NumberOfSections;
+    img.nt = nt;
     return img;
 }
 
@@ -102,6 +104,24 @@ void TweakControl::identifyPollNop() {
               static_cast<unsigned>(kPollSiteMouse), hex_string(pollNop_.sites[0].at, kPollSiteBytes).c_str());
 }
 
+// Every IAT entry of img that holds one of the wanted addresses (absolute slot addresses).
+static std::vector<uint32_t> iat_slots_holding(const Image& img, uint32_t want1, uint32_t want2) {
+    std::vector<uint32_t> slots;
+    const IMAGE_DATA_DIRECTORY& dir = img.nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+    if (!dir.VirtualAddress || !img.contains(dir.VirtualAddress, dir.Size)) return slots;
+    for (uint32_t d = dir.VirtualAddress; img.contains(d, sizeof(IMAGE_IMPORT_DESCRIPTOR)); d += sizeof(IMAGE_IMPORT_DESCRIPTOR)) {
+        const auto* desc = reinterpret_cast<const IMAGE_IMPORT_DESCRIPTOR*>(img.base + d);
+        if (desc->Name == 0 && desc->FirstThunk == 0) break;
+        for (uint32_t t = desc->FirstThunk; t && img.contains(t, 4); t += 4) {
+            uint32_t v = 0;
+            std::memcpy(&v, img.base + t, 4);
+            if (v == 0) break;
+            if (v == want1 || v == want2) slots.push_back(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(img.base)) + t);
+        }
+    }
+    return slots;
+}
+
 void TweakControl::identifyTebTid() {
     tebTid_.name = "d3d9TebTid";
     tebTid_.needsJit = true;
@@ -113,49 +133,69 @@ void TweakControl::identifyTebTid() {
     }
     const std::string path = module_path(m);
     const auto base = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(img.base));
-    if (!GetProcAddress(m, "Direct3DCreate9") || !img.contains(kD3d9TidSlotRva, 4) ||
-        !img.contains(kD3d9TidSiteRvas[kD3d9TidSites - 1], kD3d9TidSiteBytes)) {
-        tebTid_.note = "d3d9.dll is not the expected DXVK build";
-        log_.info("tweak: d3d9TebTid unavailable: %s (base %08X, size %08X) is not the expected DXVK build", path.c_str(),
-                  static_cast<unsigned>(base), static_cast<unsigned>(img.size));
+    // Identity without hashing: path, base, SizeOfImage and the link timestamp.
+    const unsigned stamp = static_cast<unsigned>(img.nt->FileHeader.TimeDateStamp);
+    if (!GetProcAddress(m, "Direct3DCreate9")) {
+        tebTid_.note = "d3d9.dll does not export Direct3DCreate9";
+        log_.info("tweak: d3d9TebTid unavailable: %s (base %08X, size %08X, stamp %08X) does not export Direct3DCreate9",
+                  path.c_str(), static_cast<unsigned>(base), static_cast<unsigned>(img.size), stamp);
         return;
     }
-    // The import slot must hold GetCurrentThreadId (kernel32's, or the kernelbase it forwards to).
-    uint32_t slot = 0;
-    std::memcpy(&slot, img.base + kD3d9TidSlotRva, 4);
+    // The import slot(s) holding GetCurrentThreadId (kernel32's, or the kernelbase it forwards to).
     HMODULE k32 = GetModuleHandleA("kernel32.dll"), kb = GetModuleHandleA("kernelbase.dll");
     const auto want1 = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(k32 ? GetProcAddress(k32, "GetCurrentThreadId") : nullptr));
     const auto want2 = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(kb ? GetProcAddress(kb, "GetCurrentThreadId") : nullptr));
-    if (slot == 0 || (slot != want1 && slot != want2)) {
-        tebTid_.note = "d3d9.dll's import slot is not GetCurrentThreadId";
-        log_.info("tweak: d3d9TebTid unavailable: %s base %08X: slot RVA %06X holds %08X, not GetCurrentThreadId",
-                  path.c_str(), static_cast<unsigned>(base), static_cast<unsigned>(kD3d9TidSlotRva), static_cast<unsigned>(slot));
+    const std::vector<uint32_t> slots = want1 || want2 ? iat_slots_holding(img, want1 ? want1 : want2, want2 ? want2 : want1)
+                                                       : std::vector<uint32_t>{};
+    if (slots.empty()) {
+        tebTid_.note = "d3d9.dll imports no GetCurrentThreadId";
+        log_.info("tweak: d3d9TebTid unavailable: %s (base %08X, size %08X, stamp %08X): no import slot holds "
+                  "GetCurrentThreadId (%08X / %08X)",
+                  path.c_str(), static_cast<unsigned>(base), static_cast<unsigned>(img.size), stamp,
+                  static_cast<unsigned>(want1), static_cast<unsigned>(want2));
         return;
     }
-    uint8_t call[kD3d9TidSiteBytes];
-    call_indirect_bytes(base, kD3d9TidSlotRva, call);
-    size_t matched = 0;
-    for (uint32_t rva : kD3d9TidSiteRvas) {
+    // Every FF 15 <slot> in the executable sections (DXVK has one, .text); all of them, or none.
+    // A section's scan refuses fewer than kTebTidMinSites, so sites split over sections refuse too.
+    std::vector<uint8_t*> at;
+    size_t found = 0, badFollow = 0;
+    const char* error = nullptr;
+    for (unsigned i = 0; i < img.sectionCount && !error; ++i) {
+        const IMAGE_SECTION_HEADER& sh = img.sections[i];
+        if (!(sh.Characteristics & IMAGE_SCN_MEM_EXECUTE) || !img.contains(sh.VirtualAddress, sh.Misc.VirtualSize)) continue;
+        const TebTidScan scan = scan_teb_tid(img.base + sh.VirtualAddress, sh.Misc.VirtualSize, slots.data(), slots.size());
+        found += scan.found;
+        badFollow += scan.badFollow;
+        if (scan.found == 0) continue;
+        if (scan.error) error = scan.error;
+        for (uint32_t off : scan.sites) at.push_back(img.base + sh.VirtualAddress + off);
+    }
+    if (!error && found < kTebTidMinSites) error = "too few call sites";
+    uint8_t call[kTebTidSiteBytes];
+    call_indirect_bytes(slots[0], call);
+    if (error) {
+        tebTid_.note = std::string("d3d9.dll: ") + error + " (another DXVK build?)";
+        log_.info("tweak: d3d9TebTid unavailable: %s (base %08X, size %08X, stamp %08X): %u x %s, %u not followed by a "
+                  "plausible instruction: %s",
+                  path.c_str(), static_cast<unsigned>(base), static_cast<unsigned>(img.size), stamp,
+                  static_cast<unsigned>(found), hex_string(call, kTebTidSiteBytes).c_str(), static_cast<unsigned>(badFollow), error);
+        return;
+    }
+    for (uint8_t* p : at) {
         Site s;
-        s.at = img.base + rva;
-        s.n = kD3d9TidSiteBytes;
-        std::memcpy(s.original, call, kD3d9TidSiteBytes);
-        std::memcpy(s.patched, kTebTidLoad, kD3d9TidSiteBytes);
-        if (site_state(s.at, s.original, s.patched, s.n) != PatchSite::Unknown) ++matched;
+        s.at = p;
+        s.n = kTebTidSiteBytes;
+        std::memcpy(s.original, p, kTebTidSiteBytes);  // FF 15 <the slot this site calls> (the scan checked it)
+        std::memcpy(s.patched, kTebTidLoad, kTebTidSiteBytes);
         tebTid_.sites.push_back(s);
     }
-    if (matched != kD3d9TidSites) {
-        tebTid_.note = "d3d9.dll's call sites do not match (another DXVK build?)";
-        log_.info("tweak: d3d9TebTid unavailable: %s base %08X: %u/%u sites hold %s (another DXVK build?)", path.c_str(),
-                  static_cast<unsigned>(base), static_cast<unsigned>(matched), static_cast<unsigned>(kD3d9TidSites),
-                  hex_string(call, kD3d9TidSiteBytes).c_str());
-        tebTid_.sites.clear();
-        return;
-    }
     tebTid_.ready = true;
-    log_.info("tweak: d3d9TebTid sites ok: %s base %08X: 15/15 at RVA %06X..%06X = %s", path.c_str(),
-              static_cast<unsigned>(base), static_cast<unsigned>(kD3d9TidSiteRvas[0]),
-              static_cast<unsigned>(kD3d9TidSiteRvas[kD3d9TidSites - 1]), hex_string(call, kD3d9TidSiteBytes).c_str());
+    log_.info("tweak: d3d9TebTid sites ok: %s (base %08X, size %08X, stamp %08X): %u x %s at RVA %06X..%06X, "
+              "slot RVA %06X%s",
+              path.c_str(), static_cast<unsigned>(base), static_cast<unsigned>(img.size), stamp,
+              static_cast<unsigned>(at.size()), hex_string(call, kTebTidSiteBytes).c_str(),
+              static_cast<unsigned>(at.front() - img.base), static_cast<unsigned>(at.back() - img.base),
+              static_cast<unsigned>(slots[0] - base), slots.size() > 1 ? " (+ more slots)" : "");
 }
 
 void TweakControl::identifyNoPump() {
