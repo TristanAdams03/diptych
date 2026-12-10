@@ -19,6 +19,7 @@
 // thread); otherwise process exit tears the socket down. The server object is leaked on
 // purpose so no static destructor ever joins.
 #include <windows.h>
+#include <d3d9.h>      // Direct3DCreate9 via GetProcAddress (no d3d9.lib): the doctor's adapter name
 #include <mmsystem.h>  // timeBeginPeriod: 1 ms Sleep granularity for the frame pacer on Windows
 
 #include <cstdint>
@@ -33,6 +34,7 @@
 #include "game/affinity_win.h"
 #include "game/profiler_win.h"
 #include "game/readers.h"
+#include "game/seh.h"
 #include "proto/messages.h"
 #include "proto/pump.h"
 #include "server/ws_server.h"
@@ -271,6 +273,56 @@ std::string ensure_installed_path(const std::string& want) {
     return result;
 }
 
+// The default adapter as the game will see it: FNV compares Description with FalloutPrefs.ini
+// [Display] sD3DDevice and opens its launcher (which resets the graphics settings) on a mismatch.
+// FalloutNV.exe imports d3d9.dll, so this is the same DXVK/Wine module the game will use.
+struct AdapterQuery {
+    char desc[MAX_DEVICE_IDENTIFIER_STRING];
+    DWORD vendor;
+    DWORD device;
+    bool ok;
+};
+
+void query_default_adapter(void* ctx) {
+    auto* q = static_cast<AdapterQuery*>(ctx);
+    HMODULE m = LoadLibraryW(L"d3d9.dll");
+    if (!m) return;
+    using CreateFn = IDirect3D9*(WINAPI*)(UINT);
+    if (auto create = reinterpret_cast<CreateFn>(GetProcAddress(m, "Direct3DCreate9"))) {
+        if (IDirect3D9* d3d = create(D3D_SDK_VERSION)) {
+            D3DADAPTER_IDENTIFIER9 id{};
+            if (SUCCEEDED(d3d->GetAdapterIdentifier(D3DADAPTER_DEFAULT, 0, &id))) {
+                lstrcpynA(q->desc, id.Description, sizeof q->desc);
+                q->vendor = id.VendorId;
+                q->device = id.DeviceId;
+                q->ok = true;
+            }
+            d3d->Release();
+        }
+    }
+    FreeLibrary(m);
+}
+
+std::string default_adapter_description() {
+    AdapterQuery q{};
+    LARGE_INTEGER t0{}, t1{};
+    QueryPerformanceCounter(&t0);
+    unsigned long code = 0;
+    const bool clean = ttwds::game::seh_call(query_default_adapter, &q, &code);
+    QueryPerformanceCounter(&t1);
+    const auto us = static_cast<unsigned long long>(g_perf.us(t1.QuadPart - t0.QuadPart));
+    if (!clean) {
+        g_log.info("doctor: adapter query faulted (0x%08lx); sD3DDevice left alone", code);
+        return {};
+    }
+    if (!q.ok) {
+        g_log.info("doctor: no D3D9 adapter identifier (%lluus); sD3DDevice left alone", us);
+        return {};
+    }
+    g_log.info("doctor: adapter \"%s\" vendor %04lx device %04lx (%lluus)", q.desc, q.vendor, q.device, us);
+    return q.desc;
+}
+
 // See the header comment and game/doctor.h. Runs once, from NVSEPlugin_Load.
 void run_container_doctor() {
     using ttwds::game::DoctorMode;
@@ -295,6 +347,7 @@ void run_container_doctor() {
         paths.docsDir = home + "\\Documents\\My Games\\FalloutNV";
         paths.appDir = home + "\\AppData\\Local\\FalloutNV";
     }
+    paths.adapterDesc = default_adapter_description();
     const ttwds::game::DoctorResult r = ttwds::game::sync_container_files(paths);
     QueryPerformanceCounter(&t1);
     for (const auto& n : r.notes) g_log.info("doctor: %s", n.c_str());

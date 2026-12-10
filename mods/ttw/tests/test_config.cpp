@@ -487,6 +487,93 @@ TEST_CASE("doctor merges staged FalloutPrefs.ini keys into the live file") {
           "[Grass]\r\niMinGrassSize=100\r\n[LOD]\r\nfLODFadeOutMultItems=10\r\n");
 }
 
+TEST_CASE("align_prefs_device writes the current adapter into [Display] sD3DDevice") {
+    const std::string prefs = "[General]\r\nA=1\r\n[Display]\r\nsD3DDevice=\"Turnip Adreno (TM) 740\"\r\niSize W=1600\r\n";
+    std::string was = "untouched";
+    CHECK(align_prefs_device(prefs, "NVIDIA GeForce RTX 4080", &was) ==
+          "[General]\r\nA=1\r\n[Display]\r\nsD3DDevice=\"NVIDIA GeForce RTX 4080\"\r\niSize W=1600\r\n");
+    CHECK(was == "Turnip Adreno (TM) 740");
+
+    // Already the adapter (spacing, key case and quotes aside): left byte for byte.
+    const std::string same = "[display]\r\n  SD3DDEVICE = \"Turnip Adreno (TM) 740\"  \r\nx=1\r\n";
+    was = "untouched";
+    CHECK(align_prefs_device(same, "Turnip Adreno (TM) 740", &was) == same);
+    CHECK(was == "Turnip Adreno (TM) 740");
+    CHECK(align_prefs_device("[Display]\nsD3DDevice=Turnip Adreno (TM) 740\n", "Turnip Adreno (TM) 740", nullptr) ==
+          "[Display]\nsD3DDevice=Turnip Adreno (TM) 740\n");
+
+    // Missing key or section: added (the game then sees a known device instead of none).
+    was = "untouched";
+    CHECK(align_prefs_device("[Display]\r\niSize W=1600\r\n", "GPU", &was) ==
+          "[Display]\r\nsD3DDevice=\"GPU\"\r\niSize W=1600\r\n");
+    CHECK(was.empty());
+    CHECK(align_prefs_device("[Audio]\nfMasterVolume=1\n", "GPU", nullptr) ==
+          "[Audio]\nfMasterVolume=1\n[Display]\nsD3DDevice=\"GPU\"\n");
+
+    // A name the INI line cannot carry, or none at all: no change.
+    CHECK(align_prefs_device(prefs, "", nullptr) == prefs);
+    CHECK(align_prefs_device(prefs, "   ", nullptr) == prefs);
+    CHECK(align_prefs_device(prefs, "Bad \"quoted\" GPU", nullptr) == prefs);
+    CHECK(align_prefs_device(prefs, "Bad\r\nGPU", nullptr) == prefs);
+    CHECK(align_prefs_device(prefs, std::string(300, 'x'), nullptr) == prefs);
+}
+
+TEST_CASE("doctor sets the live sD3DDevice to the current adapter") {
+    DoctorFixture fx;
+    fx.paths.adapterDesc = "Turnip Adreno (TM) 740";
+    put(fx.cfg("FalloutPrefs.ini"), "[Display]\r\nsD3DDevice=\"NVIDIA GeForce RTX 3080\"\r\niPresentInterval=0\r\n");
+
+    // First boot: the staged copy (built on a PC) lands with the adapter the game will see, so
+    // the game does not open its launcher and reset the settings.
+    DoctorResult r = sync_container_files(fx.paths);
+    CHECK(r.failed == 0);
+    CHECK(r.deviceAligned);
+    CHECK(r.deviceWas == "NVIDIA GeForce RTX 3080");
+    CHECK(get(fx.docs("FalloutPrefs.ini")) == "[Display]\r\nsD3DDevice=\"Turnip Adreno (TM) 740\"\r\niPresentInterval=0\r\n");
+    REQUIRE_FALSE(r.notes.empty());
+    CHECK(r.notes.back() ==
+          "FalloutPrefs.ini: sD3DDevice \"NVIDIA GeForce RTX 3080\" -> \"Turnip Adreno (TM) 740\" (current adapter)");
+    CHECK(r.summary().find("sD3DDevice set to the current adapter") != std::string::npos);
+
+    // Same adapter next boot: nothing written.
+    r = sync_container_files(fx.paths);
+    CHECK_FALSE(r.deviceAligned);
+    CHECK(r.written == 0);
+
+    // The container switched DXVK builds and the adapter name changed: the live file follows it
+    // and keeps every other key.
+    put(fx.docs("FalloutPrefs.ini"),
+        "[Display]\r\nsD3DDevice=\"Turnip Adreno (TM) 740\"\r\niPresentInterval=0\r\n[Audio]\r\nfMasterVolume=0.4\r\n");
+    fx.paths.adapterDesc = "AMD Radeon RX 480";
+    r = sync_container_files(fx.paths);
+    CHECK(r.deviceAligned);
+    CHECK(r.written == 1);
+    CHECK(get(fx.docs("FalloutPrefs.ini")) ==
+          "[Display]\r\nsD3DDevice=\"AMD Radeon RX 480\"\r\niPresentInterval=0\r\n[Audio]\r\nfMasterVolume=0.4\r\n");
+
+    // No adapter name (the query failed): the live file is left alone.
+    put(fx.docs("FalloutPrefs.ini"), "[Display]\r\nsD3DDevice=\"Other\"\r\n");
+    fx.paths.adapterDesc.clear();
+    r = sync_container_files(fx.paths);
+    CHECK_FALSE(r.deviceAligned);
+    CHECK(get(fx.docs("FalloutPrefs.ini")) == "[Display]\r\nsD3DDevice=\"Other\"\r\n");
+}
+
+TEST_CASE("doctor aligns sD3DDevice without a staged config folder") {
+    DoctorFixture fx;
+    fx.paths.adapterDesc = "GPU";
+    put(fx.docs("FalloutPrefs.ini"), "[Display]\r\nsD3DDevice=\"Old\"\r\n");
+    const DoctorResult r = sync_container_files(fx.paths);
+    CHECK(r.deviceAligned);
+    CHECK(r.written == 1);
+    CHECK(get(fx.docs("FalloutPrefs.ini")) == "[Display]\r\nsD3DDevice=\"GPU\"\r\n");
+    // No live prefs yet (the game never ran): nothing is created.
+    DoctorFixture fresh;
+    fresh.paths.adapterDesc = "GPU";
+    CHECK_FALSE(sync_container_files(fresh.paths).deviceAligned);
+    CHECK_FALSE(fs::exists(fresh.docs("FalloutPrefs.ini")));
+}
+
 TEST_CASE("doctor clears read-only destinations") {
     DoctorFixture fx;
     put(fx.cfg("Fallout.ini"), "[General]\r\nA=1\r\n");
