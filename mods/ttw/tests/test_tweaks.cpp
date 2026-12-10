@@ -270,8 +270,11 @@ TEST_CASE("d3d9TebTid: refuses (patches nothing) on too few, too many, implausib
 }
 
 TEST_CASE("d3d9TebTid: plausible follow-up opcodes") {
-    for (uint8_t op : {0x89, 0x8B, 0x39, 0x3B, 0x85, 0x8D, 0xC7, 0xA3, 0x50, 0x3D}) CHECK(teb_tid_follow_ok(op));
-    for (uint8_t op : {0x00, 0xCC, 0xC3, 0xFF, 0xE8, 0x90, 0x62}) CHECK_FALSE(teb_tid_follow_ok(op));
+    // Typed arrays: a braced list of ints narrowed to uint8_t is C4244 (an error under /WX) on MSVC.
+    static constexpr uint8_t kGood[] = {0x89, 0x8B, 0x39, 0x3B, 0x85, 0x8D, 0xC7, 0xA3, 0x50, 0x3D};
+    static constexpr uint8_t kBad[] = {0x00, 0xCC, 0xC3, 0xFF, 0xE8, 0x90, 0x62};
+    for (uint8_t op : kGood) CHECK(teb_tid_follow_ok(op));
+    for (uint8_t op : kBad) CHECK_FALSE(teb_tid_follow_ok(op));
     for (const auto& row : kSarek111Sites) CHECK(teb_tid_follow_ok(row[18]));
     for (const auto& row : kSarek1141Sites) CHECK(teb_tid_follow_ok(row[18]));
 }
